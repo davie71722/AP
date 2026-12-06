@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>紙上談兵救不了 VF：竹縣如何打通 DSED 現場操作的任督二脈</title>
+<meta name="description" content="2026/12/07 全國 EMS/EM 救護討論會講題重點整理：新竹縣消防局推動初始前後位貼片與雙重序列體外去顫（DSED）的流程、訓練與品管。">
+<meta name="theme-color" content="#10375C">
+<style>
+:root{
+  --navy:#10375C; --navy-2:#1B4A75; --red:#A32638; --ink:#1F2A33; --sub:#4C5866; --mute:#7C8794;
+  --line:#D5DEE8; --bg:#F4F7FA; --card:#FFFFFF; --tint:#EAF0F6; --redtint:#F8E9EC;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth; -webkit-text-size-adjust:100%}
+body{margin:0; background:var(--bg); color:var(--ink);
+  font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",system-ui,-apple-system,sans-serif;
+  font-size:17px; line-height:1.75}
+img{max-width:100%; display:block}
+a{color:var(--navy)}
+.wrap{max-width:760px; margin:0 auto; padding:0 18px}
+
+/* hero */
+.hero{background:linear-gradient(160deg,#0C2C4B 0%,#10375C 55%,#1B4A75 100%); color:#fff; padding:42px 0 34px; position:relative; overflow:hidden}
+.hero:after{content:""; position:absolute; left:0; right:0; bottom:0; height:4px; background:linear-gradient(90deg,var(--red) 0 35%,#fff 35% 37%,#3D7BB3 37% 100%)}
+.eyebrow{font-size:13px; letter-spacing:.08em; color:#BCD0E4; font-weight:600}
+.hero h1{font-size:34px; line-height:1.25; margin:10px 0 6px; font-weight:800; letter-spacing:.01em}
+.hero h1 .sub{display:block; font-size:21px; font-weight:700; color:#FFD6DC; margin-top:8px}
+.hero .en{font-size:14px; color:#BCD0E4; margin:10px 0 18px}
+.hero .who{font-size:15px; color:#E3ECF5; border-top:1px solid rgba(255,255,255,.18); padding-top:14px}
+.hero .who b{color:#fff}
+
+/* toc */
+nav.toc{position:sticky; top:0; z-index:5; background:rgba(244,247,250,.94); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border-bottom:1px solid var(--line)}
+nav.toc .wrap{display:flex; gap:8px; overflow-x:auto; padding-top:10px; padding-bottom:10px; scrollbar-width:none}
+nav.toc .wrap::-webkit-scrollbar{display:none}
+nav.toc a{flex:0 0 auto; text-decoration:none; font-size:14px; color:var(--navy); background:#fff; border:1px solid var(--line); border-radius:999px; padding:5px 12px; white-space:nowrap}
+
+/* sections */
+section{padding:34px 0 10px}
+.kicker{font-size:13px; font-weight:700; color:var(--red); letter-spacing:.06em}
+h2{font-size:25px; line-height:1.35; margin:4px 0 14px; color:var(--navy)}
+h3{font-size:19px; margin:22px 0 8px; color:var(--navy)}
+p{margin:0 0 14px}
+.lead{font-size:18px; color:var(--sub)}
+.card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:18px 18px 6px; margin:14px 0}
+.card.navy{background:var(--navy); color:#fff; border:none}
+.card.navy h3{color:#fff; margin-top:0}
+.card.red{background:var(--redtint); border-color:#E9C3CA}
+.key{font-weight:700; color:var(--red)}
+.callout{border-left:4px solid var(--red); background:#fff; padding:12px 16px; margin:16px 0; border-radius:0 10px 10px 0; font-weight:600}
+ul,ol{padding-left:1.3em; margin:0 0 14px}
+li{margin:4px 0}
+figure{margin:16px 0}
+figure img{border-radius:12px; border:1px solid var(--line); width:100%; height:auto}
+figcaption{font-size:13.5px; color:var(--mute); margin-top:6px; text-align:center}
+.grid2{display:grid; grid-template-columns:1fr; gap:12px}
+@media (min-width:640px){ .grid2{grid-template-columns:1fr 1fr} .hero h1{font-size:40px} }
+.mini{background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px}
+.mini h4{margin:0 0 6px; font-size:16px; color:var(--navy)}
+.mini p{margin:0; font-size:15.5px; color:var(--sub)}
+.mini.bad h4{color:var(--red)}
+.steps{counter-reset:s; list-style:none; padding:0}
+.steps li{counter-increment:s; position:relative; padding:10px 0 10px 46px; border-bottom:1px dashed var(--line)}
+.steps li:last-child{border-bottom:none}
+.steps li:before{content:counter(s); position:absolute; left:0; top:10px; width:32px; height:32px; border-radius:50%; background:var(--navy); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; font-size:15px}
+.steps b{color:var(--navy)}
+.flow{display:flex; flex-direction:column; gap:8px; margin:14px 0}
+.flow .node{background:var(--navy); color:#fff; border-radius:10px; padding:10px 14px; text-align:center; font-weight:700}
+.flow .arrow{text-align:center; color:var(--mute); font-size:18px; line-height:1}
+.flow .split{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.flow .opt{background:#fff; border:2px solid var(--navy-2); border-radius:10px; padding:10px; text-align:center}
+.flow .opt.r{border-color:var(--red)}
+.flow .opt small{display:block; color:var(--sub); font-size:13.5px}
+.flow .opt b{font-size:20px; color:var(--navy-2)}
+.flow .opt.r b{color:var(--red)}
+table{width:100%; border-collapse:collapse; font-size:15px; background:#fff; border-radius:12px; overflow:hidden; border:1px solid var(--line); margin:12px 0}
+th,td{padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top}
+th{background:var(--navy); color:#fff; font-weight:700}
+tr:last-child td{border-bottom:none}
+td.hl{color:var(--red); font-weight:700}
+.timeline{list-style:none; padding:0; margin:10px 0; border-left:3px solid var(--navy); }
+.timeline li{position:relative; padding:4px 0 12px 18px; margin:0}
+.timeline li:before{content:""; position:absolute; left:-8px; top:11px; width:13px; height:13px; border-radius:50%; background:#fff; border:3px solid var(--navy)}
+.timeline li.dsed:before{border-color:var(--red); background:var(--red)}
+.timeline .t{font-weight:800; color:var(--navy); margin-right:6px}
+.timeline li.dsed .t{color:var(--red)}
+.pill{display:inline-block; font-size:12.5px; font-weight:700; color:var(--navy); background:var(--tint); border-radius:999px; padding:2px 10px; margin:0 6px 6px 0}
+.qa{background:#fff; border:1px solid var(--line); border-radius:12px; margin:10px 0; overflow:hidden}
+.qa summary{cursor:pointer; padding:13px 16px; font-weight:700; color:var(--navy); list-style:none}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary:after{content:"＋"; float:right; color:var(--mute)}
+.qa[open] summary:after{content:"－"}
+.qa div{padding:0 16px 12px; color:var(--sub); font-size:15.5px}
+.refs{font-size:13.5px; color:var(--sub)}
+.refs li{margin:6px 0}
+footer{margin-top:30px; background:#0C2C4B; color:#BCD0E4; padding:26px 0 40px; font-size:14px}
+footer b{color:#fff}
+.note{font-size:13.5px; color:var(--mute)}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">2026/12/07　全國 EMS/EM 救護討論會</div>
+    <h1>紙上談兵救不了 VF<span class="sub">竹縣如何打通 DSED 現場操作的任督二脈</span></h1>
+    <div class="en">Advanced Defibrillation for Persisting VF/pVT — Hsinchu County EMS</div>
+    <div class="who"><b>王大維 醫師</b>　新竹縣政府消防局 醫療指導醫師｜新光吳火獅紀念醫院 急診醫學科</div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="目錄">
+  <div class="wrap">
+    <a href="#case">案例</a><a href="#why">為什麼需要</a><a href="#evidence">證據</a><a href="#protocol">流程</a>
+    <a href="#training">訓練</a><a href="#adaptive">現場調適</a><a href="#qa">品管</a><a href="#team">團隊程序</a>
+    <a href="#decisions">導入前的決定</a><a href="#takehome">結論</a><a href="#refs">文獻</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<section id="case">
+  <div class="kicker">01　CASE</div>
+  <h2>一次在院前完成的雙重電擊</h2>
+  <p class="lead">每個人都讀過 DOSE-VF，真正的問題是：在台灣以 EMT-2 為主、一台車只有一台電擊器的條件下，第二台電擊器從哪裡來？</p>
+  <div class="card">
+    <ul>
+      <li>五十餘歲男性，胸痛後在自行就醫途中失去意識，民眾第一時間施行 CPR。</li>
+      <li>竹北分隊到場：AED 電擊，並架設機械式心肺復甦裝置（mCPR）。</li>
+      <li>光明高救隊到場：判定為持續性可電擊心律，接上第二台電擊器與貼片。</li>
+      <li>在<b>不移除既有貼片、不拆除 mCPR</b> 的情況下執行雙重序列體外去顫（DSED），現場恢復自發性循環。</li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="mini"><h4>觀察一</h4><p>院前 DSED，在 EMTP 密度偏低的地區也做得到。</p></div>
+    <div class="mini"><h4>觀察二</h4><p>前提是初始就保留側胸空間，mCPR 架好之後才能不拆機追加第二組貼片。</p></div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="kicker">02　LOCAL CONTEXT</div>
+  <h2>為什麼新竹縣需要 DSED？</h2>
+  <p>頑固型心室顫動的病人，在院前幾乎沒有其他選項。</p>
+  <div class="grid2">
+    <div class="mini"><h4>ECPR 可近性有限</h4><p>全縣僅一家醫院可啟動 ECPR，且不是每天都能執行。</p></div>
+    <div class="mini"><h4>送醫時間長</h4><p>五峰、尖石、田埔等山區分隊送下山常需一兩個小時以上。</p></div>
+    <div class="mini"><h4>院前手段有限</h4><p>除了 amiodarone 與反覆電擊，別無他法。</p></div>
+    <div class="mini bad"><h4>院前的可能解方：DSED</h4><p>在病人抵達醫院之前，多一個終止頑固型 VF 的機會。</p></div>
+  </div>
+</section>
+
+<section id="evidence">
+  <div class="kicker">03　EVIDENCE</div>
+  <h2>第三次電擊之後：證據走到哪裡</h2>
+  <h3>電擊次數愈多，回報愈低</h3>
+  <p>登錄研究顯示，隨著電擊次數增加，ROSC 與存活率都持續下降。繼續「用同一個方法再電一次」，效益愈來愈小，<span class="key">改變策略的決定，必須在第四次電擊之前就準備好</span>。</p>
+
+  <h3>DOSE-VF：唯一的隨機對照試驗</h3>
+  <p>加拿大安大略 6 個救護系統的群集隨機交叉試驗，比較三次電擊失敗後的三種策略：標準電擊、向量變換（VC）與 DSED。結果顯示 DSED 的存活出院與良好神經學預後顯著較佳；VC 則在神經學預後上未達統計顯著。試驗提前終止，估計值仍不穩定。</p>
+
+  <h3>為什麼後背貼片重要：向量，而不是能量</h3>
+  <p>DOSE-VF 的次分析發現，經前後位（AP）向量放電時經胸阻抗最低，AP 電擊與較高的 ROSC 相關；電流大小本身則無顯著關聯。Lupton 等人的觀察性研究也發現，初始前後位與較高 ROSC 有關，存活效益尚未確立。</p>
+  <p class="note">以上皆為觀察性或次分析結果，只能說明關聯，不能推論因果。</p>
+
+  <h3>指引立場</h3>
+  <table>
+    <tr><th>機構</th><th>DSED</th><th>向量變換</th></tr>
+    <tr><td>AHA 2025</td><td>Class 2b：效益尚未確立</td><td>Class 2b</td></tr>
+    <tr><td>ERC 2025</td><td>不建議常規使用</td><td>可考慮</td></tr>
+    <tr><td>ILCOR</td><td>弱建議、證據確定性低</td><td>弱建議</td></tr>
+  </table>
+  <div class="callout">「效益尚未確立」不等於「不建議施行」。指引之間的分歧，關鍵在操作複雜度與現場可行性，而這正是教育訓練與流程設計可以改變的。</div>
+</section>
+
+<section id="protocol">
+  <div class="kicker">04　PROTOCOL</div>
+  <h2>把 DSED 寫成可以執行的流程</h2>
+
+  <h3>依現場除顫器數量分流</h3>
+  <div class="flow">
+    <div class="node">三次標準電擊後，仍為可電擊心律</div>
+    <div class="arrow">▼</div>
+    <div class="split">
+      <div class="opt r"><small>現場有 2 台除顫器</small><b>DSED</b></div>
+      <div class="opt"><small>現場僅 1 台除顫器</small><b>Vector change</b></div>
+    </div>
+  </div>
+  <ul>
+    <li>兩台時優先 DSED：條件是第二台已到場、有合格 EMTP，且不增加壓胸中斷。</li>
+    <li>排除條件：創傷性 OHCA、溺水、低體溫、上吊、疑似藥物過量。</li>
+  </ul>
+
+  <h3>初始前後位：替第二個去顫向量保留空間</h3>
+  <table>
+    <tr><th></th><th>初始前側位（傳統）</th><th>初始前後位（本局）</th></tr>
+    <tr><td>貼片與 mCPR</td><td>前側位貼妥後架 mCPR</td><td>前後位貼妥後架 mCPR</td></tr>
+    <tr><td>側胸位置</td><td>已被占用</td><td class="hl">自始保留</td></tr>
+    <tr><td>追加第二組貼片</td><td>須拆除裝置、中斷按壓</td><td class="hl">直接黏貼，不需拆機</td></tr>
+  </table>
+  <figure><img src="img/second-pad.jpg" alt="初始前後位貼片並架設機械式壓胸裝置後，在側胸追加第二組貼片"><figcaption>初始前後位：mCPR 架設後，側胸仍可直接追加第二組貼片（訓練情境）</figcaption></figure>
+  <p class="note">必須明白區分：這是保留操作空間的系統安排，不是已被證明較優的治療。DOSE-VF 三組的初始貼片均為前側位。</p>
+
+  <h3>DSED 操作要點</h3>
+  <ul>
+    <li>第一組前後位貼片不動；第二組追加於前側位。</li>
+    <li>架設時機：第三次電擊後的 2 分鐘 CPR 循環內完成。</li>
+    <li>兩台各 200 J；<b>同一位 EMTP 快速依序按壓，禁止同時放電</b>。</li>
+    <li>現場以三次為限，其後啟動後送；車上得延續。</li>
+    <li>ROSC 後再度停止且仍為可電擊心律者，由 EMTP 評估得再次執行。</li>
+    <li>每次執行 DSED 後 24 小時內完成裝置功能檢測與個案回顧。</li>
+  </ul>
+
+  <h3>ALS＋：改變資源到達現場的方式</h3>
+  <p>要求每件個案在第四次電擊前同時具備 EMTP 與第二台電擊器，實務上很困難。解法不是增加單一分隊的編制，而是<span class="key">改變資源到達現場的方式</span>：由光明高救隊支援竹北轄區各分隊的 OHCA 案件，支援單位一到場，現場就同時具備 EMTP 與第二台電擊器。</p>
+  <figure><img src="img/team-training.jpg" alt="多名救護人員同步分工進行壓胸、呼吸道與貼片"><figcaption>多人到場：壓胸、呼吸道、貼片同步分工（訓練情境）</figcaption></figure>
+</section>
+
+<section id="training">
+  <div class="kicker">05　TRAINING</div>
+  <h2>讓全縣同仁的動作一致</h2>
+  <p>流程、訓練、品管三線並行：<b>流程定義動作、訓練統一動作、品管驗證動作</b>。任何一組單獨存在都沒有用。</p>
+
+  <h3>訓練與品管共同的基準線</h3>
+  <ol class="timeline">
+    <li><span class="t">0 分</span>大聲通報「這是 OHCA」、開始壓胸；貼前胸貼片，抬肩或側翻貼後背貼片；第一次心律分析與電擊</li>
+    <li><span class="t">0–2 分</span>固定 2 分鐘 30:2 循環；第三人備妥 mCPR、i-gel 與 IO／IV</li>
+    <li><span class="t">2 分</span>第二次心律分析；骨針順利即給腎上腺素</li>
+    <li><span class="t">4 分</span>架上 mCPR；第三次心律分析；給 amiodarone；貼上第二組前側位貼片</li>
+    <li class="dsed"><span class="t">6 分</span>第四次心律分析：執行 DSED（兩台各 200 J）</li>
+  </ol>
+  <div class="callout">後背貼片在第一次心律分析之前完成。第 4 分鐘要追加第二組貼片時 mCPR 已經架在身上，初始若為前側位，此刻非得拆機翻身不可。</div>
+
+  <h3>SBML ＋ RCDP：未達標準就再練</h3>
+  <p>採用模擬精熟學習（Simulation-Based Mastery Learning, SBML），以 Crawl–Walk–Run 漸進：</p>
+  <ul>
+    <li><b>Crawl</b>：Peyton 四步驟，先建立正確的心理表徵，再求速度。</li>
+    <li><b>Walk</b>：快速循環刻意練習（Rapid Cycle Deliberate Practice, RCDP）—— 喊停、微回饋、倒帶、重做。</li>
+    <li><b>Run</b>：全情境模擬驗收；關鍵錯誤零容忍，未通過者當場補救後重測。</li>
+  </ul>
+  <figure><img src="img/rcdp.jpg" alt="教官在模擬訓練中即時指導救護人員"><figcaption>RCDP：錯誤 → 暫停 → 修正 → 立即重做</figcaption></figure>
+  <p>RCDP 依三個模組預先定義常見錯誤，並統一教官的微回饋話術，讓不同教官的標準一致：</p>
+  <div class="grid2">
+    <div class="mini"><h4>模組 A　前胸與回饋貼片</h4><p>貼片分離時動作遲疑或扯斷導線；貼片蓋住乳頭；導線未收於手臂下方。</p></div>
+    <div class="mini"><h4>模組 B　後背貼片</h4><p>抬肩與側翻動作卡頓；翻身時無人保護頭頸；貼片太高或跑到腰部。</p></div>
+    <div class="mini"><h4>模組 C　LUCAS 架設與決策</h4><p>重疊過多仍試圖撕除回饋貼片；背板偏移、吸盤未對準胸骨中線。</p></div>
+  </div>
+
+  <h3>保背計畫：翻身與貼片一次完成</h3>
+  <ol class="steps">
+    <li><b>接觸與分工</b>　CPR 手自病患右方接觸並開始按壓；左側貼片手彎起病患左膝，擔任全程 Leader。</li>
+    <li><b>貼片分離</b>　撕開回饋感應器與紅色貼片但不扯斷；紅色貼片置於胸骨左緣與左乳頭連線之間，避開乳頭。</li>
+    <li><b>側翻</b>　貼片手下令，CPR 手加壓左膝、拉左肩，以槓桿將病患翻至約 90 度。</li>
+    <li><b>暴露與保護</b>　頭位同仁保護頭頸，翻身瞬間順勢拉起背部衣物。</li>
+    <li><b>後背定位</b>　貼於左肩胛骨下方、脊椎中線外側，與前胸貼片同一水平，按壓四周邊緣確保氣密。</li>
+    <li><b>回正與分析</b>　立即回正、恢復高品質 CPR；確認前後配置完成且導線無受限後，按下分析鈕。</li>
+  </ol>
+  <figure><img src="img/logroll-home.jpg" alt="在居家狹窄空間中側翻病人並貼上後背貼片"><figcaption>居家空間中側翻貼後背</figcaption></figure>
+  <p><span class="pill">動線管控</span>避免從病患左側接觸，以免貼片定位錯誤。</p>
+</section>
+
+<section id="adaptive">
+  <div class="kicker">06　ADAPTIVE EXPERTISE</div>
+  <h2>意外發現：同仁在安全邊界內自主發展出現場調適</h2>
+  <p>前後位貼片確實需要翻身，會多花一些時間。但這段時間是在急救初期<b>提前投入</b>，而不是額外耗費：需要 DSED 時，只要在側胸再加貼一組，不必翻身、不必暫停 mCPR。</p>
+  <div class="grid2">
+    <figure><img src="img/narrow-space.jpg" alt="狹窄住家中搬運病人"><figcaption>① 現場限制：狹窄住家常無法原地翻身</figcaption></figure>
+    <figure><img src="img/transfer-pad.jpg" alt="病人短暫坐起時順勢貼上後背貼片"><figcaption>② 自主整合：搬運時後背已暴露，順勢貼上後背貼片</figcaption></figure>
+  </div>
+  <p>影像品管發現，同仁會利用搬運時病人短暫坐起、後背已暴露的時機貼上後背貼片——<span class="key">搬運動作變成了同步的臨床處置</span>。</p>
+  <figure><img src="img/instructor-meeting.jpg" alt="教官團與救護同仁討論訓練內容"><figcaption>③ 教育意涵：現場經驗回饋到教官團，納入下一輪教材</figcaption></figure>
+  <div class="card navy">
+    <h3>標準化沒有抑制彈性</h3>
+    <p>SBML 先界定了不可妥協的安全邊界；清楚的框架，反而為安全的調適留下空間。這是在標準化流程中浮現的適應性專業（adaptive expertise）。</p>
+  </div>
+</section>
+
+<section id="qa">
+  <div class="kicker">07　QUALITY</div>
+  <h2>訂出理想流程，並逐案確認它真的發生</h2>
+  <ul>
+    <li><b>密錄器影像品管</b>：OHCA 影像逐案評分並統計常見缺失，缺失排行就是下一輪訓練的題目。</li>
+    <li><b>管理層問責</b>：評分結果於擴大主管會報由局長主持公布，表現不佳的分隊須提出改進。</li>
+    <li><b>裝置安全</b>：每次 DSED 後 24 小時內完成裝置功能檢測與個案回顧。文獻中的裝置損壞皆發生於同時放電。</li>
+    <li><b>上車前檢核</b>：離開現場前的最後確認變成固定動作；未確實檢核本身即為扣分項目。</li>
+    <li><b>一致的關鍵處置</b>：2 分鐘 BLS 循環、團隊資源管理（TRM）、上車前檢核、EtCO₂ 確認。</li>
+  </ul>
+</section>
+
+<section id="team">
+  <div class="kicker">08　TEAM PROCEDURE</div>
+  <h2>DSED 是團隊程序，不只是多電一次</h2>
+  <p>DOSE-VF 研究者提出的四項實作原則，與本局做法逐項對照：</p>
+  <table>
+    <tr><th>原則</th><th>新竹縣的做法</th></tr>
+    <tr><td><b>預判</b> Anticipate</td><td>ALS＋ 派遣，第三次分析前第二台除顫器與 EMTP 已在路上</td></tr>
+    <tr><td><b>準備</b> Prepare</td><td>預先指定第二台操作者、第二組貼片者、放電者</td></tr>
+    <tr><td><b>貼位</b> Position</td><td>初始即前後位；保背計畫翻身貼背</td></tr>
+    <tr><td><b>放電</b> Deliver</td><td>同一位 EMTP 依序按壓，兩台各 200 J，禁止同時放電</td></tr>
+  </table>
+</section>
+
+<section id="decisions">
+  <div class="kicker">09　BEFORE ADOPTION</div>
+  <h2>導入前，醫療指導醫師必須決定的事</h2>
+  <p>這些問題多數無法由現有文獻直接回答，必須作成決定並記錄在案。</p>
+  <details class="qa"><summary>兩台除顫器時，優先 DSED 還是向量變換？</summary><div>本局優先 DSED，依現有證據強度；第二台還沒到時不要等，先做向量變換。</div></details>
+  <details class="qa"><summary>由前後位改為前側位，能比照 DOSE-VF 嗎？</summary><div>DOSE-VF 是前側位改前後位，本局方向相反，目前沒有試驗直接驗證；列為登錄與品管重點。</div></details>
+  <details class="qa"><summary>哪些電擊算進「前三次」？</summary><div>EMT 到場前的電擊（含民眾操作 PAD）一併計入；其餘情境由現場 EMT 依個案判定。代價是族群與 DOSE-VF 不完全可比，分析時另行標記。</div></details>
+  <details class="qa"><summary>兩台依序放電，先電哪一組？</summary><div>尚未寫入流程，實務上常先前後位、後前側位；建議標準化並登錄。</div></details>
+  <details class="qa"><summary>不同機型併用時，能量怎麼定義？</summary><div>全縣機型一致，能量統一為 200 J；機型混雜的系統須事先定義。</div></details>
+  <details class="qa"><summary>如何區分自始未終止與終止後再顫動？</summary><div>現場不作區分，以免延誤處置；事後由除顫器後台心律紀錄判讀並登錄。</div></details>
+</section>
+
+<section id="takehome">
+  <div class="kicker">10　TAKE-HOME</div>
+  <h2>結論</h2>
+  <div class="card">
+    <ul>
+      <li>持續性 VF/pVT 是少數仍可能藉由去顫策略改變預後的族群；DOSE-VF 提供了重要的效益訊號，但估計值尚未穩定。</li>
+      <li>初始前後位與較高 ROSC 有關，存活效益尚未確立；本局把它當作保留操作空間的系統策略。</li>
+      <li>在資源受限的條件下，靠流程、訓練與品管維持執行的一致性。</li>
+    </ul>
+  </div>
+  <div class="card red">
+    <p style="font-weight:700; font-size:18px; color:var(--red); margin-bottom:8px">竹縣真正想建立的，不只是一個新的「電擊技巧」，</p>
+    <p style="font-weight:700; font-size:18px; color:var(--navy)">而是一套 protocol ＋ training ＋ QA ＋ registry 的 EMS OHCA 系統。</p>
+  </div>
+</section>
+
+<section id="refs">
+  <div class="kicker">REFERENCES</div>
+  <h2>參考文獻</h2>
+  <ol class="refs">
+    <li>Cheskes S, et al. Defibrillation strategies for refractory ventricular fibrillation. N Engl J Med 2022;387:1947-56.</li>
+    <li>Cheskes S, et al. The impact of defibrillation current and pad position on ROSC during refractory VF. Resuscitation (DOSE-VF secondary analysis).</li>
+    <li>Lupton JR, et al. JAMA Netw Open 2024;7(9):e2431673.</li>
+    <li>Holmen J, et al. Resuscitation 2017;113:33-38.</li>
+    <li>Rahimi M, et al. Resuscitation 2024;194:110082.</li>
+    <li>Riva G, et al. Heart 2026. doi:10.1136/heartjnl-2026-327905.</li>
+    <li>Nichol G, et al. J Am Heart Assoc 2025;14:e044130.</li>
+    <li>Drennan IR, et al. Resusc Plus 2022;11:100287.</li>
+    <li>2025 AHA Guidelines Part 7 &amp; Part 9; 2025 ERC Adult ALS; 2025 ILCOR CoSTR.</li>
+    <li>Drennan I. Refractory VF: From Evidence to Real World EMS Implementation. EMS Asia 2026.</li>
+  </ol>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><b>紙上談兵救不了 VF：竹縣如何打通 DSED 現場操作的任督二脈</b></p>
+    <p>王大維 醫師｜新竹縣政府消防局 醫療指導醫師｜新光吳火獅紀念醫院 急診醫學科</p>
+    <p class="note" style="color:#8FA6BD">本頁為演講內容重點整理，僅供教育交流；照片僅供教學使用，請勿轉載。臨床處置請依各救護系統之醫療指導與流程。</p>
+  </div>
+</footer>
+
+</body>
+</html>
