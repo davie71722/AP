@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>地下工地火警 Rehab 復盤</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 臨床、直白的現場復盤重點，給已有 Rehab 概念的 EMT
+   IDEA: 火場 Rehab 站的勤務白板
+   PICTURE: 首屏數據板；中段降溫手法對照表與 Rehab 站動線圖
+   COLOUR and TYPE: 炭灰底、消防紅、冰藍代表降溫；Noto Sans TC
+   LAYOUT: 手機單欄 680px，sticky 章節列 */
+:root{color-scheme:light dark;--bg:light-dark(#f6f4f0,#121417);--card:light-dark(#fff,#1b1e22);--ink:light-dark(#1c1d1f,#e9e7e3);--mute:light-dark(#5d6168,#a3a8af);--line:light-dark(#e2ded6,#2c3036);--red:light-dark(#c8261d,#ff5a4e);--ice:light-dark(#0a6fa8,#5ab8ec);--amber:light-dark(#b26a00,#ffb84d);--icebg:light-dark(#e8f3fa,#132631);--redbg:light-dark(#fbeceb,#2c1716)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:70px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{max-width:680px;margin:0 auto;padding:0 18px}
+h2{font-size:26px;line-height:1.3;margin:0 0 14px;text-wrap:balance}
+h3{font-size:19px;line-height:1.45;margin:26px 0 8px}
+p{margin:0 0 1em}
+section{padding:40px 0 16px;border-bottom:1px solid var(--line)}
+.lead{color:var(--mute);font-size:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:#17191c;color:#f1eee9;padding:calc(36px + env(safe-area-inset-top)) 0 30px}
+.kick{display:inline-block;font-size:13px;font-weight:700;color:#fff;background:#c8261d;border-radius:4px;padding:2px 10px;margin-bottom:14px}
+.hero h1{font-size:clamp(30px,8vw,44px);line-height:1.15;font-weight:900;margin:0 0 12px;text-wrap:balance}
+.hero .sub{color:#c9c5bd;font-size:16px;line-height:1.7;margin:0 0 22px}
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.st{background:#22262b;border:1px solid #33383f;border-radius:10px;padding:14px 14px 12px}
+.st b{display:block;font-size:clamp(26px,7vw,34px);line-height:1.1;font-weight:900;white-space:nowrap}
+.st span{display:block;font-size:13px;color:#b3afa7;line-height:1.5;margin-top:6px}
+.st.hot b{color:#ff6a5e}.st.cold b{color:#7cc8f2}
+.st.wide{grid-column:1/-1;display:flex;align-items:center;gap:16px}
+.st.wide b{flex:none;color:#ffb84d}
+.meta{font-size:14px;color:#a8a49c;line-height:1.7;margin:0}
+</style>
+<header class="hero"><div class="wrap">
+<span class="kick">火場後勤照護 Rehab</span>
+<h1>沒進火場的人，最容易在進火場那一刻倒下</h1>
+<p class="sub">今年 9 月，北市二大隊地下四層社宅工地火警，悶燒超過 24 小時。一位同仁熱中暑插管進 ICU，所幸隔天轉普通病房、無後遺症。以下是 Rehab 站指揮官的復盤重點，與指導醫師的降溫建議。</p>
+<div class="board">
+<div class="st hot"><b>41.5°C</b><span>出事同仁拉上地面時第一次量到的體溫</span></div>
+<div class="st"><b>24 小時+</b><span>整場救災時間，地下室熱氣散不掉</span></div>
+<div class="st"><b>355 名</b><span>警義消與新北支援人力，63 輛次車</span></div>
+<div class="st cold"><b>100 分鐘</b><span>作業 18 分鐘後，不主動降溫的體溫回復時間</span></div>
+<div class="st wide"><b>8 箱 → 1 箱</b><span>一個小時內，現場飲用水被喝到只剩一箱</span></div>
+</div>
+<style>
+.spk{display:flex;gap:14px;align-items:flex-start;background:#22262b;border:1px solid #33383f;border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.spk .av{flex:none;width:48px;height:48px;border-radius:50%;background:#c8261d;color:#fff;font-weight:900;font-size:20px;display:grid;place-items:center}
+.spk b{display:block;font-size:18px;color:#fff;line-height:1.4}
+.spk .role{font-size:14px;color:#c9c5bd;line-height:1.6;margin:2px 0 8px}
+.spk ul{margin:0;padding-left:1.1em;font-size:14px;color:#d8d4cc;line-height:1.65}
+.award{display:inline-block;font-size:13px;font-weight:700;color:#17191c;background:#ffb84d;border-radius:4px;padding:1px 8px;margin-top:8px}
+</style>
+<div class="spk"><div class="av" aria-hidden="true">楊</div><div>
+<b>主講｜楊適瑋</b>
+<p class="role">臺北市政府消防局永吉高級救護分隊・9/27 當日 Rehab 指揮官</p>
+<ul>
+<li>超過十年第一線緊急救護資歷</li>
+<li>專責心肌梗塞、腦中風、嚴重創傷等高危急度救護任務</li>
+</ul>
+<p style="margin:10px 0 0;font-size:13px;color:#b3afa7;line-height:1.5">台灣急診醫學會<br><span class="award" style="margin-top:4px">十大傑出救護技術員 特優獎</span></p>
+</div></div>
+<p class="meta">討論：指導醫師群、各縣市學長姐</p>
+</div></header>
+
+<style>
+.nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 18px;max-width:680px;margin:0 auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips a{flex:none;font-size:14px;font-weight:500;color:var(--ink);text-decoration:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;min-height:40px;display:flex;align-items:center}
+.chips a.on{background:var(--red);border-color:var(--red);color:#fff}
+</style>
+<nav class="nav"><div class="chips" id="chips">
+<a href="#case">案件速覽</a><a href="#blind">出事經過</a><a href="#data">文獻數字</a><a href="#cool">降溫手法</a><a href="#flow">站點動線</a><a href="#supply">物資人力</a><a href="#lessons">給各縣市的啟示</a><a href="#take">帶回去的重點</a>
+</div></nav>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:4px;padding:1px 8px;margin-bottom:6px;background:var(--line);color:var(--ink)}
+.tag.r{background:var(--red);color:#fff}.tag.i{background:var(--ice);color:#fff}
+.pull{border-left:4px solid var(--red);background:var(--redbg);padding:14px 16px;margin:18px 0;border-radius:0 8px 8px 0;font-weight:700;line-height:1.7}
+.pull.i{border-color:var(--ice);background:var(--icebg)}
+.tl{list-style:none;margin:16px 0;padding:0;border-left:2px solid var(--line)}
+.tl li{position:relative;padding:0 0 16px 20px;line-height:1.65}
+.tl li::before{content:"";position:absolute;left:-7px;top:7px;width:12px;height:12px;border-radius:50%;background:var(--card);border:2px solid var(--mute)}
+.tl li.hot::before{background:var(--red);border-color:var(--red)}
+.tl time{display:block;font-size:14px;font-weight:700;color:var(--mute);white-space:nowrap}
+.tl li.hot time{color:var(--red)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.facts div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:15px;line-height:1.6}
+.facts b{display:block;font-size:13px;color:var(--mute);font-weight:500}
+</style>
+<main class="wrap">
+
+<section id="case">
+<h2>案件速覽：為什麼這場特別耗人</h2>
+<div class="facts">
+<div><b>建物</b>興建中社宅，已完成地下四層 RC，地面無建物</div>
+<div><b>火源</b>灌漿用木棧板堆在地下室悶燒</div>
+<div><b>天候</b>氣象站 29°C，體感更高、濕度約 70% 以上、幾乎無風</div>
+<div><b>熱指數</b>穿消防衣再加 5.6°C 換算，落在紅黃之間</div>
+<div><b>場域</b>第一面到第三面至少 80 到 100 公尺以上</div>
+<div><b>輪替規範</b>作業不超過 30 分鐘，休息至少 30 分鐘；實際第二輪後多休息 40 分鐘以上</div>
+</div>
+<h3>時間軸</h3>
+<ol class="tl">
+<li><time>9/26 21:09</time>受理報案，21:30 左右開始灌救</li>
+<li><time>9/26 22:07</time>判斷要長期抗戰，第一個 Rehab 站設在第一面（全聯旁民宅，屋主提供）</li>
+<li><time>9/27 早上</time>指揮官改從另一側找火點，Rehab 站跟著移到第三面（國小圍牆邊）；投入 1 台高救隊＋3 台一般分隊救護車做 Rehab</li>
+<li class="hot"><time>9/27 下午</time>殘火處理階段，陸續有同仁出狀況：1 位熱中暑插管、2～3 位熱衰竭在照護站給水給點滴後恢復</li>
+<li><time>9/27 20:00 後</time>殘火處理、收隊</li>
+</ol>
+<div class="pull">地下室火警的關鍵：熱量宣洩不出去。地面再涼，進去的人都在高溫裡。什麼時候進去都一樣悶。</div>
+</section>
+
+<section id="blind">
+<h2>出事經過：盲點在「沒被監測的人」</h2>
+<ol class="tl">
+<li><time>早上</time>擔任司機，在大太陽下顧車控水，從沒進過火場，所以<strong>沒有任何 Rehab 紀錄</strong></li>
+<li><time>下午</time>有些人已進去 3～4 次、大家都累到不行；他看起來最有精神，被問「可以嗎？」就答應進去，這是他當天第一次進火場</li>
+<li class="hot"><time>不到 30 分鐘</time>殘壓警報比同梯次的人都先響（耗氣量變大＝身體在代償），被同仁帶出</li>
+<li class="hot"><time>往上走時</time>後面同仁叫他沒回應、不知道自己在哪裡，已經意識混亂</li>
+<li><time>拉上地面</time>救護組從 Rehab 站推擔架趕到要 5 分鐘；只帶了有限的水。量到 41.5°C，冰水腋下、脫裝、上車開最強冷氣、打點滴</li>
+<li><time>送醫</time>車上只降到 41°C；到院因躁動先插管再處置，進 ICU，隔天轉普通病房，無後遺症</li>
+</ol>
+<div class="card"><span class="tag r">教訓</span>
+<ul style="margin:0;padding-left:1.2em">
+<li>只監測「從火場撤出來的人」不夠。司機、幕僚、在地下三樓前進指揮所一待一兩小時的大隊長，熱消耗一樣在累積。</li>
+<li>問「你可以嗎？」幾乎沒人會說不可以。<strong>不可以，會發生在他進去之後。</strong></li>
+<li>殘壓警報提早響、叫不應、方向感混亂，都該直接當熱急症處理。</li>
+</ul></div>
+<div class="pull">長時間救災中，所有現場人員（含司機、幕僚、長官）都要納入輪替與監測名單。</div>
+</section>
+
+<style>
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.nums div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.nums b{display:block;font-size:clamp(24px,6.5vw,30px);font-weight:900;line-height:1.15;color:var(--ice);white-space:nowrap}
+.nums b.r{color:var(--red)}
+.nums span{display:block;font-size:14px;line-height:1.55;margin-top:6px;color:var(--mute)}
+</style>
+<section id="data">
+<h2>文獻數字：台灣火場沒有「被動恢復」</h2>
+<p class="lead">國外文獻說 22°C 坐著休息就好；台灣動輒 32°C 以上、高濕，只休息喝水，核心體溫幾乎不降。</p>
+<div class="nums">
+<div><b class="r">100 分鐘</b><span>單次作業 18 分鐘後，不主動降溫的核心體溫回到基準所需時間</span></div>
+<div><b class="r">40% 以上</b><span>休息補水 20 分鐘後，第二輪作業耐受時間仍下降的比例</span></div>
+<div><b>−1.6°C</b><span>5°C 冰水浸泡 15 分鐘，核心體溫下降最多可達的幅度</span></div>
+<div><b>30 分鐘</b><span>醫師提醒：外面 30 度、坐在圍牆邊休息這麼久，幾乎不會降溫</span></div>
+</div>
+<div class="pull i">結論：要搭配主動降溫，並用生理指標決定能否再出勤，而不是問本人。重複進入的人耐受性會下降，作業時間也應隨時間縮短。</div>
+</section>
+
+<style>
+.tbl{width:100%;border-collapse:collapse;font-size:15px;line-height:1.6;margin:14px 0;background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.tbl th,.tbl td{padding:10px 12px;text-align:start;vertical-align:top;border-bottom:1px solid var(--line)}
+.tbl th{background:var(--line);font-size:14px}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td:first-child{font-weight:700;white-space:nowrap}
+.rk{display:inline-block;font-size:12px;font-weight:700;border-radius:4px;padding:0 6px;color:#fff;margin-inline-end:4px}
+.rk.a{background:var(--red)}.rk.b{background:var(--ice)}.rk.c{background:var(--mute)}
+@media(max-width:600px){.tbl thead{display:none}.tbl tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.tbl tr:last-child{border-bottom:0}.tbl td{border:0;padding:2px 0}.tbl td:first-child{font-size:17px}.tbl td[data-l]::before{content:attr(data-l)"：";color:var(--mute);font-weight:500}}
+</style>
+<section id="cool">
+<h2>降溫手法：快慢差很多，夾冰塊最慢</h2>
+<table class="tbl">
+<thead><tr><th>方法</th><th>用在誰</th><th>重點</th></tr></thead>
+<tbody>
+<tr><td><span class="rk a">最快</span>冰浴</td><td data-l="用在誰">意識不清、體溫破 40°C</td><td data-l="重點">兒童充氣泳池＋冰塊水，脫裝直接泡。大型火警由幕僚到場第一件事就架好</td></tr>
+<tr><td><span class="rk a">次快</span>灑水＋吹風</td><td data-l="用在誰">中暑處置、撤出同仁常規降溫</td><td data-l="重點">脫上半身，用手持噴霧器、澆花器或水管淋濕，工業電扇吹；沒電扇用排煙機或板子搧。靠蒸發吸熱，水溫偏高也有效</td></tr>
+<tr><td><span class="rk b">輪休用</span>前臂浸泡</td><td data-l="用在誰">輪休同仁</td><td data-l="重點">折疊椅＋冰水桶，脫到腰、雙手前臂泡 5°C 冰水 15 分鐘。不必循環水，冰融了就再加</td></tr>
+<tr><td><span class="rk c">效果差</span>夾腋下冰敷</td><td data-l="用在誰">不建議作為主要手段</td><td data-l="重點">局部血管收縮，熱反而排不掉；慢，還容易凍傷</td></tr>
+<tr><td><span class="rk c">不足</span>坐著休息喝水</td><td data-l="用在誰">—</td><td data-l="重點">高溫高濕下核心體溫幾乎不降</td></tr>
+</tbody></table>
+<div class="card"><span class="tag r">中暑處置原則</span>
+<ul style="margin:0;padding-left:1.2em">
+<li><strong>先降溫，送醫其次。</strong>退燒藥（如普拿疼、NSAID）對中暑無效，只會浪費時間。</li>
+<li>目標不是降到正常：<strong>20～30 分鐘內降到 38.5～39°C 即可停。</strong></li>
+<li>急診經驗：灑水加吹風，不到 20 分鐘就能降到 39°C；借不到風扇時，全身灑水後用板子搧，5～10 分鐘也能降約 5°C。</li>
+</ul></div>
+
+<style>
+.pool{background:var(--icebg);border:1px solid color-mix(in srgb,var(--ice) 35%,transparent);border-radius:14px;padding:18px 16px;margin:26px 0 10px}
+.pool h3{margin:0 0 6px;color:var(--ice)}
+.pool .nums{margin:12px 0}
+.pool .nums div{background:var(--card)}
+.sop{counter-reset:p;list-style:none;padding:0;margin:12px 0 4px}
+.sop li{counter-increment:p;position:relative;padding:0 0 12px 40px;font-size:15px;line-height:1.65}
+.sop li::before{content:counter(p);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;background:var(--ice);color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center}
+.sop b{display:block;font-size:16px}
+.refs{font-size:13px;line-height:1.6;color:var(--mute);padding-left:1.2em;margin:8px 0 0}
+.refs a{color:var(--ice);overflow-wrap:anywhere}
+</style>
+<div class="pool" id="pool">
+<h3>大型運動賽事怎麼做：終點旁設「降溫區」</h3>
+<p style="font-size:15px">國外大型路跑與國際賽事的做法，是在醫療帳篷內或緊鄰處設一個專用的熱中暑處置區（heat deck），放固定式的冰水浸泡槽，人一送進來就量肛溫、直接泡，先降溫再送醫。</p>
+<div class="nums">
+<div><b>100%</b><span>美國 Falmouth 路跑賽，454 例運動型熱中暑以冰浴處置，全數存活</span></div>
+<div><b>0.22°C/分</b><span>同賽事平均降溫速度；文獻認為 &gt;0.16°C/分 為理想</span></div>
+<div><b>1.7～15°C</b><span>冰浴水溫範圍；開始後每 5～10 分鐘量一次體溫與生命徵象</span></div>
+<div><b>39°C</b><span>降到肛溫 39°C 即出池；無法量肛溫時，泡 10～15 分鐘後送醫</span></div>
+</div>
+<h3 style="color:var(--ink);font-size:17px;margin-top:18px">降溫區的標準配備（以奧運指引為例）</h3>
+<ul class="chk" style="font-size:14px"><li>冰水浸泡槽</li><li>無桿網狀擔架（抬進抬出用）</li><li>冰塊與冰桶</li><li>進水與排水水管</li><li>水溫計、肛溫計</li><li>降溫毛巾、床單</li><li>隔簾</li><li>熱中暑專用紀錄表</li></ul>
+<h3 style="color:var(--ink);font-size:17px;margin-top:18px">賽事與軍方實際用過的方法</h3>
+<table class="tbl" style="font-size:14px">
+<thead><tr><th>方法</th><th>做法</th><th>降溫速度</th></tr></thead>
+<tbody>
+<tr><td>固定式浸泡槽</td><td data-l="做法">牲畜水槽或約 190 公升大型浴槽，賽前注水備冰（如 Falmouth、Indianapolis 半馬）</td><td data-l="降溫速度">約 0.22°C/分</td></tr>
+<tr><td>攜帶式浸泡袋</td><td data-l="做法">類似屍袋的可攜式浸泡袋（Polar Life Pod），用水與冰較少</td><td data-l="降溫速度">約 0.22°C/分（實驗室）</td></tr>
+<tr><td>屍袋部分浸泡</td><td data-l="做法">屍袋裝冰水，人放進去部分浸泡；可在轉送途中使用</td><td data-l="降溫速度">約 0.10°C/分</td></tr>
+<tr><td>冰水毛巾輪替</td><td data-l="做法">荷蘭路跑賽：多條冰水毛巾持續輪流替換覆蓋全身</td><td data-l="降溫速度">約 0.12°C/分，36 例全在 30 分鐘內降到 40°C 以下</td></tr>
+<tr><td>帆布 TACO</td><td data-l="做法">帆布兜住人、倒冰水並晃動；沒有浴槽時的可行替代</td><td data-l="降溫速度">可接受</td></tr>
+<tr><td>冷水沖淋</td><td data-l="做法">沒有浴槽時，用蓮蓬頭或水管持續沖冷水</td><td data-l="降溫速度">替代方案</td></tr>
+</tbody></table>
+
+<h3 style="color:var(--ink);font-size:17px;margin-top:22px">火場可以怎麼借鏡</h3>
+<div class="card"><span class="tag i">簡單做法</span><p><strong>小兒充氣泳池當冰浴槽。</strong>賽事多用固定式水槽，但火場沒有空間也沒有人搬；充氣泳池收起來小、到場充氣即可。NATA 指引在準備冰浴的步驟中，也把「牲畜水槽或戲水池」並列。原則照賽事做法：事先半滿、旁邊放三四箱冰塊、頭頸冰敷、攪動水、到 39°C 就起來。</p></div>
+<div class="card"><span class="tag i">好用工具</span><p><strong>手持噴霧器。</strong>灑水吹風時，用手持噴霧器（園藝用加壓噴霧器）把身體保持濕潤，再配電扇吹，比整桶潑水省水、好控制，一人就能操作，也適合輪休同仁的常規降溫。</p></div>
+<div class="card"><span class="tag">借鏡重點</span><p>真正該學的是「降溫區」的概念：位置固定、器材預先備好、有人專責，傷者一出來就知道往哪裡送。可邀請國內有馬拉松救護經驗的團隊分享實際 protocol。</p></div>
+<p style="font-size:14px;color:var(--mute);margin:6px 0 0">註：賽事指引以肛溫判斷；火場多用耳溫，數值僅供參考，臨床以意識狀態為主要依據。</p>
+<ul class="refs">
+<li>DeMartini JK, et al. Med Sci Sports Exerc 2015 — Falmouth 冰浴成效 <a href="https://www.pubmed.gov/24983342/">PubMed 24983342</a></li>
+<li>Falmouth 454 例追蹤 <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10976335">PMC10976335</a></li>
+<li>大型賽事熱中暑到院前處置共識與 heat deck 設備表 <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8639927">PMC8639927</a></li>
+<li>NATA 熱疾病立場聲明 2015 <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4639891/">PMC4639891</a></li>
+<li>Korey Stringer Institute 冰浴指引 <a href="https://koreystringer-institute.media.uconn.edu/wp-content/uploads/sites/3814/2024/08/ColdWaterImmersionGuide_ResourceUpdate_8.pdf">KSI PDF</a></li>
+<li>NAEMSP：Indianapolis 半馬冰浴槽 <a href="https://naemsp.org/?p=183">naemsp.org</a></li>
+<li>荷蘭路跑賽冰毛巾輪替 <a href="https://pubmed.ncbi.nlm.nih.gov/40021396/">PubMed 40021396</a></li>
+<li>Polar Life Pod vs 冰床單 J Athl Train 2025 <a href="https://nata.kglmeridian.com/view/journals/attr/60/10/article-p721.xml">JAT</a></li>
+<li>屍袋部分浸泡 <a href="https://escholarship.org/uc/item/2076v81w">eScholarship</a></li>
+<li>TACO 帆布降溫 <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5224736">PMC5224736</a></li>
+</ul>
+</div>
+</section>
+
+<style>
+.flow{display:grid;gap:0;margin:16px 0}
+.fs{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;position:relative}
+.fs b{display:block;font-size:16px}
+.fs span{display:block;font-size:14px;color:var(--mute);line-height:1.55}
+.ar{text-align:center;color:var(--mute);font-size:18px;line-height:1;padding:6px 0}
+.fork{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fs.hot{border-color:var(--red);background:var(--redbg)}
+.fs.ok{border-color:var(--ice);background:var(--icebg)}
+.fs.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fs.go span{color:inherit;opacity:.8}
+</style>
+<section id="flow">
+<h2>站點動線：別讓 EMT 拿著機器滿場追人</h2>
+<p class="lead">這場的現況是：開放式圍牆邊，同仁散在各處，救護人員分兩組追著量，量完在 LINE 群組回報。第一次量得到，第二次就不知道誰量過了。</p>
+<div class="flow">
+<div class="fs"><b>前置脫裝備區</b><span>和 Rehab 區分開。12 人同時卸裝會塞爆整個站；裝備要有人管</span></div>
+<div class="ar">↓</div>
+<div class="fs"><b>體溫快速篩檢</b><span>不要每個人先量全套，先全部量體溫分流</span></div>
+<div class="ar">↓</div>
+<div class="fork">
+<div class="fs hot"><b>體溫異常</b><span>直接拉去降溫治療</span></div>
+<div class="fs ok"><b>體溫正常</b><span>休息、補水、主動降溫，再陸續補齊血壓、脈搏、血氧</span></div>
+</div>
+<div class="ar">↓</div>
+<div class="fs"><b>再入前二次評估</b><span>以 APP 或類似大傷檢傷卡標記前測、後測；沒做後測的不能進</span></div>
+<div class="ar">↓</div>
+<div class="fs go"><b>放行再入火場</b><span>由生理指標決定，不靠一句「我 OK」</span></div>
+</div>
+<div class="card"><span class="tag">站點位置</span><p>站點要跟著進攻開口移動。這場第二天把站移到第三面，但出事同仁從遠端開口下去，救護組推擔架過去就要 5 分鐘。場域這麼大時，一個站夠不夠、要不要在開口預置降溫器材，值得事先規劃。</p></div>
+<div class="card"><span class="tag">習慣養成</span><p>化災時大家知道脫完防護衣一定要去量測；火場還沒有這個習慣。可借鏡化災除污的流程，讓「經過量測」變成理所當然的動線，必要時用命令、品管推動。</p></div>
+</section>
+
+<style>
+.chk{list-style:none;padding:0;margin:10px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:15px}
+.chk li{padding-left:22px;position:relative;line-height:1.55}
+.chk li::before{content:"✓";position:absolute;left:0;color:var(--mute);font-weight:700}
+.chk.add li::before{content:"+";color:var(--red)}
+</style>
+<section id="supply">
+<h2>物資與人力：糧草一斷，戰力就垮</h2>
+<div class="nums">
+<div><b class="r">1 箱 / 30 分</b><span>一梯次 12 人出來就喝掉約一箱水，每人一罐 600cc 不夠</span></div>
+<div><b class="r">全數耗盡</b><span>4 台救護車的血壓機、血氧機量到沒電，耳溫套用光</span></div>
+</div>
+<div class="card"><span class="tag">當天現場有的</span>
+<ul class="chk"><li>降溫背心、冷凝包</li><li>冰磚、冰桶（2 個）</li><li>壓縮毛巾泡冰水</li><li>飲用水、運動飲料</li><li>鹽錠</li><li>義消後勤補給</li></ul></div>
+<div class="card"><span class="tag r">還需要補的</span>
+<ul class="chk add"><li>工業電扇</li><li>手持噴霧器、澆花器</li><li>前臂浸泡冰桶＋折疊椅</li><li>充氣泳池（冰浴）</li><li>足量量測儀器與電池</li><li>耳溫套等耗材</li></ul>
+<p style="font-size:15px;color:var(--mute);margin-top:8px">2 個冰桶一次只夠約 8 人泡前臂，真的出事時遠遠不夠。</p></div>
+<h3>調度困難：幕僚都在現場，沒人能載物資</h3>
+<p>台北目前沒有物資車，物資分散在各分隊與大隊倉庫。當天的應急做法：</p>
+<ol style="padding-left:1.3em;margin:0 0 1em">
+<li>請來換班的同仁順路多載一些</li>
+<li>協調其他大隊的後勤義消，先用他們車上的物資</li>
+<li>附近業者熱心捐水、讓同仁進超商拿，但不是長久之計</li>
+</ol>
+<div class="pull">Rehab 指揮官不能兼任物資搬運工。後勤補給需要專人專責。</div>
+<div class="card"><span class="tag i">未來方向</span><p>消防署已編預算讓各縣市採購後勤補給車（新北好像已有配發，台北預計 2027 年）。現階段可考慮把大傷車開到現場當臨時 Rehab 站，車上預載冰桶、桌椅與量測位置，出來的人就知道去哪裡報到。</p></div>
+</section>
+
+<style>
+.why{background:var(--icebg);border-radius:10px;padding:12px 14px;margin:0 0 18px;font-size:15px;line-height:1.7}
+.grp{display:flex;align-items:baseline;gap:10px;margin:30px 0 4px}
+.grp b{font-size:19px}
+.grp span{font-size:13px;font-weight:700;color:#fff;border-radius:4px;padding:1px 8px;white-space:nowrap}
+.g1 span{background:var(--red)}.g2 span{background:var(--amber)}.g3 span{background:var(--ice)}
+.ls{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.ls h4{font-size:17px;line-height:1.5;margin:0 0 8px}
+.ls dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;font-size:15px;line-height:1.65}
+.ls dt{font-weight:700;color:var(--mute);white-space:nowrap}
+.ls dd{margin:0}
+.self{background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:16px;margin:28px 0 8px}
+.self h3{margin:0 0 4px}
+.self .sc{font-size:15px;color:var(--mute);margin:0 0 10px}
+.self .sc b{color:var(--red);font-size:20px}
+.self label{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.6;cursor:pointer;min-height:44px}
+.self input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--red)}
+.self button{margin-top:10px;font:inherit;font-size:14px;border:1px solid var(--line);background:transparent;color:var(--mute);border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer}
+</style>
+<section id="lessons">
+<h2>給其他縣市的啟示</h2>
+<div class="why"><strong>為什麼這些對其他縣市更重要？</strong>講者提到，北市當天還能讓兩組人輪完、第三組才問能否再進，靠的是人力與可徵用車輛相對較多。即使如此，人員消耗仍比恢復快、儀器量到沒電、物資一小時見底。人力更吃緊的縣市，同樣的火場只會更快撐不住。</div>
+
+<div class="grp g1"><b>這週就能做</b><span>低成本</span></div>
+<div class="ls"><h4>1. 把「誰要被監測」寫進規範</h4><dl>
+<dt>這場</dt><dd>出事同仁早上當司機，從沒進過 Rehab 站，沒有任何紀錄就進了火場。</dd>
+<dt>建議</dt><dd>長時間救災時，司機、幕僚、前進指揮所的長官都列入監測；第一次進火場前也要先量一次。</dd></dl></div>
+<div class="ls"><h4>2. 停用「夾腋下」當主要降溫手段</h4><dl>
+<dt>這場</dt><dd>現場習慣冷凝包夾腋下、塞脖子；出事時也只做到冰水腋下和車上冷氣，體溫從 41.5 只降到 41°C。</dd>
+<dt>建議</dt><dd>改教「灑水＋吹風」與前臂浸泡，列入分隊訓練；中暑原則是先降溫、再送醫。</dd></dl></div>
+<div class="ls"><h4>3. 先用體溫篩檢，不要每人量全套</h4><dl>
+<dt>這場</dt><dd>救護人員追著人量，第二次不知道誰量過，最後儀器沒電、耗材用光。</dd>
+<dt>建議</dt><dd>出來先全員量體溫分流，其餘生命徵象陸續補齊；用 LINE 群組回報可當過渡，但要有前測／後測的標記。</dd></dl></div>
+<div class="ls"><h4>4. 改掉「你可以嗎？」的問法</h4><dl>
+<dt>這場</dt><dd>累到最後，指揮官也不知道該叫誰進去；問「可以嗎」，沒人會說不可以。</dd>
+<dt>建議</dt><dd>再入火場由 Rehab 站的數據放行，而不是個人回答；指揮官向 Rehab 站要「可派人員名單」。</dd></dl></div>
+
+<div class="grp g2"><b>下一次大型火警前</b><span>要準備</span></div>
+<div class="ls"><h4>5. 準備一套「Rehab 降溫箱」，大型火警直接帶</h4><dl>
+<dt>這場</dt><dd>只有 2 個冰桶，約 8 人能同時泡前臂；沒有冰浴設備、電扇不夠。</dd>
+<dt>建議</dt><dd>折疊椅＋冰桶、工業電扇（或用排煙機）、手持噴霧器、冰塊，加上<strong>一個能容納成人的兒童充氣泳池</strong>當簡易冰浴槽。參考大型運動賽事「降溫區」的配置與流程（見上方<a href="#pool">賽事做法</a>）。</dd></dl></div>
+<div class="ls"><h4>6. 規劃站點：脫裝區、量測區、休息區分開</h4><dl>
+<dt>這場</dt><dd>開放式圍牆邊，12 人同時卸裝就塞滿；同仁散在各處休息。</dd>
+<dt>建議</dt><dd>事先畫好標準配置圖，比照化災除污的一條龍流程；站點跟著進攻開口移動，必要時在遠端開口預置降溫器材。</dd></dl></div>
+<div class="ls"><h4>7. 指定物資調度的專責人員與來源</h4><dl>
+<dt>這場</dt><dd>大隊幕僚都在現場，沒人能回倉庫載水；靠換班同仁順載、義消和業者捐贈撐過。</dd>
+<dt>建議</dt><dd>事先列出物資存放點、誰去載、找哪個義消單位；Rehab 指揮官只管人，不兼搬運。估算基準：一梯次 12 人約耗一箱水／30 分鐘。</dd></dl></div>
+<div class="ls"><h4>8. 算好儀器與耗材的數量</h4><dl>
+<dt>這場</dt><dd>4 台救護車的血壓機、血氧機量到沒電，耳溫套用光。</dd>
+<dt>建議</dt><dd>若要動用線上救護車做 Rehab，另備電池、耳溫套與備用量測儀器，不要只靠救護車上的配備。</dd></dl></div>
+
+<div class="grp g3"><b>制度與採購</b><span>中長期</span></div>
+<div class="ls"><h4>9. 作業時間要隨救災時間縮短</h4><dl>
+<dt>這場</dt><dd>規範是作業不超過 30 分鐘，但有人一天進去 3～4 次，耐受性一輪比一輪差，出事都在殘火處理階段。</dd>
+<dt>建議</dt><dd>台灣高溫高濕，作業時間應比歐美文獻短，並依累積次數遞減；沒有新人力可替換時更要嚴格。</dd></dl></div>
+<div class="ls"><h4>10. 後勤補給車與 Rehab 專責單位</h4><dl>
+<dt>這場</dt><dd>台北沒有物資車，後勤補給車預計 2027 年；北市討論由永吉分隊主責。</dd>
+<dt>建議</dt><dd>爭取後勤補給車預算；車未到之前，可指定某分隊或大傷車兼任 Rehab 車，預載冰桶、桌椅與量測位置。</dd></dl></div>
+<div class="ls"><h4>11. 用系統追蹤，而不是靠人記</h4><dl>
+<dt>這場</dt><dd>北市承辦人正在測試 Rehab APP；也討論比照大傷檢傷卡做後勤標記。</dd>
+<dt>建議</dt><dd>不論 APP 或紙卡，核心規則是：沒有後測紀錄就不能再進火場。可配合品管與考核推動，讓它成為習慣。</dd></dl></div>
+
+<div class="self" id="self">
+<h3>你的縣市準備好了嗎？</h3>
+<p class="sc">已完成 <b id="cnt">0</b> / <span id="tot">0</span> 項（勾選只存在你這台裝置）</p>
+<label><input type="checkbox">長時間救災時，司機與幕僚也會被量測</label>
+<label><input type="checkbox">分隊會教「灑水＋吹風」與前臂浸泡</label>
+<label><input type="checkbox">有現成的冰浴設備（例如充氣泳池）可帶到火場</label>
+<label><input type="checkbox">有工業電扇與手持噴霧器（或替代品）可用於 Rehab 站</label>
+<label><input type="checkbox">有 Rehab 站的標準配置圖（脫裝區、量測區、休息區）</label>
+<label><input type="checkbox">有前測／後測的追蹤方式（APP 或卡片）</label>
+<label><input type="checkbox">大型火警時有物資調度的專責人員</label>
+<label><input type="checkbox">有備用電池、耳溫套與量測儀器</label>
+<label><input type="checkbox">再入火場由數據放行，不靠本人說 OK</label>
+<label><input type="checkbox">作業時間會隨救災時間拉長而縮短</label>
+<button type="button" id="clr">清除勾選</button>
+</div>
+</section>
+
+<style>
+.three{counter-reset:t;display:grid;gap:12px;margin:16px 0}
+.three div{counter-increment:t;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 16px 16px 58px;position:relative;font-weight:500;line-height:1.65}
+.three div::before{content:counter(t);position:absolute;left:16px;top:14px;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:900;display:grid;place-items:center}
+</style>
+<section id="take" style="border-bottom:0">
+<h2>帶回去的重點</h2>
+<div class="three">
+<div>人力不足時，資源管理決定團隊順不順。設備物資是短期內最容易先補強的。</div>
+<div>台灣高溫高濕，作業時間應比歐美文獻更短，並隨救災時間拉長逐步縮短。</div>
+<div>後勤補給要專人專責；Rehab 指揮官專心管人，不被物資調度拖住。</div>
+</div>
+<div class="pull">不要勉強自己，不舒服就求救。把身體狀況放在英雄主義前面。</div>
+<h3>這場的檢討</h3>
+<div class="card"><span class="tag i">做得好</span><p>異常時有掌握住、快速拉上地面送醫，沒有變成遺憾；從早到晚，水和補給沒有中斷。</p></div>
+<div class="card"><span class="tag r">要加強</span>
+<ul style="margin:0;padding-left:1.2em">
+<li>所有現場人員的生命徵象監測，量測與紀錄又不能壓垮 Rehab 人力</li>
+<li>Rehab 站隨進攻／防禦計畫彈性移動</li>
+<li>物資調度機制</li>
+<li>主動降溫器材：風扇、前臂浸泡冰桶、冰浴</li>
+<li>依累積負荷調整作業時間</li>
+<li>安全官、指揮官之間的資訊落差</li>
+</ul></div>
+</section>
+</main>
+
+<style>
+footer{padding:28px 0 calc(40px + env(safe-area-inset-bottom));color:var(--mute);font-size:14px;line-height:1.7;border-top:1px solid var(--line)}
+.top{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:46px;height:46px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:20px;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s;cursor:pointer}
+.top.show{opacity:1;pointer-events:auto}
+</style>
+<footer><div class="wrap">
+<p>主講：楊適瑋（臺北市政府消防局永吉高級救護分隊，台灣急診醫學會十大傑出救護技術員特優獎）。整理自研討會報告與指導醫師討論，供救護人員教學參考；個案細節以官方檢討為準。</p>
+</div></footer>
+<button class="top" id="top" aria-label="回到頂端">↑</button>
+
+<script>
+{
+const chips=document.getElementById('chips');
+const links=[...chips.querySelectorAll('a')];
+const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+const top=document.getElementById('top');
+let cur=-1;
+const onScroll=()=>{
+  const y=window.scrollY+100;let i=-1;
+  secs.forEach((s,k)=>{if(s&&s.offsetTop<=y)i=k});
+  if(i!==cur){cur=i;links.forEach((a,k)=>a.classList.toggle('on',k===i));
+    if(i>=0){const a=links[i];chips.scrollTo({left:a.offsetLeft-chips.clientWidth/2+a.offsetWidth/2,behavior:'smooth'})}}
+  top.classList.toggle('show',window.scrollY>600);
+};
+window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+top.addEventListener('click',()=>window.scrollTo({top:0,behavior:'smooth'}));
+const boxes=[...document.querySelectorAll('#self input')];
+const cnt=document.getElementById('cnt');
+document.getElementById('tot').textContent=boxes.length;
+const K='rehab-self-check';
+let saved=[];try{saved=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){}
+boxes.forEach((b,i)=>{b.checked=!!saved[i]});
+const upd=()=>{cnt.textContent=boxes.filter(b=>b.checked).length;try{localStorage.setItem(K,JSON.stringify(boxes.map(b=>b.checked)))}catch(e){}};
+boxes.forEach(b=>b.addEventListener('change',upd));
+document.getElementById('clr').addEventListener('click',()=>{boxes.forEach(b=>b.checked=false);upd()});
+upd();
+}
+</script>
+</body>
+</html>
