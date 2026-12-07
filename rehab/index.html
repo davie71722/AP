@@ -81,7 +81,7 @@ section{padding:40px 0 16px;border-bottom:1px solid var(--line)}
 .chips a.on{background:var(--red);border-color:var(--red);color:#fff}
 </style>
 <nav class="nav"><div class="chips" id="chips">
-<a href="#case">案件速覽</a><a href="#blind">出事經過</a><a href="#data">文獻數字</a><a href="#cool">降溫手法</a><a href="#flow">站點動線</a><a href="#supply">物資人力</a><a href="#lessons">給各縣市的啟示</a><a href="#take">帶回去的重點</a>
+<a href="#case">案件速覽</a><a href="#blind">出事經過</a><a href="#data">文獻數字</a><a href="#cool">降溫手法</a><a href="#flow">站點動線</a><a href="#supply">物資人力</a><a href="#md">醫師觀點</a><a href="#lessons">給各縣市的啟示</a><a href="#take">帶回去的重點</a>
 </div></nav>
 
 <style>
@@ -181,6 +181,7 @@ section{padding:40px 0 16px;border-bottom:1px solid var(--line)}
 <tr><td><span class="rk a">次快</span>灑水＋吹風</td><td data-l="用在誰">中暑處置、撤出同仁常規降溫</td><td data-l="重點">脫上半身，用手持噴霧器、澆花器或水管淋濕，工業電扇吹；沒電扇用排煙機或板子搧。靠蒸發吸熱，水溫偏高也有效</td></tr>
 <tr><td><span class="rk b">輪休用</span>前臂浸泡</td><td data-l="用在誰">輪休同仁</td><td data-l="重點">折疊椅＋冰水桶，脫到腰、雙手前臂泡 5°C 冰水 15 分鐘。不必循環水，冰融了就再加</td></tr>
 <tr><td><span class="rk c">效果差</span>夾腋下冰敷</td><td data-l="用在誰">不建議作為主要手段</td><td data-l="重點">局部血管收縮，熱反而排不掉；慢，還容易凍傷</td></tr>
+<tr><td><span class="rk c">少用</span>降溫背心</td><td data-l="用在誰">理論上可用</td><td data-l="重點">要脫裝才能穿，現場同仁多半不願穿，寧可直接拿冷凝包</td></tr>
 <tr><td><span class="rk c">不足</span>坐著休息喝水</td><td data-l="用在誰">—</td><td data-l="重點">高溫高濕下核心體溫幾乎不降</td></tr>
 </tbody></table>
 <div class="card"><span class="tag r">中暑處置原則</span>
@@ -272,7 +273,7 @@ section{padding:40px 0 16px;border-bottom:1px solid var(--line)}
 <div class="ar">↓</div>
 <div class="fs"><b>再入前二次評估</b><span>以 APP 或類似大傷檢傷卡標記前測、後測；沒做後測的不能進</span></div>
 <div class="ar">↓</div>
-<div class="fs go"><b>放行再入火場</b><span>由生理指標決定，不靠一句「我 OK」</span></div>
+<div class="fs go"><b>放行再入火場</b><span>回火場前必須完成全套 vital signs，由生理指標決定，不靠一句「我 OK」</span></div>
 </div>
 <div class="card"><span class="tag">站點位置</span><p>站點要跟著進攻開口移動。這場第二天把站移到第三面，但出事同仁從遠端開口下去，救護組推擔架過去就要 5 分鐘。場域這麼大時，一個站夠不夠、要不要在開口預置降溫器材，值得事先規劃。</p></div>
 <div class="card"><span class="tag">習慣養成</span><p>化災時大家知道脫完防護衣一定要去量測；火場還沒有這個習慣。可借鏡化災除污的流程，讓「經過量測」變成理所當然的動線，必要時用命令、品管推動。</p></div>
@@ -303,7 +304,7 @@ section{padding:40px 0 16px;border-bottom:1px solid var(--line)}
 <li>附近業者熱心捐水、讓同仁進超商拿，但不是長久之計</li>
 </ol>
 <div class="pull">Rehab 指揮官不能兼任物資搬運工。後勤補給需要專人專責。</div>
-<div class="card"><span class="tag i">未來方向</span><p>消防署已編預算讓各縣市採購後勤補給車（新北好像已有配發，台北預計 2027 年）。現階段可考慮把大傷車開到現場當臨時 Rehab 站，車上預載冰桶、桌椅與量測位置，出來的人就知道去哪裡報到。</p></div>
+<div class="card"><span class="tag i">未來方向</span><p>消防署已編預算讓各縣市採購後勤補給車（新北好像已有配發，台北預計 2027 年）。許昕璘醫師提出「Rehab 專用車」構想：冰桶、前臂浸泡椅、風扇與量測位置都在車上，案件夠大就直接開出去，出來的人就知道去哪裡報到。大傷車任務與器材不同，較不適合兼用。</p></div>
 </section>
 
 <style>
@@ -325,6 +326,44 @@ section{padding:40px 0 16px;border-bottom:1px solid var(--line)}
 .self input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--red)}
 .self button{margin-top:10px;font:inherit;font-size:14px;border:1px solid var(--line);background:transparent;color:var(--mute);border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer}
 </style>
+<style>
+.md{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 16px;margin:16px 0}
+.md .by{font-size:14px;color:var(--mute);margin:0 0 12px}
+.pt{display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 12px;padding:14px 0;border-top:1px solid var(--line)}
+.pt:first-of-type{border-top:0}
+.pt i{font-style:normal;width:30px;height:30px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:900;display:grid;place-items:center;grid-row:span 2}
+.pt b{font-size:17px;line-height:1.5}
+.pt p{margin:0;font-size:15px;line-height:1.75}
+.sg{background:#0f2a3a;color:#e8f3fa;border-radius:14px;padding:18px 16px;margin:20px 0}
+.sg h3{margin:0 0 6px;color:#fff}
+.sg .k{display:inline-block;font-size:13px;font-weight:700;background:#5ab8ec;color:#0f2a3a;border-radius:4px;padding:1px 8px;margin-bottom:10px}
+.sg ul{margin:8px 0 10px;padding-left:1.2em;font-size:15px;line-height:1.75}
+.sg .src{font-size:13px;color:#a9c9dc;line-height:1.6;margin:0}
+.sg .src a{color:#9fd6f5;overflow-wrap:anywhere}
+</style>
+<section id="md">
+<h2>醫療指導醫師的觀察：台北已走出 Rehab 的第一步</h2>
+<div class="md">
+<p class="by">王大維醫師（新竹縣消防局醫療指導醫師）</p>
+<div class="pt"><i>1</i><b>降溫背心要脫裝，同仁不愛穿；雙前臂泡冰水只要脫半裝</b><p>現場多數同仁寧可直接拿冷凝包，也不願特別去穿降溫背心。雙前臂浸泡冰水之所以在各國受歡迎，正是因為只需脫掉上半身裝備，坐下就能泡。</p></div>
+<div class="pt"><i>2</i><b>長時間火警，後勤補給反而沒人有空處理</b><p>大隊部幕僚都在現場，最後是靠義消處理，以及現場民眾與業者的捐贈（「進去全聯買，我買單」）。熱心值得感謝，但不能當成制度。</p></div>
+<div class="pt"><i>3</i><b>Rehab 專用車，加上記錄用的 App</b><p>許昕璘醫師提出「Rehab 專用車」的構想，消防署也有經費補助後勤補給車。大傷車的任務與器材不同，較不適合拿來兼做 Rehab。另一個方向是開發 App 來記錄前測、後測。</p></div>
+<div class="pt"><i>4</i><b>人手不足？先全員量體溫</b><p>不必一開始就量全套 vital signs，而是通通先量體溫。高體溫的優先治療，根本不需要往下量其他項目。<strong>但要回到火場前，仍需完整的全套 vital signs。</strong></p></div>
+</div>
+<div class="sg">
+<span class="k">新加坡 SCDF・2020</span>
+<h3>大家說現場無法泡冰浴、無法做雙前臂泡冰水？新加坡已經做到了</h3>
+<ul>
+<li>2020 年 8 月推出 Responders' Performance Vehicle（RPV），由 SCDF、新加坡國立大學醫學院與當地工程公司合作設計，號稱全球第一台整合熱傷害處置與 Rehab 的現場車輛</li>
+<li>車上有專門設計的冰水浸泡系統與多個降溫區，出現熱傷害徵象的同仁可以立即處置</li>
+<li>設有前臂浸泡椅，水溫維持在 15°C</li>
+<li>2020 年 9 月 18 日三巴旺廟宇火警首次在大型事故中使用：62 名消防員、19 輛車，長時間搶救後在 RPV 降溫休息</li>
+<li>新加坡軍方自 2018 年起也分階段導入雙手前臂浸泡冰水的降溫系統</li>
+</ul>
+<p class="src">來源：<a href="https://www.straitstimes.com/singapore/scdf-taps-technology-to-manage-heat-injuries-in-responders-performance-vehicle">The Straits Times</a>、<a href="https://malaysia.news.yahoo.com/sembawang-temple-fire-sporebuilt-responders-performance-vehicle-deployed-for-the-first-time-051947573.html">Yahoo News</a>、<a href="https://mothership.sg/2020/09/scdf-rpv-god-of-fortune-temple-fire">Mothership</a>、<a href="https://www.mindef.gov.sg/news-and-events/latest-releases/06aug18_fs/">MINDEF</a></p>
+</div>
+</section>
+
 <section id="lessons">
 <h2>給其他縣市的啟示</h2>
 <div class="why"><strong>為什麼這些對其他縣市更重要？</strong>講者提到，北市當天還能讓兩組人輪完、第三組才問能否再進，靠的是人力與可徵用車輛相對較多。即使如此，人員消耗仍比恢復快、儀器量到沒電、物資一小時見底。人力更吃緊的縣市，同樣的火場只會更快撐不住。</div>
@@ -363,7 +402,7 @@ section{padding:40px 0 16px;border-bottom:1px solid var(--line)}
 <dt>建議</dt><dd>台灣高溫高濕，作業時間應比歐美文獻短，並依累積次數遞減；沒有新人力可替換時更要嚴格。</dd></dl></div>
 <div class="ls"><h4>10. 後勤補給車與 Rehab 專責單位</h4><dl>
 <dt>這場</dt><dd>台北沒有物資車，後勤補給車預計 2027 年；北市討論由永吉分隊主責。</dd>
-<dt>建議</dt><dd>爭取後勤補給車預算；車未到之前，可指定某分隊或大傷車兼任 Rehab 車，預載冰桶、桌椅與量測位置。</dd></dl></div>
+<dt>建議</dt><dd>運用消防署後勤補給車經費，規劃成 Rehab 專用車（降溫、量測、補給一車到位）；大傷車任務不同，不建議兼用。車未到之前，先備妥可快速載運的 Rehab 器材組。</dd></dl></div>
 <div class="ls"><h4>11. 用系統追蹤，而不是靠人記</h4><dl>
 <dt>這場</dt><dd>北市承辦人正在測試 Rehab APP；也討論比照大傷檢傷卡做後勤標記。</dd>
 <dt>建議</dt><dd>不論 APP 或紙卡，核心規則是：沒有後測紀錄就不能再進火場。可配合品管與考核推動，讓它成為習慣。</dd></dl></div>
