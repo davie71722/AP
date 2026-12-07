@@ -52,7 +52,7 @@ section{padding:40px 0 18px;border-bottom:1px solid var(--line)}
 <div class="st"><b>355 名</b><span>動員人力，地下室熱氣散不掉</span></div>
 <div class="st amb"><b>8 箱→1 箱</b><span>一小時內飲用水只剩一箱</span></div>
 </div>
-<div class="spk"><b>主講｜楊適瑋</b>　臺北市政府消防局永吉高級救護分隊，9/27 當日 Rehab 指揮官；十年以上第一線救護資歷<br><span class="award">台灣急診醫學會 十大傑出救護技術員 特優獎</span><br>討論：侯勝文醫師、許昕璘醫師等指導醫師　整理：王大維醫師</div>
+<div class="spk"><b>主講｜楊適瑋</b>　臺北市政府消防局永吉高級救護分隊，9/27 當日 Rehab 指揮官；十年以上第一線救護資歷<br><span class="award">台灣急診醫學會 十大傑出救護技術員 特優獎</span><br>討論：侯勝文醫師、許昕璘醫師等指導醫師</div>
 </div></header>
 
 <style>
@@ -63,7 +63,7 @@ section{padding:40px 0 18px;border-bottom:1px solid var(--line)}
 .chips a.on{background:var(--red);border-color:var(--red);color:#fff}
 </style>
 <nav class="nav"><div class="chips" id="chips">
-<a href="#recs">八項建議</a><a href="#case">事件經過</a><a href="#cool">降溫怎麼做</a><a href="#flow">站點動線</a><a href="#ref">國外怎麼做</a><a href="#self">自我檢核</a>
+<a href="#recs">八項建議</a><a href="#case">事件經過</a><a href="#cool">降溫怎麼做</a><a href="#flow">站點動線</a><a href="#ref">國外怎麼做</a><a href="#review">檢討與重點</a><a href="#self">自我檢核</a>
 </div></nav>
 
 <style>
@@ -201,6 +201,36 @@ section{padding:40px 0 18px;border-bottom:1px solid var(--line)}
 </section>
 
 <style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
+.card .tag{margin-bottom:6px}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+.card ul{margin:0;padding-left:1.2em;font-size:15px;line-height:1.75}
+.tag.r{background:var(--red);color:#fff}.tag.i{background:var(--ice);color:#fff}
+.three{counter-reset:t;display:grid;gap:12px;margin:16px 0}
+.three div{counter-increment:t;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 16px 16px 58px;position:relative;font-weight:500;line-height:1.65}
+.three div::before{content:counter(t);position:absolute;left:16px;top:14px;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:900;display:grid;place-items:center}
+</style>
+<section id="review">
+<h2>這場的檢討</h2>
+<div class="card"><span class="tag i">做得好</span><p>異常時有掌握住、快速拉上地面送醫，沒有變成遺憾；從早到晚，水和補給沒有中斷。</p></div>
+<div class="card"><span class="tag r">要加強</span>
+<ul>
+<li>所有現場人員的生命徵象監測，量測與紀錄又不能壓垮 Rehab 人力</li>
+<li>Rehab 站隨進攻／防禦計畫彈性移動</li>
+<li>物資調度機制</li>
+<li>主動降溫器材：風扇、前臂浸泡冰桶、冰浴</li>
+<li>依累積負荷調整作業時間</li>
+<li>安全官、指揮官之間的資訊落差</li>
+</ul></div>
+<h2 style="margin-top:30px">帶回去的重點</h2>
+<div class="three">
+<div>人力不足時，資源管理決定團隊順不順。設備物資是短期內最容易先補強的。</div>
+<div>台灣高溫高濕，作業時間應比歐美文獻更短，並隨救災時間拉長逐步縮短。</div>
+<div>後勤補給要專人專責；Rehab 指揮官專心管人，不被物資調度拖住。</div>
+</div>
+</section>
+
+<style>
 .self{background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:16px;margin:4px 0 8px}
 .self .sc{font-size:15px;color:var(--mute);margin:0 0 6px}
 .self .sc b{color:var(--red);font-size:20px}
@@ -235,6 +265,7 @@ footer a{color:var(--ice);overflow-wrap:anywhere}
 </style>
 <footer><div class="wrap">
 <p>主講：楊適瑋（臺北市政府消防局永吉高級救護分隊）。整理自研討會報告與指導醫師討論，供救護人員教學參考；個案細節以官方檢討為準。</p>
+<p>整理：王大維醫師（新竹縣消防局醫療指導醫師）</p>
 <p>參考：<a href="https://malaysia.news.yahoo.com/sembawang-temple-fire-sporebuilt-responders-performance-vehicle-deployed-for-the-first-time-051947573.html">SCDF RPV 報導</a>、<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8639927">大型賽事熱中暑處置共識</a>、<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10976335">Falmouth 冰浴研究</a>、<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4639891/">NATA 熱疾病立場聲明</a></p>
 </div></footer>
 <button class="top" id="top" aria-label="回到頂端">↑</button>
