@@ -1,0 +1,63 @@
+# OHCA 影片判讀預設參數。個案可用 --config 指定另一個 TOML 覆寫部分鍵值。
+# 這些是可調的工程參數，不是臨床標準。
+
+[video]
+analysis_width = 320      # 全畫面運動估計用的寬度（像素）
+roi_width = 960           # 框選區（ROI）裁切用的高解析度寬度
+roi_patch = 96            # ROI 裁切後縮放成的邊長
+roi_grid = [4, 4]         # ROI 內再切子格，找出真正在動的部位（例如壓頭）
+flow_width = 160          # 無 ROI 時全畫面網格光流寬度
+max_fps = 30              # 超過此幀率會抽幀（保留真實 PTS）
+grid = [8, 6]             # 無 ROI 時的網格（欄、列）
+max_gap_ms = 300          # 相鄰幀間距超過此值視為掉幀
+window_s = 3.0            # 週期性分析滑動窗
+hop_s = 0.25
+min_bpm = 70              # 週期搜尋範圍；頻率僅作輔助
+max_bpm = 150
+lucas_bpm = [90, 115]     # LUCAS ROI 的頻率範圍（LUCAS 3 標稱 102±2 次/分）
+envelope_s = 0.6          # 停壓邊界用的移動 RMS 窗（約一個壓胸週期）
+
+[video.thresholds]
+periodicity_roi = 0.45    # ROI 模式的自相關門檻
+periodicity_grid = 0.60   # 網格模式較嚴
+min_amplitude_roi = 0.08  # ROI patch 上的殘差速度（像素/幀）
+min_amplitude_grid = 0.04
+strong_periodicity = 0.80 # 用來估計此來源參考振幅的「強週期窗」
+relative_amplitude = 0.35 # 振幅需達參考振幅的此比例
+global_corr_reject = 0.70 # 網格模式：與相機晃動高度相關的週期性不算按壓
+global_corr_reject_roi = 0.95  # ROI 模式已做相機對齊，只排除幾乎完全同步者
+still_ratio = 0.30        # 包絡低於「附近按壓中位數」的此比例視為靜止
+edge_speed_ratio = 0.40   # 邊界精修：逐樣本速度低於參考 RMS 的此比例視為已停
+min_pause_ms = 1000       # 觸發停壓回查的最短無週期動作
+min_active_ms = 1200      # 短於此的按壓片段不採（避免雜訊閃爍）
+roi_track_min_score = 0.45
+roi_reacquire_score = 0.62
+roi_reacquire_every = 5   # 追丟後每幾幀做一次全畫面重新尋找
+
+[video.quality]
+min_inlier_ratio = 0.25
+max_global_speed = 0.035  # 每幀全域位移 / 畫面寬度
+min_brightness = 18
+min_sharpness = 12
+
+[audio]
+enabled = true
+sample_rate = 24000
+band_auto = true          # 依同一支影片自動挑節律最明顯的頻帶
+band_hz = [2000, 8000]    # band_auto = false 時使用
+cycle_bpm = [94, 110]     # LUCAS 3 標稱 102±2 次/分；放寬以容許量測誤差
+coarse_window_s = 8.0
+coarse_threshold = 0.25
+click_k = 2.5             # 點擊候選：超過局部中位數 + k × MAD
+click_rel_height = 0.30   # 且須達典型點擊高度的此比例
+run_rate_tolerance = 0.05 # 節律段速率需在全片 LUCAS 速率 ±5% 內
+support_tolerance = 0.06  # 前後週期支持的容許誤差（週期比例）
+min_run_clicks = 6
+min_gap_ms = 1000
+masking_ratio = 2.0       # 缺口內背景能量高於前後節律段此倍數 → 視為被遮蔽而非停壓
+
+[fusion]
+grid_ms = 10
+
+[privacy]
+hash = "full"             # full：整檔 SHA-256；quick：檔頭檔尾各 16 MB + 檔案大小
