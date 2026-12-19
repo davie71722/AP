@@ -56,7 +56,7 @@ def iter_frames(path: str, analysis_width: int, roi_width: Optional[int] = None,
     """逐幀輸出灰階縮圖。超過 max_fps 會抽幀，但時間仍取該幀真實 PTS。"""
     with av.open(path) as c:
         vs = c.streams.video[0]
-        vs.thread_type = "AUTO"
+        vs.codec_context.thread_type = "AUTO"
         w0, h0 = vs.codec_context.width, vs.codec_context.height
         hs = max(2, int(round(h0 * analysis_width / w0 / 2)) * 2)
         if roi_width:

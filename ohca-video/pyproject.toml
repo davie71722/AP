@@ -1,0 +1,17 @@
+[project]
+name = "ohca-video"
+version = "1.0.0"
+description = "OHCA 救護影片 CPR 時間軸判讀（事後品管與研究用）"
+requires-python = ">=3.11"
+dependencies = [
+  "av>=12.0", "opencv-python-headless>=4.8", "numpy>=1.24", "scipy>=1.10", "openpyxl>=3.1", "streamlit>=1.50",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7.4"]
+
+[tool.setuptools]
+packages = ["ohca"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

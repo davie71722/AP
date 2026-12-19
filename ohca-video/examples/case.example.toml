@@ -1,0 +1,49 @@
+# 個案設定範例（LUCAS 在影片開始前已在按壓、鏡頭很遠、戴密錄器者會走動）
+# 所有時間為統一時間：第一支影片首幀 = 0。可寫 HH:MM:SS.sss、MM:SS 或秒數。
+case_id = "CASE001"            # 匿名代碼，不要用病人姓名或病歷號
+
+[[videos]]
+path = "D:/ohca/CASE001/cam1.mp4"   # 原片唯讀；建議放在本機，不上傳
+# 第二支影片可再加 [[videos]]；不填 offset 會用音訊自動對時，信心不足就不合併
+
+# 急救範圍（由審查者指定）。影片開始時已在按壓 → start_is_true_start = false
+[[episodes]]
+episode_id = "E1"
+start = "00:00:00.000"
+end = "00:07:43.000"
+basis = "審查者回看：影片首幀前已在 LUCAS 按壓；7:43 停止按壓"
+start_is_true_start = false
+end_is_true_end = true
+end_reason = "停止按壓（臨床判斷 ROSC，非由影片確認）"
+
+# 排除區間（例如確認 ROSC 至再次心跳停止之間）
+# [[exclusions]]
+# start = "00:10:00"
+# end = "00:12:00"
+# reason = "臨床確認 ROSC"
+
+# ROI 關鍵幀：用 python -m ohca roi --video 影片 產生。
+# 鏡頭拍到 LUCAS 時框一次；追丟後程式會自動重新尋找，必要時再加關鍵幀。
+[[rois]]
+video = 0
+label = "lucas"
+time = "00:00:25.000"
+box = [0.42, 0.30, 0.18, 0.25]   # x, y, 寬, 高（0–1，相對畫面）
+
+# 審查者情境：此期間已裝 LUCAS。畫面偵測到的「未指明方式按壓」會記為 LUCAS，
+# 音訊節律候選也會建議 LUCAS。不填就保持 ACTIVE_OTHER，留給覆核。
+[[device_context]]
+start = "00:00:00.000"
+end = "00:07:43.000"
+mode = "LUCAS"
+basis = "審查者確認全程使用 LUCAS"
+
+# 電擊器：record_complete = true 表示整段有完整可靠紀錄（才能判定「沒有電擊」）
+[[devices]]
+device_id = "AED1"
+kind = "AED"
+record_complete = false
+
+# 選填：人工標註 / 已對時的裝置事件
+# annotations = "annotations.csv"
+# device_events = "device_events.csv"

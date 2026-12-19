@@ -183,15 +183,19 @@ def analyze_audio(x: np.ndarray, sr: int, cfg: dict, offset_ms: int = 0) -> Audi
         g0, g1 = r1[-1], r2[0]
         gi = slice(int(g0) + 3, max(int(g0) + 4, int(g1) - 2))
         ctx = np.r_[energy[max(0, int(r1[-1] - 5 * FPS)):int(r1[-1])], energy[int(r2[0]):int(r2[0] + 5 * FPS)]]
-        ratio = float(np.median(energy[gi]) / (np.median(ctx) + 1e-12)) if len(ctx) else 1.0
-        kind = "masked" if ratio > ac["masking_ratio"] else "quiet"
+        base = float(np.median(ctx)) + 1e-12 if len(ctx) else 1e-12
+        seg = energy[gi]
+        # 講話斷斷續續：看中斷內有多少比例的時間明顯高於節律段背景，而不是看中位數
+        loud_frac = float(np.mean(seg > ac["masking_ratio"] * base)) if len(seg) else 0.0
+        ratio = float(np.percentile(seg, 75) / base) if len(seg) else 1.0
+        kind = "masked" if loud_frac >= ac.get("masking_fraction", 0.25) else "quiet"
         cycles_before = (r1[-1] - r1[0]) / T
         note = ""
         if kind == "quiet" and 26 <= cycles_before <= 34 and (g1 - g0) / FPS < 6:
             note = "前段約 30 次壓胸後中斷，符合 30:2 通氣暫停型態（候選）"
         res.gaps.append({
             "start_ms": g0 / FPS * 1000 + offset_ms, "end_ms": g1 / FPS * 1000 + offset_ms,
-            "kind": kind, "level_ratio": round(ratio, 2), "uncertainty_ms": round(T / FPS * 500),
+            "kind": kind, "level_ratio": round(ratio, 2), "loud_fraction": round(loud_frac, 2), "uncertainty_ms": round(T / FPS * 500),
             "note": note,
         })
     return res

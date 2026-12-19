@@ -470,13 +470,21 @@ def shock_metrics(tl: Timeline, pieces: List[Piece], pauses: List[PauseRow]):
         needs_review = False
         if t is not None:
             at = _piece_at(pieces, t)
+            # 放電瞬間恰好落在停壓終點（放電後立即恢復按壓）：仍屬該次停壓，電擊後停壓為 0
+            edge = next((p for p in pauses if p.visible_end_ms == t), None)
+            if edge is not None and (at is None or at.state in COMPRESSION_STATES):
+                at = Piece(edge.episode_id, -1, edge.visible_start_ms, edge.visible_end_ms, PAUSE,
+                           None, None, None, "auto")
+                t_eff = t - 1
+            else:
+                t_eff = t
             if at is not None and at.state in COMPRESSION_STATES:
                 pre = post = peri = 0
                 if unc:
                     near = [p for p in pauses if p.visible_start_ms - unc <= t < p.visible_end_ms + unc]
                     needs_review = bool(near)
             elif at is not None and at.state == PAUSE:
-                pz = _pause_at(pauses, t)
+                pz = _pause_at(pauses, t_eff)
                 if pz is not None:
                     pause_id = pz.pause_id
                     pre = t - pz.stop_ms if pz.stop_ms is not None else None

@@ -54,7 +54,8 @@ run_rate_tolerance = 0.05 # 節律段速率需在全片 LUCAS 速率 ±5% 內
 support_tolerance = 0.06  # 前後週期支持的容許誤差（週期比例）
 min_run_clicks = 6
 min_gap_ms = 1000
-masking_ratio = 2.0       # 缺口內背景能量高於前後節律段此倍數 → 視為被遮蔽而非停壓
+masking_ratio = 2.0       # 能量高於節律段背景此倍數的幀算「大聲」
+masking_fraction = 0.25   # 中斷內大聲幀比例達此值 → 視為可能被遮蔽，不當停壓候選
 
 [fusion]
 grid_ms = 10

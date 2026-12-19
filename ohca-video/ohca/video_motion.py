@@ -17,6 +17,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
+from scipy.ndimage import median_filter
 from scipy.signal import butter, sosfiltfilt
 
 from .config import RoiKey
@@ -400,19 +401,28 @@ def _runs(mask: np.ndarray):
     return list(zip(np.where(d == 1)[0], np.where(d == -1)[0]))
 
 
-def _refine_still_edges(still, moving, speed, ref, w, thr_ratio):
-    """用逐樣本速度把停壓起訖拉回實際最後一次動作結束／第一次恢復的位置。"""
+def _refine_still_edges(still, moving, speed, ref, w, thr_ratio, fs):
+    """用逐樣本速度把停壓起訖拉回實際最後一次動作結束／第一次恢復的位置。
+
+    起點：原邊界前後一個包絡窗內，最早開始「持續靜止」（之後 0.5 秒內超過門檻的樣本 ≤ 10%）的位置。
+    終點：之後最早開始「持續動作」（之後 0.5 秒內 ≥ 60% 樣本超過門檻；往復運動只在折返點附近低於門檻）的位置。
+    單一雜訊點不會移動邊界。
+    """
     n = len(still)
     thr = thr_ratio * ref
+    q = max(3, int(round(0.5 * fs)))
+    hot = speed >= thr
     for s, e in _runs(still.copy()):
-        lo = max(0, s - w)
-        hi = min(n, s + w)
-        idx = [i for i in range(lo, min(hi, e)) if speed[i] >= thr]
-        new_s = (idx[-1] + 1) if idx else s
-        lo = max(new_s, e - w)
-        hi = min(n, e + w)
-        idx = [i for i in range(lo, hi) if speed[i] >= thr]
-        new_e = idx[0] if idx else e
+        new_s = s
+        for j in range(max(0, s - w), min(n, s + w, e)):
+            if not hot[j] and hot[j:j + q].mean() <= 0.10:
+                new_s = j
+                break
+        new_e = e
+        for k in range(max(new_s + 1, e - w), min(n, e + w)):
+            if hot[k] and hot[k:k + q].mean() >= 0.60:
+                new_e = k
+                break
         if new_e - new_s <= 0:
             continue
         still[s:e] = False
@@ -569,7 +579,7 @@ def _classify_channel(tu, fs, gap, quality, sig, gx_bp, gy_bp, vc, th, roi_mode,
         # 邊界精修：主導通道的逐樣本速度（僅去除慢速基線，不帶通，避免濾波振鈴延伸到停壓內）
         speed = np.sqrt((raw[:, dom_global, :] ** 2).sum(axis=2).mean(axis=1))
         still, moving = _refine_still_edges(still, moving, speed, act_ref, env_w,
-                                            th.get("edge_speed_ratio", 0.40))
+                                            th.get("edge_speed_ratio", 0.40), fs)
         still &= sample_q
     return moving, still, sample_q, windows, env_out
 
@@ -615,12 +625,12 @@ def classify(ms: MotionSeries, cfg: dict) -> VideoClassification:
                 vc_l["min_bpm"], vc_l["max_bpm"] = vc.get("lucas_bpm", [90, 115])
             # ROI 已追蹤補償相機運動，品質只看畫面本身與 ROI 是否可見
             raw = np.zeros((n, nch, 2))
-            kw = max(3, int(round(1.5 * fs)))
-            kk = np.ones(kw) / kw
+            kw = max(3, int(round(1.5 * fs)) | 1)
             for c in range(nch):
                 for d in range(2):
                     r = _interp(tu, t, arr[:, c, d])
-                    raw[:, c, d] = r - np.convolve(r, kk, mode="same")
+                    # 中位數基線：單一大位移（例如壓頭停壓時回到頂端）不會被攤到前後
+                    raw[:, c, d] = r - median_filter(r, size=kw, mode="nearest")
             moving, still, sq, wins, env = _classify_channel(tu, fs, gap, base_q, sig, gx_bp, gy_bp, vc_l, th,
                                                              True, valid=v_u, raw=raw)
             for w in wins:
@@ -651,6 +661,12 @@ def classify(ms: MotionSeries, cfg: dict) -> VideoClassification:
             still_cands.append((int(round(tu[a] - dt / 2)), int(round(tu[b - 1] + dt / 2))))
         detail["grid_envelope"] = env
         method = "grid"
+    # 首幀沒有前一幀可比較，開頭最多 3 個樣本的 UNKNOWN 併入下一段
+    k = 0
+    while k < len(states) and states[k] == UNKNOWN:
+        k += 1
+    if 0 < k <= 3 and k < len(states):
+        states[:k] = states[k]
     return VideoClassification(tu, 1000.0 / fs, states, detail, windows_all, still_cands, unc, method)
 
 

@@ -159,7 +159,7 @@ def audio_candidates(tl: Timeline, source_id: str, analysis, offset_ms: int, con
         unc = g.get("uncertainty_ms")
         if g["kind"] == "masked":
             add_candidates(tl, "AUDIO_MASKED", [(a, b)], None,
-                           f"節律中斷但背景音量升高 {g['level_ratio']} 倍，可能被講話蓋過，不能當作停壓", None, source_id)
+                           f"節律中斷，但其中 {round(100 * g.get('loud_fraction', 0))}% 的時間音量明顯高於背景（第 75 百分位為背景 {g['level_ratio']} 倍），可能被講話蓋過，不能當作停壓", None, source_id)
             continue
         overlap_comp = iv.total(iv.intersect([(a, b)], comp))
         overlap_pause = iv.total(iv.intersect([(a, b)], paused))

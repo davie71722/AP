@@ -163,3 +163,20 @@ def test_shock_without_time_keeps_count():
     r = compute(case_a(events=events, devices=[]))
     assert r.confirmed_count == 1 and r.shock_status == "YES"
     assert r.shocks[0].pre_ms is None and not r.count_complete
+
+
+def test_shock_exactly_at_resume_belongs_to_pause():
+    events = [DeviceEvent("C0001", "DELIVERED", "confirmed", time_ms=sec(78), source="device_record")]
+    r = compute(case_a(events=events))
+    s = r.shocks[0]
+    assert (s.pre_ms, s.post_ms, s.peri_ms) == (sec(8), 0, sec(8))
+    assert s.pause_id == r.pauses[2].pause_id
+
+
+def test_truth_template_loads():
+    from pathlib import Path
+    from ohca.annotations import timeline_from_annotations
+    p = Path(__file__).resolve().parent.parent / "examples" / "truth_template.csv"
+    r = compute(timeline_from_annotations(str(p)))
+    assert r.totals.T == 463000 and r.totals.P == 21000
+    assert [(x.pre_ms, x.post_ms) for x in r.shocks] == [(7000, 0), (12000, 0)]

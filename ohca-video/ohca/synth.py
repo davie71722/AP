@@ -199,17 +199,19 @@ def write_video(spec: SynthSpec, out: Path, with_audio: bool = True) -> None:
     with av.open(str(out), "w") as c:
         codec = "libx264" if "libx264" in av.codecs_available else "mpeg4"
         vs = c.add_stream(codec, rate=int(spec.fps))
-        vs.width, vs.height = W, H
-        vs.pix_fmt = "yuv420p"
+        cc = vs.codec_context
+        cc.width, cc.height = W, H
+        cc.pix_fmt = "yuv420p"
         vs.time_base = tb
+        vs.codec_context.time_base = tb  # 可變幀率：編碼器也用 1/90000，PTS 不必等間距
         if codec == "libx264":
-            vs.options = {"crf": "20", "preset": "veryfast"}
+            cc.options = {"crf": "20", "preset": "veryfast"}
         else:
-            vs.bit_rate = 4_000_000
+            cc.bit_rate = 4_000_000
         as_ = None
         if with_audio:
             as_ = c.add_stream("aac", rate=48000)
-            as_.layout = "mono"
+            as_.codec_context.layout = "mono"
         last_pts = -1
         for t, img in render_frames(spec):
             fr = av.VideoFrame.from_ndarray(img, format="bgr24")

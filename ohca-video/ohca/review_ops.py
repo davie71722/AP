@@ -16,6 +16,11 @@ class ReviewError(ValueError):
     pass
 
 
+def _require(reviewer: str) -> None:
+    if not reviewer:
+        raise ReviewError("修改需填審查者代碼")
+
+
 def _audit(tl: Timeline, reviewer: str, note: str, old, new, evidence_id: Optional[str] = None,
            evidence_type: str = "manual_review", source_id: Optional[str] = None,
            source_ms: Optional[int] = None) -> None:
@@ -39,6 +44,8 @@ def set_state(tl: Timeline, start_ms: int, end_ms: int, state: str, reviewer: st
               provider: Optional[str] = None, evidence_type: str = "manual_review",
               evidence_note: str = "", source_id: str = "reviewer") -> Segment:
     """把 [start, end) 改成指定狀態：切開重疊片段，插入已覆核片段。"""
+    if not reviewer:
+        raise ReviewError("修改需填審查者代碼")
     if state not in STATES:
         raise ReviewError(f"狀態不明：{state}")
     if end_ms <= start_ms:
@@ -73,6 +80,7 @@ def set_state(tl: Timeline, start_ms: int, end_ms: int, state: str, reviewer: st
 
 
 def mark_reviewed(tl: Timeline, segment_id: str, reviewer: str, reason: str = "確認自動判讀") -> None:
+    _require(reviewer)
     s = next((x for x in tl.segments if x.segment_id == segment_id), None)
     if s is None:
         raise ReviewError("找不到片段")
@@ -82,6 +90,7 @@ def mark_reviewed(tl: Timeline, segment_id: str, reviewer: str, reason: str = "�
 
 
 def split_segment(tl: Timeline, segment_id: str, t_ms: int, reviewer: str, reason: str = "分割") -> None:
+    _require(reviewer)
     s = next((x for x in tl.segments if x.segment_id == segment_id), None)
     if s is None or not (s.start_ms < t_ms < s.end_ms):
         raise ReviewError("分割點須在片段內")
@@ -95,6 +104,7 @@ def split_segment(tl: Timeline, segment_id: str, t_ms: int, reviewer: str, reaso
 
 def merge_segments(tl: Timeline, first_id: str, second_id: str, reviewer: str, state: Optional[str] = None,
                    reason: str = "合併") -> None:
+    _require(reviewer)
     a = next((x for x in tl.segments if x.segment_id == first_id), None)
     b = next((x for x in tl.segments if x.segment_id == second_id), None)
     if a is None or b is None or a.end_ms != b.start_ms:
@@ -106,6 +116,7 @@ def merge_segments(tl: Timeline, first_id: str, second_id: str, reviewer: str, s
 
 
 def upsert_phase(tl: Timeline, reviewer: str, reason: str, phase_id: Optional[str] = None, **fields) -> Phase:
+    _require(reviewer)
     if fields.get("type") and fields["type"] not in PHASE_TYPES:
         raise ReviewError(f"階段類型不明：{fields['type']}")
     ph = next((p for p in tl.phases if p.phase_id == phase_id), None) if phase_id else None
@@ -124,6 +135,7 @@ def upsert_phase(tl: Timeline, reviewer: str, reason: str, phase_id: Optional[st
 
 
 def delete_phase(tl: Timeline, phase_id: str, reviewer: str, reason: str) -> None:
+    _require(reviewer)
     ph = next((p for p in tl.phases if p.phase_id == phase_id), None)
     if ph is None:
         raise ReviewError("找不到階段")
@@ -133,6 +145,7 @@ def delete_phase(tl: Timeline, phase_id: str, reviewer: str, reason: str) -> Non
 
 def upsert_device_event(tl: Timeline, reviewer: str, reason: str, event_id: Optional[str] = None,
                         **fields) -> DeviceEvent:
+    _require(reviewer)
     if fields.get("type") and fields["type"] not in DEVICE_EVENT_TYPES:
         raise ReviewError(f"電擊器事件類型不明：{fields['type']}")
     ev = next((e for e in tl.device_events if e.event_id == event_id), None) if event_id else None
@@ -149,6 +162,7 @@ def upsert_device_event(tl: Timeline, reviewer: str, reason: str, event_id: Opti
 
 
 def delete_device_event(tl: Timeline, event_id: str, reviewer: str, reason: str) -> None:
+    _require(reviewer)
     ev = next((e for e in tl.device_events if e.event_id == event_id), None)
     if ev is None:
         raise ReviewError("找不到事件")
@@ -159,6 +173,7 @@ def delete_device_event(tl: Timeline, event_id: str, reviewer: str, reason: str)
 def set_scope(tl: Timeline, reviewer: str, reason: str, episodes: List[Episode],
               exclusions: Optional[List[Exclusion]] = None, confirmed: bool = True,
               label: str = "審查者指定") -> None:
+    _require(reviewer)
     old = asdict(tl.scope)
     tl.scope.episodes = list(episodes)
     tl.scope.exclusions = list(exclusions or [])
@@ -168,19 +183,37 @@ def set_scope(tl: Timeline, reviewer: str, reason: str, episodes: List[Episode],
 
 
 def accept_candidate(tl: Timeline, candidate_id: str, reviewer: str, reason: str,
-                     state: Optional[str] = None, provider: Optional[str] = None) -> None:
+                     state: Optional[str] = None, provider: Optional[str] = None,
+                     only_unknown: bool = True) -> int:
+    """採用候選。預設只填補目前為 UNKNOWN 的部分，不覆蓋已有的畫面判讀或人工判讀
+    （音訊邊界較粗，約 ±半個週期）；要覆蓋時傳 only_unknown=False。回傳實際修改的毫秒數。"""
+    _require(reviewer)
+    from . import intervals as iv
     c = next((x for x in tl.candidates if x.candidate_id == candidate_id), None)
     if c is None:
         raise ReviewError("找不到候選")
     target = state or c.suggested_state
     if target is None:
         raise ReviewError("此候選沒有建議狀態，請指定")
-    set_state(tl, c.start_ms, c.end_ms, target, reviewer, reason, provider=provider,
-              evidence_type=f"candidate:{c.kind}", evidence_note=f"採用候選 {c.candidate_id}：{c.note}")
+    if only_unknown:
+        unknown = [(s.start_ms, s.end_ms) for s in tl.segments if s.state == "UNKNOWN"]
+        spans = iv.intersect([(c.start_ms, c.end_ms)], unknown)
+    else:
+        spans = [(c.start_ms, c.end_ms)]
+    changed = 0
+    for a, b in spans:
+        set_state(tl, a, b, target, reviewer, reason, provider=provider,
+                  evidence_type=f"candidate:{c.kind}", evidence_note=f"採用候選 {c.candidate_id}：{c.note}")
+        changed += b - a
+    if not spans:
+        _audit(tl, reviewer, f"候選 {candidate_id}（{c.kind}）與現有判讀一致或無 UNKNOWN 可填，未修改：{reason}",
+               c.status, "accepted", c.evidence_id)
     c.status = "accepted"
+    return changed
 
 
 def reject_candidate(tl: Timeline, candidate_id: str, reviewer: str, reason: str) -> None:
+    _require(reviewer)
     c = next((x for x in tl.candidates if x.candidate_id == candidate_id), None)
     if c is None:
         raise ReviewError("找不到候選")
@@ -195,7 +228,7 @@ def accept_candidates(tl: Timeline, kinds: Iterable[str], reviewer: str, reason:
     todo = sorted([c for c in tl.candidates if c.kind in kinds and c.status == "open" and c.suggested_state],
                   key=lambda c: c.start_ms)
     for c in todo:
-        accept_candidate(tl, c.candidate_id, reviewer, reason)
+        accept_candidate(tl, c.candidate_id, reviewer, reason, only_unknown=True)
     return len(todo)
 
 
