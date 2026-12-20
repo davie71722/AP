@@ -94,7 +94,16 @@ def load_case(path: Path) -> CaseSpec:
     for x in d.get("exclusions", []):
         spec.exclusions.append({"start_ms": parse_time(x["start"]), "end_ms": parse_time(x["end"]),
                                 "reason": x.get("reason", "")})
-    for r in d.get("rois", []):
+    roi_items = list(d.get("rois", []))
+    # rois_file = "rois.toml"：直接讀框選頁面產生的檔案，不必把每個 [[rois]] 貼進 case.toml
+    rf = d.get("rois_file")
+    if rf:
+        rp = Path(rf)
+        if not rp.is_absolute():
+            rp = base / rp
+        with open(rp, "rb") as f:
+            roi_items += tomllib.load(f).get("rois", [])
+    for r in roi_items:
         box = r.get("box")
         if r.get("visible", True) is False:
             box = None

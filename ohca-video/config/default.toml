@@ -4,6 +4,7 @@
 [video]
 analysis_width = 320      # 全畫面運動估計用的寬度（像素）
 roi_width = 960           # 框選區（ROI）裁切用的高解析度寬度
+track_width = 640         # 追蹤框選區用的寬度（遠處的小 LUCAS 需要較高解析度）
 roi_patch = 96            # ROI 裁切後縮放成的邊長
 roi_grid = [4, 4]         # ROI 內再切子格，找出真正在動的部位（例如壓頭）
 flow_width = 160          # 無 ROI 時全畫面網格光流寬度
@@ -30,15 +31,20 @@ still_ratio = 0.30        # 包絡低於「附近按壓中位數」的此比例�
 edge_speed_ratio = 0.40   # 邊界精修：逐樣本速度低於參考 RMS 的此比例視為已停
 min_pause_ms = 1000       # 觸發停壓回查的最短無週期動作
 min_active_ms = 1200      # 短於此的按壓片段不採（避免雜訊閃爍）
-roi_track_min_score = 0.45
-roi_reacquire_score = 0.62
+roi_track_min_score = 0.40
+roi_reacquire_score = 0.55
 roi_reacquire_every = 5   # 追丟後每幾幀做一次全畫面重新尋找
+template_update_score = 0.75  # 追蹤分數達此值才更新模板（跟上走動造成的視角變化）
+template_update_every = 15    # 每幾幀最多更新一次
+template_blend = 0.2          # 新畫面混入模板的比例；原始框選模板永遠保留一起比對
 
 [video.quality]
 min_inlier_ratio = 0.25
 max_global_speed = 0.035  # 每幀全域位移 / 畫面寬度
 min_brightness = 18
 min_sharpness = 12
+relative_brightness = 0.4 # 也接受「此片亮度中位數 × 0.4」以上（取兩者較寬鬆者）
+relative_sharpness = 0.25 # 也接受「此片清晰度中位數 × 0.25」以上
 
 [audio]
 enabled = true
@@ -53,6 +59,8 @@ click_rel_height = 0.30   # 且須達典型點擊高度的此比例
 run_rate_tolerance = 0.05 # 節律段速率需在全片 LUCAS 速率 ±5% 內
 support_tolerance = 0.06  # 前後週期支持的容許誤差（週期比例）
 min_run_clicks = 6
+max_masked_misses = 4     # 節拍被講話蓋過時最多連續漏聽幾拍（約 2.4 秒）仍算同一段節律
+max_quiet_misses = 1      # 安靜中漏掉超過此拍數就當作節律中斷（30:2 通氣暫停約 3 拍）
 min_gap_ms = 1000
 masking_ratio = 2.0       # 能量高於節律段背景此倍數的幀算「大聲」
 masking_fraction = 0.25   # 中斷內大聲幀比例達此值 → 視為可能被遮蔽，不當停壓候選

@@ -87,6 +87,84 @@ def _coarse(o: np.ndarray, cfg: dict) -> List[Tuple[int, float, int]]:
     return out
 
 
+def _beat_chains(pk: np.ndarray, T: float, energy: np.ndarray, ac: dict) -> List[List[float]]:
+    """依 LUCAS 固定週期串起節拍。
+
+    講話的起音很多，但不會剛好每隔一個週期出現；所以從每個候選點擊往後找「下一個週期」位置的點擊，
+    找到就接上，不在節拍上的點擊一律忽略。某一拍找不到時：
+    - 那一拍附近音量明顯升高（被講話蓋過）：當作漏聽，最多連續漏 max_masked_misses 拍；
+    - 那一拍附近是安靜的：最多容忍 max_quiet_misses 拍，再多就當作節律在此中斷（停壓候選）。
+    壓下、回彈兩聲只會有一聲落在節拍上，另一聲自然被忽略。
+    """
+    tol = ac["support_tolerance"] * T + 2
+    max_mask = int(ac.get("max_masked_misses", 4))
+    max_quiet = int(ac.get("max_quiet_misses", 1))
+    min_hits = int(ac["min_run_clicks"])
+    ratio = float(ac["masking_ratio"])
+    pk = np.sort(np.asarray(pk, dtype=float))
+    used = np.zeros(len(pk), dtype=bool)
+    half = max(1, int(T / 2))
+
+    def nearest(target):
+        j = np.searchsorted(pk, target)
+        best, bi = None, -1
+        for q in (j - 1, j):
+            if 0 <= q < len(pk) and not used[q]:
+                d = abs(pk[q] - target)
+                if d <= tol and (best is None or d < best):
+                    best, bi = d, q
+        return bi
+
+    chains: List[List[float]] = []
+    i = 0
+    while i < len(pk):
+        if used[i]:
+            i += 1
+            continue
+        chain = [i]
+        last = pk[i]
+        miss_m = miss_q = 0
+        k = 1
+        while True:
+            target = last + k * T
+            if target >= len(energy):
+                break
+            q = nearest(target)
+            if q >= 0:
+                chain.append(q)
+                last = pk[q]
+                k = 1
+                miss_m = miss_q = 0
+                continue
+            if len(chain) < 3:
+                break  # 起頭三拍必須連續，避免從講話起音開始的假節律
+            t0 = int(target)
+            ctx = energy[max(0, int(pk[chain[0]])):int(last) + 1]
+            base = float(np.median(ctx)) + 1e-12 if len(ctx) else 1e-12
+            seg = energy[max(0, t0 - half):t0 + half]
+            loud = len(seg) > 0 and float(np.mean(seg > ratio * base)) >= 0.5
+            if loud:
+                miss_m += 1
+            else:
+                miss_q += 1
+            if miss_m > max_mask or miss_q > max_quiet:
+                break
+            k += 1
+        if len(chain) >= min_hits:
+            used[chain] = True
+            chains.append([float(pk[c]) for c in chain])
+        i += 1
+    chains.sort(key=lambda c: c[0])
+    # 重疊的鏈（例如分別鎖到壓下聲與回彈聲）合併
+    merged: List[List[float]] = []
+    for c in chains:
+        if merged and c[0] <= merged[-1][-1] + T:
+            merged[-1] = sorted(set(merged[-1]) | set(c))
+        else:
+            merged.append(c)
+    return merged
+
+
 def analyze_audio(x: np.ndarray, sr: int, cfg: dict, offset_ms: int = 0) -> AudioAnalysis:
     ac = cfg["audio"]
     hop = int(round(sr / FPS))
@@ -149,33 +227,15 @@ def analyze_audio(x: np.ndarray, sr: int, cfg: dict, offset_ms: int = 0) -> Audi
         keep = o[pk.astype(int)] >= ac.get("click_rel_height", 0.3) * float(np.median(strong))
         pk = pk[keep]
         hits = support(pk)
-    supported = [p for p, h in zip(pk, hits)
-                 if (h[-1] or h[1]) and sum(h.values()) >= 2]  # 至少一個相鄰週期支持
-    sp = np.array(supported)
-    res.clicks_ms = (sp / FPS * 1000 + offset_ms).astype(np.int64)
-    if len(sp) < ac["min_run_clicks"]:
-        return res
-    split = max(ac["min_gap_ms"] / 1000 * FPS, 1.25 * T)
-    runs = []
-    cur = [sp[0]]
-    for a, b in zip(sp, sp[1:]):
-        if b - a > split:
-            runs.append(cur)
-            cur = [b]
-        else:
-            cur.append(b)
-    runs.append(cur)
-    runs = [r for r in runs if len(r) >= ac["min_run_clicks"]]
+    runs = _beat_chains(pk, T, energy, ac)
+    beats = [p for r in runs for p in r]
+    res.clicks_ms = (np.asarray(beats, dtype=float) / FPS * 1000 + offset_ms).astype(np.int64)
 
     def run_rate(r):
         d = np.diff(r)
-        # 一週期兩聲（壓下、回彈）或只聽到一聲：把間距折算成週期
-        cyc = np.where(d < 0.75 * T, d * 2, d)
-        cyc = cyc[(cyc > 0.8 * T) & (cyc < 1.25 * T)]
+        cyc = d / np.maximum(1, np.round(d / T))  # 中間漏掉的拍子（被講話蓋過）折算回一個週期
         return 60 * FPS / float(np.median(cyc)) if len(cyc) else 0.0
 
-    tol_rate = ac.get("run_rate_tolerance", 0.05)
-    runs = [r for r in runs if abs(run_rate(r) - res.rate_bpm) <= tol_rate * res.rate_bpm]
     for r in runs:
         res.runs.append({"start_ms": r[0] / FPS * 1000 + offset_ms, "end_ms": r[-1] / FPS * 1000 + offset_ms,
                          "n_clicks": len(r), "rate_bpm": round(run_rate(r), 1)})

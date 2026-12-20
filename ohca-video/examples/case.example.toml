@@ -22,13 +22,15 @@ end_reason = "停止按壓（臨床判斷 ROSC，非由影片確認）"
 # end = "00:12:00"
 # reason = "臨床確認 ROSC"
 
-# ROI 關鍵幀：用 python -m ohca roi --video 影片 產生。
-# 鏡頭拍到 LUCAS 時框一次；追丟後程式會自動重新尋找，必要時再加關鍵幀。
-[[rois]]
-video = 0
-label = "lucas"
-time = "00:00:25.000"
-box = [0.42, 0.30, 0.18, 0.25]   # x, y, 寬, 高（0–1，相對畫面）
+# ROI 關鍵幀：用 python -m ohca roi --video 影片 --out rois.toml 產生。
+# 戴密錄器的人會走動：每次鏡頭轉回 LUCAS 就再框一次，全部累加在 rois.toml。
+rois_file = "rois.toml"          # 直接讀框選頁面產生的檔案（與 case.toml 同資料夾）
+# 也可以把 [[rois]] 直接寫在這裡：
+# [[rois]]
+# video = 0
+# label = "lucas"
+# time = "00:00:25.000"
+# box = [0.42, 0.30, 0.18, 0.25]   # x, y, 寬, 高（0–1，相對畫面）
 
 # 審查者情境：此期間已裝 LUCAS。畫面偵測到的「未指明方式按壓」會記為 LUCAS，
 # 音訊節律候選也會建議 LUCAS。不填就保持 ACTIVE_OTHER，留給覆核。

@@ -38,8 +38,10 @@ class _RoiState:
     active: bool = False
     valid: bool = False
     box: Optional[np.ndarray] = None  # x, y, w, h（analysis 像素，float）
-    template: Optional[np.ndarray] = None
+    template: Optional[np.ndarray] = None   # 目前模板（追蹤成功時慢慢更新，跟上視角變化）
+    template0: Optional[np.ndarray] = None  # 審查者框選當下的原始模板（防止漂移）
     tmpl_wh: Tuple[int, int] = (0, 0)
+    since_update: int = 0
     score: float = 0.0
     lost_frames: int = 0
     prev_box: Optional[np.ndarray] = None
@@ -131,8 +133,38 @@ def _match(region: np.ndarray, templ: np.ndarray) -> Tuple[float, Tuple[int, int
     return float(mx), loc
 
 
-def _track_roi(st: _RoiState, small: np.ndarray, M: Optional[np.ndarray], cfg: dict, frame_idx: int) -> None:
-    h, w = small.shape
+def _match_any(st: _RoiState, region: np.ndarray, tw: int, th_: int) -> Tuple[float, Tuple[int, int]]:
+    best = (-1.0, (0, 0))
+    for tp in (st.template, st.template0):
+        if tp is None:
+            continue
+        templ = cv2.resize(tp, (tw, th_), interpolation=cv2.INTER_AREA)
+        r = _match(region, templ)
+        if r[0] > best[0]:
+            best = r
+    return best
+
+
+def _update_template(st: _RoiState, img: np.ndarray, th: dict) -> None:
+    """追蹤分數夠高時，把目前框內畫面慢慢混進模板：戴密錄器的人走動，視角與大小會一直變。"""
+    st.since_update += 1
+    if st.score < th.get("template_update_score", 0.75):
+        return
+    if st.since_update < int(th.get("template_update_every", 15)):
+        return
+    h, w = img.shape
+    x0, y0, x1, y1, inside = _clip_box(st.box, w, h)
+    if inside < 0.95 or x1 - x0 < 8 or y1 - y0 < 8:
+        return
+    cur = cv2.resize(img[y0:y1, x0:x1], st.tmpl_wh, interpolation=cv2.INTER_AREA).astype(np.float32)
+    a = float(th.get("template_blend", 0.2))
+    st.template = ((1 - a) * st.template.astype(np.float32) + a * cur).astype(np.uint8)
+    st.since_update = 0
+
+
+def _track_roi(st: _RoiState, img: np.ndarray, M: Optional[np.ndarray], cfg: dict, frame_idx: int) -> None:
+    """img 是追蹤用影像（track_width），M 已換算成同一座標。"""
+    h, w = img.shape
     th = cfg["video"]["thresholds"]
     st.prev_box = None if st.box is None else st.box.copy()
     if st.valid and st.box is not None:
@@ -144,17 +176,18 @@ def _track_roi(st: _RoiState, small: np.ndarray, M: Optional[np.ndarray], cfg: d
             bw, bh = bw * s, bh * s
             x, y = nc[0] - bw / 2, nc[1] - bh / 2
         tw, th_ = max(8, int(round(bw))), max(8, int(round(bh)))
-        templ = cv2.resize(st.template, (tw, th_), interpolation=cv2.INTER_AREA)
         mx, my = int(0.6 * tw) + 4, int(0.6 * th_) + 4
         rx0, ry0 = max(0, int(x) - mx), max(0, int(y) - my)
         rx1, ry1 = min(w, int(x + tw) + mx), min(h, int(y + th_) + my)
-        score, loc = _match(small[ry0:ry1, rx0:rx1], templ)
+        score, loc = _match_any(st, img[ry0:ry1, rx0:rx1], tw, th_)
         if score >= th["roi_track_min_score"]:
             st.box = np.array([rx0 + loc[0], ry0 + loc[1], tw, th_], dtype=float)
             st.score = score
             st.lost_frames = 0
             if _clip_box(st.box, w, h)[4] < 0.8:
                 st.valid = False
+            else:
+                _update_template(st, img, th)
         else:
             st.valid = False
             st.score = score
@@ -166,25 +199,25 @@ def _track_roi(st: _RoiState, small: np.ndarray, M: Optional[np.ndarray], cfg: d
             return
         best = (-1.0, None, None)
         tw0, th0 = st.tmpl_wh
-        for s in (0.6, 0.75, 0.9, 1.0, 1.15, 1.35, 1.6):
+        for s in (0.5, 0.6, 0.75, 0.9, 1.0, 1.15, 1.35, 1.6, 2.0):
             tw, th_ = int(round(tw0 * s)), int(round(th0 * s))
             if tw < 8 or th_ < 8 or tw >= w or th_ >= h:
                 continue
-            templ = cv2.resize(st.template, (tw, th_), interpolation=cv2.INTER_AREA)
-            score, loc = _match(small, templ)
+            score, loc = _match_any(st, img, tw, th_)
             if score > best[0]:
                 best = (score, loc, (tw, th_))
+        st.score = max(0.0, best[0])
         if best[0] >= th["roi_reacquire_score"]:
             loc, (tw, th_) = best[1], best[2]
             st.box = np.array([loc[0], loc[1], tw, th_], dtype=float)
             st.valid = True
-            st.score = best[0]
             st.lost_frames = 0
             st.prev_box = None  # 剛找回的這一幀不算殘差
 
 
 def measure_video(path: str, cfg: dict, rois: Optional[List[RoiKey]] = None,
-                  progress: Optional[Callable[[int], None]] = None) -> MotionSeries:
+                  progress: Optional[Callable[[int], None]] = None,
+                  end_ms: Optional[int] = None) -> MotionSeries:
     vc = cfg["video"]
     gx, gy = vc["grid"]
     rois = sorted(rois or [], key=lambda r: r.time_ms)
@@ -201,6 +234,7 @@ def measure_video(path: str, cfg: dict, rois: Optional[List[RoiKey]] = None,
     ROI = {lb: [] for lb in labels}
     RV = {lb: [] for lb in labels}
     RS = {lb: [] for lb in labels}
+    track_w = int(vc.get("track_width", 640))
 
     prev_small = prev_big = None
     prev_t = None
@@ -208,10 +242,20 @@ def measure_video(path: str, cfg: dict, rois: Optional[List[RoiKey]] = None,
     big_scale = 1.0
     for idx, fr in enumerate(iter_frames(path, int(vc["analysis_width"]),
                                          int(vc["roi_width"]) if need_big else None, float(vc["max_fps"]))):
+        if end_ms is not None and fr.t_ms > end_ms:
+            break  # 急救範圍之後不需要分析，省下解碼時間
         small = fr.gray_small
         height, width = small.shape
         if fr.gray_roi is not None:
             big_scale = fr.gray_roi.shape[1] / small.shape[1]
+            tw_ = min(track_w, fr.gray_roi.shape[1])
+            track = fr.gray_roi if tw_ == fr.gray_roi.shape[1] else cv2.resize(
+                fr.gray_roi, (tw_, max(8, int(round(fr.gray_roi.shape[0] * tw_ / fr.gray_roi.shape[1])))),
+                interpolation=cv2.INTER_AREA)
+        else:
+            track = small
+        tsc = track.shape[1] / small.shape[1]  # 追蹤座標 / 分析座標
+        th_img, tw_img = track.shape
         # 套用到時的 ROI 關鍵幀
         for lb in labels:
             while pending[lb] and pending[lb][0].time_ms <= fr.t_ms:
@@ -221,12 +265,14 @@ def measure_video(path: str, cfg: dict, rois: Optional[List[RoiKey]] = None,
                     st.active = st.valid = False
                     st.box = None
                     continue
-                bx = np.array([key.box[0] * width, key.box[1] * height,
-                               key.box[2] * width, key.box[3] * height], dtype=float)
-                x0, y0, x1, y1, _ = _clip_box(bx, width, height)
+                bx = np.array([key.box[0] * tw_img, key.box[1] * th_img,
+                               key.box[2] * tw_img, key.box[3] * th_img], dtype=float)
+                x0, y0, x1, y1, _ = _clip_box(bx, tw_img, th_img)
                 if x1 - x0 < 8 or y1 - y0 < 8:
                     continue
-                st.template = small[y0:y1, x0:x1].copy()
+                st.template = track[y0:y1, x0:x1].copy()
+                st.template0 = st.template.copy()
+                st.since_update = 0
                 st.tmpl_wh = (x1 - x0, y1 - y0)
                 st.box = np.array([x0, y0, x1 - x0, y1 - y0], dtype=float)
                 st.active = st.valid = True
@@ -281,12 +327,16 @@ def measure_video(path: str, cfg: dict, rois: Optional[List[RoiKey]] = None,
         for lb in labels:
             st = states[lb]
             if prev_small is not None:
-                _track_roi(st, small, M, cfg, idx)
+                Mt = None
+                if M is not None:
+                    Mt = M.copy()
+                    Mt[:, 2] *= tsc
+                _track_roi(st, track, Mt, cfg, idx)
             val = np.zeros((1 + rgx * rgy, 2), dtype=np.float32)
             ok = False
             if st.valid and st.box is not None and st.prev_box is not None and fr.gray_roi is not None and prev_big is not None:
                 hb, wb = fr.gray_roi.shape
-                bb = st.box * big_scale
+                bb = st.box * (big_scale / tsc)
                 c1 = _clip_box(bb, wb, hb)
                 if c1[4] > 0.8 and c1[2] - c1[0] >= 4:
                     pa, pb = _aligned_patches(prev_big, fr.gray_roi, bb, M, big_scale, patch)
@@ -302,7 +352,7 @@ def measure_video(path: str, cfg: dict, rois: Optional[List[RoiKey]] = None,
                     ok = True
             ROI[lb].append(val)
             RV[lb].append(ok)
-            RS[lb].append(st.score if st.valid else 0.0)
+            RS[lb].append(st.score)
         prev_small, prev_big, prev_t = small, fr.gray_roi, fr.t_ms
         if progress and idx % 300 == 0:
             progress(fr.t_ms)
@@ -435,7 +485,7 @@ def _refine_still_edges(still, moving, speed, ref, w, thr_ratio, fs):
     return still, moving
 
 
-def _classify_channel(tu, fs, gap, quality, sig, gx_bp, gy_bp, vc, th, roi_mode, valid=None, raw=None):
+def _classify_channel(tu, fs, gap, quality, sig, gx_bp, gy_bp, vc, th, roi_mode, valid=None, raw=None, diag=None):
     """sig: (n, ch, 2) 已帶通。回傳逐樣本 moving/still/qual、逐窗紀錄與包絡。
 
     兩階段：
@@ -516,6 +566,16 @@ def _classify_channel(tu, fs, gap, quality, sig, gx_bp, gy_bp, vc, th, roi_mode,
                         "rate_bpm": round(float(R[wi, c]), 1), "amplitude": round(float(A[wi, c]), 4),
                         "amp_threshold": round(float(amp_thr), 4), "global_corr": round(float(G[wi, c]), 3),
                         "quality_ok": int(QOK[wi]), "active": int(act_w[wi]), "channel": c})
+        if diag:
+            e = min(n, s + win)
+            for name, arr in diag.items():
+                windows[-1][name] = round(float(np.mean(arr[s:e])), 3)
+            why = []
+            for name, label in (("roi_visible", "框選區追丟"), ("gap_ok", "掉幀"),
+                                ("bright_ok", "太暗"), ("sharp_ok", "模糊"), ("camera_ok", "鏡頭晃動太大")):
+                if name in windows[-1] and windows[-1][name] < 0.9:
+                    why.append(label)
+            windows[-1]["why_unusable"] = "、".join(why)
 
     env_w = max(3, int(round(vc["envelope_s"] * fs)))
     ker = np.ones(env_w) / env_w
@@ -602,8 +662,15 @@ def classify(ms: MotionSeries, cfg: dict) -> VideoClassification:
     lo_hz, hi_hz = vc["min_bpm"] / 60.0 * 0.7, vc["max_bpm"] / 60.0 * 1.6
     gx_bp = _bandpass(_interp(tu, t, ms.gdx), fs, lo_hz, hi_hz)
     gy_bp = _bandpass(_interp(tu, t, ms.gdy), fs, lo_hz, hi_hz)
-    base_q = (gap <= vc["max_gap_ms"]) & (br >= qc["min_brightness"]) & (sh >= qc["min_sharpness"])
-    cam_q = base_q & (inl >= qc["min_inlier_ratio"]) & (gsp <= qc["max_global_speed"])
+    # 門檻同時看絕對值與「此片中位數的比例」，取較寬鬆者：GoPro 廣角、夜間或室內畫面整體偏暗偏軟，
+    # 只用絕對門檻會把整支影片判成品質不足。
+    gap_ok = gap <= vc["max_gap_ms"]
+    br_ok = br >= min(qc["min_brightness"], qc.get("relative_brightness", 0.4) * float(np.median(br)))
+    sh_ok = sh >= min(qc["min_sharpness"], qc.get("relative_sharpness", 0.25) * float(np.median(sh)))
+    cam_ok = (inl >= qc["min_inlier_ratio"]) & (gsp <= qc["max_global_speed"])
+    base_q = gap_ok & br_ok & sh_ok
+    cam_q = base_q & cam_ok
+    diag_base = {"gap_ok": gap_ok.astype(float), "bright_ok": br_ok.astype(float), "sharp_ok": sh_ok.astype(float)}
     detail: Dict[str, np.ndarray] = {"quality": cam_q.astype(np.int8)}
     windows_all: List[Dict[str, float]] = []
     per_label: List[Tuple[str, np.ndarray]] = []
@@ -631,8 +698,11 @@ def classify(ms: MotionSeries, cfg: dict) -> VideoClassification:
                     r = _interp(tu, t, arr[:, c, d])
                     # 中位數基線：單一大位移（例如壓頭停壓時回到頂端）不會被攤到前後
                     raw[:, c, d] = r - median_filter(r, size=kw, mode="nearest")
+            diag = dict(diag_base)
+            diag["roi_visible"] = v_u.astype(float)
+            diag["track_score"] = _interp(tu, t, ms.roi_score[lb])
             moving, still, sq, wins, env = _classify_channel(tu, fs, gap, base_q, sig, gx_bp, gy_bp, vc_l, th,
-                                                             True, valid=v_u, raw=raw)
+                                                             True, valid=v_u, raw=raw, diag=diag)
             for w in wins:
                 w["roi"] = lb
             windows_all += wins
@@ -650,7 +720,10 @@ def classify(ms: MotionSeries, cfg: dict) -> VideoClassification:
         for c in range(ms.cells.shape[1]):
             for d in range(2):
                 sig[:, c, d] = _bandpass(_interp(tu, t, ms.cells[:, c, d]), fs, lo_hz, hi_hz)
-        moving, still, sq, wins, env = _classify_channel(tu, fs, gap, cam_q, sig, gx_bp, gy_bp, vc, th, False)
+        diag = dict(diag_base)
+        diag["camera_ok"] = cam_ok.astype(float)
+        moving, still, sq, wins, env = _classify_channel(tu, fs, gap, cam_q, sig, gx_bp, gy_bp, vc, th, False,
+                                                         diag=diag)
         for w in wins:
             w["roi"] = "grid"
         windows_all += wins
