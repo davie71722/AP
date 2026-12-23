@@ -64,13 +64,20 @@ jobs:
 
       - name: 上傳到 Apps Script
         if: steps.cfg.outputs.ready == 'true'
-        run: npx --yes @google/clasp@2.4.2 push --force
+        # clasp 2.4.2 在失敗時仍可能回傳成功，改看輸出判斷
+        run: |
+          out=$(npx --yes @google/clasp@2.4.2 push --force 2>&1) || { echo "$out"; exit 1; }
+          echo "$out"
+          if echo "$out" | grep -qiE "push failed|not enabled|error"; then exit 1; fi
 
       - name: 更新部署（網址不變）
         if: steps.cfg.outputs.ready == 'true'
         env:
           GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
-        run: npx --yes @google/clasp@2.4.2 deploy --deploymentId "$GAS_DEPLOYMENT_ID" --description "auto ${GITHUB_SHA::7} $(date -u +%Y-%m-%dT%H:%MZ)"
+        run: |
+          out=$(npx --yes @google/clasp@2.4.2 deploy --deploymentId "$GAS_DEPLOYMENT_ID" --description "auto ${GITHUB_SHA::7} $(date -u +%Y-%m-%dT%H:%MZ)" 2>&1) || { echo "$out"; exit 1; }
+          echo "$out"
+          if echo "$out" | grep -qiE "not enabled|error|failed"; then exit 1; fi
 
       - name: 清除登入資料
         if: always()
