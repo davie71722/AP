@@ -244,28 +244,96 @@ function rid_(n) {
   return s;
 }
 
+// ---- 永久保存（D16）：CacheService 不保證資料存在，另存一份到稽核試算表的「同步備份」工作表 ----
+// 用同一份試算表（不增加新的 Google 權限）；未授權時忽略，同步照常使用快取。
+var BACKUP_SHEET = '同步備份';
+var BACKUP_EVERY_MS = 30000; // 每個房間最多 30 秒寫一次
+var CELL_CHUNK = 40000; // 試算表單格上限 50,000 字元
+
+function backupSheet_() {
+  var ss = auditSheet_().getParent();
+  var sh = ss.getSheetByName(BACKUP_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(BACKUP_SHEET);
+    sh.appendRow(['房號', '版本資訊', '更新時間', '資料…']);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/** 房間存入試算表（每格前加 ~，避免被當成公式） */
+function roomBackup_(room, meta, text) {
+  try {
+    var sh = backupSheet_();
+    var props = PropertiesService.getScriptProperties();
+    var key = 'roomrow:' + room;
+    var row = Number(props.getProperty(key)) || 0;
+    if (!row) {
+      row = sh.getLastRow() + 1;
+      props.setProperty(key, String(row));
+    }
+    var n = Math.max(1, Math.ceil(text.length / CELL_CHUNK));
+    var values = [room, JSON.stringify({ editKey: meta.editKey, viewKey: meta.viewKey, rev: meta.rev, n: n }), new Date()];
+    for (var i = 0; i < n; i++) values.push('~' + text.slice(i * CELL_CHUNK, (i + 1) * CELL_CHUNK));
+    if (sh.getMaxColumns() < values.length) sh.insertColumnsAfter(sh.getMaxColumns(), values.length - sh.getMaxColumns());
+    sh.getRange(row, 1, 1, sh.getMaxColumns()).clearContent();
+    sh.getRange(row, 1, 1, values.length).setValues([values]);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/** 快取失效時從試算表還原 */
+function roomRestore_(cache, room) {
+  try {
+    var row = Number(PropertiesService.getScriptProperties().getProperty('roomrow:' + room)) || 0;
+    if (!row) return null;
+    var sh = backupSheet_();
+    var v = sh.getRange(row, 1, 1, sh.getMaxColumns()).getValues()[0];
+    if (String(v[0]) !== room) return null;
+    var meta = JSON.parse(v[1]);
+    var text = '';
+    for (var i = 0; i < meta.n; i++) text += String(v[3 + i] || '').replace(/^~/, '');
+    meta.persisted = Date.now();
+    roomSave_(cache, room, meta, text, true);
+    meta.state = text;
+    return meta;
+  } catch (e) {
+    return null;
+  }
+}
+
 function roomLoad_(cache, room) {
   var m = cache.get('room:' + room);
-  if (!m) return null;
+  if (!m) return roomRestore_(cache, room);
   var meta = JSON.parse(m);
   var keys = [];
   for (var i = 0; i < meta.n; i++) keys.push('room:' + room + ':' + i);
   var parts = cache.getAll(keys);
   var text = '';
   for (var j = 0; j < keys.length; j++) {
-    if (parts[keys[j]] === undefined || parts[keys[j]] === null) return null;
+    if (parts[keys[j]] === undefined || parts[keys[j]] === null) return roomRestore_(cache, room);
     text += parts[keys[j]];
   }
   meta.state = text;
   return meta;
 }
 
-function roomSave_(cache, room, meta, text) {
+/** 存入快取；每 30 秒（或 force）另存一份到試算表 */
+function roomSave_(cache, room, meta, text, skipBackup) {
   var put = {};
   var n = Math.max(1, Math.ceil(text.length / CHUNK));
+  var persisted = meta.persisted || 0;
+  if (!skipBackup && Date.now() - persisted > BACKUP_EVERY_MS && roomBackup_(room, meta, text)) persisted = Date.now();
   for (var i = 0; i < n; i++) put['room:' + room + ':' + i] = text.slice(i * CHUNK, (i + 1) * CHUNK);
-  put['room:' + room] = JSON.stringify({ editKey: meta.editKey, viewKey: meta.viewKey, rev: meta.rev, n: n, saved: Date.now() });
+  put['room:' + room] = JSON.stringify({ editKey: meta.editKey, viewKey: meta.viewKey, rev: meta.rev, n: n, saved: Date.now(), persisted: persisted });
   cache.putAll(put, ROOM_SEC);
+}
+
+/** 第一次使用永久保存：在編輯器執行一次（與 setupAudit 同一份試算表） */
+function setupSync() {
+  Logger.log('同步備份工作表：' + backupSheet_().getParent().getUrl());
 }
 
 function sync_(req) {

@@ -107,3 +107,66 @@ describe('多人同步合併', () => {
     expect(r.counters.Y).toBe(4);
   });
 });
+
+describe('派車衝突（D17）', () => {
+  const veh = (id: string, extra: Partial<import('../types').Vehicle> = {}) =>
+    ({ id, name: id === 'v1' ? '竹北91' : '竹北92', unit: '竹北', source: 'county', originLat: 0, originLng: 0, status: 'standby', addedAt: 1, trips: 0, emt2: 2, emtp: 0, ...extra }) as import('../types').Vehicle;
+  const base = (): Shared => ({ ...shared([pat('p1', 1, 1, { color: 'R', label: '紅1' })]), vehicles: [veh('v1'), veh('v2')] });
+
+  it('兩台裝置幾乎同時派同一病人：保留先送出者，後者那一趟不採用並提示', () => {
+    let server = emptyWire();
+    const a = new Tracker('A');
+    const b = new Tracker('B');
+    let A = sync(a, base(), server, 1);
+    server = A.server;
+    let B = sync(b, base(), server, 2);
+    server = B.server;
+    // A 派 紅1 → 竹北91
+    const aLocal: Shared = {
+      ...A.local,
+      patients: A.local.patients.map((p) => ({ ...p, status: 'sent', vehicleId: 'v1', hospitalId: 'tungyuan', sentAt: 10 })),
+      vehicles: A.local.vehicles.map((v) => (v.id === 'v1' ? { ...v, status: 'transport', returnAt: 100, trips: 1 } : v)),
+    };
+    A = sync(a, aLocal, server, 10);
+    server = A.server;
+    // B 尚未收到 A 的更新，派 紅1 → 竹北92
+    const bLocal: Shared = {
+      ...B.local,
+      patients: B.local.patients.map((p) => ({ ...p, status: 'sent', vehicleId: 'v2', hospitalId: 'mackay-hc', sentAt: 11 })),
+      vehicles: B.local.vehicles.map((v) => (v.id === 'v2' ? { ...v, status: 'transport', returnAt: 120, trips: 1 } : v)),
+    };
+    const c = b.collect(bLocal, 11);
+    const conflicts: string[] = [];
+    const next = applyChanges(server, c, conflicts);
+    b.markSent(c);
+    const bAfter = b.adopt(bLocal, next, c);
+    expect(conflicts).toEqual(['紅1 已由其他裝置派出（竹北91），你的派車未生效']);
+    expect(next.patients['p1'].v).toMatchObject({ vehicleId: 'v1', hospitalId: 'tungyuan' });
+    expect(next.vehicles['v2'].v!.status).toBe('standby');
+    expect(bAfter.patients[0]).toMatchObject({ vehicleId: 'v1', hospitalId: 'tungyuan' });
+    expect(bAfter.vehicles.find((v) => v.id === 'v2')!.status).toBe('standby');
+  });
+
+  it('同一台車被兩人派不同病人：保留先派者', () => {
+    let server = emptyWire();
+    const a = new Tracker('A');
+    const b = new Tracker('B');
+    const two = (): Shared => ({ ...shared([pat('p1', 1, 1, { color: 'R', label: '紅1' }), pat('p2', 2, 2, { color: 'R', label: '紅2' })]), vehicles: [veh('v1')] });
+    let A = sync(a, two(), server, 1);
+    server = A.server;
+    const B = sync(b, two(), server, 2);
+    server = B.server;
+    const send = (s: Shared, pid: string, at: number, ret: number): Shared => ({
+      ...s,
+      patients: s.patients.map((p) => (p.id === pid ? { ...p, status: 'sent', vehicleId: 'v1', hospitalId: 'tungyuan', sentAt: at } : p)),
+      vehicles: s.vehicles.map((v) => ({ ...v, status: 'transport', returnAt: ret, trips: 1 })),
+    });
+    A = sync(a, send(A.local, 'p1', 10, 100), server, 10);
+    server = A.server;
+    const conflicts: string[] = [];
+    const next = applyChanges(server, b.collect(send(B.local, 'p2', 11, 110), 11), conflicts);
+    expect(conflicts).toEqual(['竹北91 已由其他裝置派出，你的派車未生效']);
+    expect(next.patients['p2'].v!.status).toBe('waiting');
+    expect(next.vehicles['v1'].v!.returnAt).toBe(100);
+  });
+});

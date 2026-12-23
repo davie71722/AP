@@ -4,6 +4,7 @@ import { callMapService, mapServiceConfigured } from '../travel/routes';
 import { offlineTravelState } from '../travel';
 import { isEditing, locKey, noteRemote, setReadOnly, useStore } from '../store/store';
 import { patientLabel } from '../types';
+import { deriveUsed } from '../engine/actions';
 import { applyChanges, dedupeLabels, emptyWire, hasChanges, Tracker, type Changes, type Shared, type Wire } from './wire';
 
 export type Role = 'edit' | 'view';
@@ -17,6 +18,10 @@ interface SyncState {
   lastOk: number | null;
   error: string | null;
   busy: boolean;
+  /** 尚未送出的本機修改筆數（R4） */
+  pending: number;
+  /** 派車衝突說明（D17），顯示到使用者關閉 */
+  conflicts: string[];
 }
 
 export const useSync = create<SyncState>(() => ({
@@ -28,6 +33,8 @@ export const useSync = create<SyncState>(() => ({
   lastOk: null,
   error: null,
   busy: false,
+  pending: 0,
+  conflicts: [],
 }));
 
 const SAVE_KEY = 'zhuxian-mci-sync';
@@ -80,12 +87,14 @@ function applyLocal(sh: Shared) {
   }
   const locChanged =
     sh.incident.location && (!before.incident.location || locKey(sh.incident.location) !== locKey(before.incident.location));
-  noteRemote(before, { ...sh, patients, counters });
+  // 已送牌數由病人資料重算（衝突時被退回的車趟不會多算）
+  const runtime = deriveUsed(sh.runtime, patients);
+  noteRemote(before, { ...sh, patients, counters, runtime });
   useStore.setState({
     incident: sh.incident,
     patients,
     vehicles: sh.vehicles,
-    runtime: sh.runtime,
+    runtime,
     counters,
     seq: sh.seq,
     ...(locChanged ? { travel: offlineTravelState(sh.incident.location!, Date.now()) } : {}),
@@ -133,17 +142,30 @@ async function tick() {
     // 視窗開啟中（可能按返回不存檔）：先不送出本機修改，只接收他人的修改
     if (st.role === 'edit' && hasChanges(c) && !isEditing()) {
       for (let attempt = 0; attempt < 4; attempt++) {
-        const next = applyChanges(server, c);
+        const conflicts: string[] = [];
+        const next = applyChanges(server, c, conflicts);
         const r = await call<{ rev: number; conflict?: boolean; state?: Wire }>({ sync: 'put', room: st.room, key: st.key, rev, state: next });
         if (r.conflict && r.state) {
+          // 伺服器版本倒退（快取遺失後由備份還原）：下次送出本機全部資料補回最近的修改
+          const regressed = r.rev < rev;
           server = r.state;
           rev = r.rev;
+          if (regressed) {
+            tracker = new Tracker(deviceId());
+            if (kick) clearTimeout(kick);
+            kick = setTimeout(() => void tick(), 200);
+            break;
+          }
           continue;
         }
         rev = r.rev;
         server = next;
         tracker.markSent(c);
         applyLocal(tracker.adopt(shared(), server, c));
+        if (conflicts.length) {
+          useSync.setState((x) => ({ conflicts: [...x.conflicts, ...conflicts] }));
+          for (const m of conflicts) useStore.getState().logNote(`⚠ 派車衝突：${m}`);
+        }
         break;
       }
     } else {
@@ -156,9 +178,15 @@ async function tick() {
       if (r.role !== st.role) setRole(r.role);
       if (r.url || r.keys) useSync.setState({ url: r.url || st.url, keys: r.keys ?? st.keys });
       if (r.state) {
+        const regressed = r.rev < rev && st.role === 'edit';
         server = r.state;
         rev = r.rev;
-        applyLocal(tracker.adopt(shared(), server, noChanges()));
+        if (regressed) {
+          // 伺服器版本倒退（由備份還原）：重送本機全部資料，不採用較舊的伺服器內容
+          tracker = new Tracker(deviceId());
+          if (kick) clearTimeout(kick);
+          kick = setTimeout(() => void tick(), 200);
+        } else applyLocal(tracker.adopt(shared(), server, noChanges()));
       }
     }
     // 視窗關閉後盡快送出
@@ -166,15 +194,26 @@ async function tick() {
       if (kick) clearTimeout(kick);
       kick = setTimeout(() => void tick(), 1500);
     }
-    useSync.setState({ lastOk: Date.now(), error: null });
+    useSync.setState({ lastOk: Date.now(), error: null, pending: countChanges(tracker.collect(shared(), Date.now())) });
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
+    useSync.setState({ pending: countChanges(tracker.collect(shared(), Date.now())) });
     useSync.setState({ error: msg === 'room_not_found' ? '共享已失效（超過 6 小時無人使用）' : msg === 'bad_key' ? '交接碼錯誤' : msg });
     if (msg === 'room_not_found' || msg === 'bad_key') leave();
   } finally {
     running = false;
     useSync.setState({ busy: false });
   }
+}
+
+/** 尚未送出的修改筆數 */
+function countChanges(c: Changes): number {
+  return Object.keys(c.patients).length + Object.keys(c.vehicles).length + Object.keys(c.runtime).length + Object.keys(c.incident).length + Object.keys(c.log).length;
+}
+
+/** 關閉派車衝突提示 */
+export function clearConflicts() {
+  useSync.setState({ conflicts: [] });
 }
 
 function setRole(role: Role) {

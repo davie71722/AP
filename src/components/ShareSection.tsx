@@ -1,7 +1,7 @@
 // 交接 QR Code：可操作（編輯）／唯讀（檢視）
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { leave, shareUrl, startShare, syncAvailable, useSync, type Role } from '../sync/client';
+import { clearConflicts, leave, shareUrl, startShare, syncAvailable, useSync, type Role } from '../sync/client';
 import { useStore } from '../store/store';
 import { DoubleTapButton } from './common';
 
@@ -113,6 +113,35 @@ export function SyncBadge() {
   const room = useSync((s) => s.room);
   const role = useSync((s) => s.role);
   const error = useSync((s) => s.error);
+  const lastOk = useSync((s) => s.lastOk);
+  const pending = useSync((s) => s.pending);
+  const now = useStore((s) => s.now);
   if (!room) return null;
-  return <span className={`sync-badge ${error ? 'err' : ''} ${role ?? ''}`}>{role === 'view' ? '👁 唯讀' : '⇄ 共享'}</span>;
+  // R4：最後成功同步時間與尚未送出的修改筆數；超過 30 秒沒同步視為異常
+  const ago = lastOk ? Math.max(0, Math.round((now - lastOk) / 1000)) : null;
+  const stale = ago === null || ago > 30;
+  const when = ago === null ? '未同步' : ago < 60 ? `${ago}秒前` : `${Math.floor(ago / 60)}分前`;
+  return (
+    <span className={`sync-badge ${error || stale ? 'err' : ''} ${role ?? ''}`} title={error ?? `最後同步：${when}`}>
+      {role === 'view' ? '👁' : '⇄'} {when}
+      {pending > 0 && role !== 'view' ? `・待送 ${pending}` : ''}
+    </span>
+  );
+}
+
+/** 派車衝突提示（D17）：另一台裝置先派出，本機那一趟已撤回 */
+export function ConflictBanner() {
+  const conflicts = useSync((s) => s.conflicts);
+  if (!conflicts.length) return null;
+  return (
+    <div className="conflict-bar" role="alert">
+      <b>⚠ 派車衝突</b>
+      {conflicts.map((c, i) => (
+        <div key={i}>{c}</div>
+      ))}
+      <button className="btn sm" onClick={clearConflicts}>
+        知道了
+      </button>
+    </div>
+  );
 }

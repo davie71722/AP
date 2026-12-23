@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Header } from './components/Header';
+import { ConflictBanner } from './components/ShareSection';
 import { CompositeKeeper } from './components/Photos';
 import { IncidentTab } from './components/IncidentTab';
 import { ProgressTab } from './components/ProgressTab';
@@ -64,6 +65,7 @@ export default function App() {
       <main className="main">
         {ended && tab !== 'report' && <div className="ended-bar">🏁 案件已結束｜總結在「回報」</div>}
         {role === 'view' && <div className="readonly-bar">👁 唯讀模式：即時觀看，無法操作</div>}
+        <ConflictBanner />
         {tab === 'incident' && <IncidentTab />}
         {tab === 'scene' && <SceneTab />}
         {tab === 'progress' && <ProgressTab />}

@@ -5,7 +5,8 @@ import { effectiveTravel } from '../engine/plan';
 import { useTriage } from '../store/usePlan';
 import { useStore } from '../store/store';
 import { injuryText, otherVehicleName, type Hospital, type Patient } from '../types';
-import { clockAfter, PhotoActions, SentCounts, ShareButtons } from './common';
+import { clockAfter, PhotoActions, SentCounts, ShareButtons, Sheet } from './common';
+import { useSync } from '../sync/client';
 import { hospitalNotice } from '../report/report';
 import { tourniquets, TQ_NOTE } from '../engine/care';
 import { useStoredComposites } from './Photos';
@@ -23,6 +24,8 @@ export function ProgressTab() {
   const toggleBypass = useStore((s) => s.toggleBypass);
   const [openH, setOpenH] = useState<string | null>(null);
   const [openV, setOpenV] = useState<string | null>(null);
+  const [fixIds, setFixIds] = useState<string[] | null>(null);
+  const viewOnly = useSync((s) => s.role === 'view');
   const runtime = useStore((s) => s.runtime);
   const travel = useStore((s) => s.travel);
   const settings = useStore((s) => s.incident.settings);
@@ -150,6 +153,17 @@ export function ProgressTab() {
                 </div>
               )}
               <TripShare ps={t.ps} text={hospitalNotice(t.ps, v, incident)} />
+              {!viewOnly && (
+                <button
+                  className="btn sm fix-trip"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFixIds(t.ps.map((p) => p.id));
+                  }}
+                >
+                  ✎ 更正這一趟（改醫院或改車）
+                </button>
+              )}
             </div>
           );
         })}
@@ -161,6 +175,7 @@ export function ProgressTab() {
       </section>
       {openH && <HospitalSheet id={openH} onClose={() => setOpenH(null)} />}
       {openV && <VehicleSheet id={openV} onClose={() => setOpenV(null)} />}
+      {fixIds && <TripFixSheet ids={fixIds} onClose={() => setFixIds(null)} />}
     </>
   );
 }
@@ -176,5 +191,74 @@ function TripShare({ ps, text }: { ps: Patient[]; text: string }) {
       <ShareButtons small className="notice-btn" copyLabel="📋 通報醫院" text={text} />
       <PhotoActions files={files} small />
     </>
+  );
+}
+
+const FIX_REASONS = ['登錄錯誤', '醫院拒收', '中途改送', '換車'];
+
+/** 更正車趟（R3）：改送醫院或改車，選原因後確認；原紀錄保留在案件經過 */
+function TripFixSheet({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+  const patients = useStore((s) => s.patients);
+  const vehicles = useStore((s) => s.vehicles);
+  const runtime = useStore((s) => s.runtime);
+  const travel = useStore((s) => s.travel);
+  const settings = useStore((s) => s.incident.settings);
+  const correct = useStore((s) => s.correctTrip);
+  const ps = patients.filter((p) => ids.includes(p.id));
+  const p0 = ps[0];
+  const [hid, setHid] = useState<string | undefined>(p0?.hospitalId);
+  const [vid, setVid] = useState<string | undefined>(p0?.vehicleId);
+  const [reason, setReason] = useState('');
+  if (!p0) return null;
+  const go = (h: Hospital) => effectiveTravel(travel.byHospital[h.id], runtime[h.id], settings)?.go ?? 999;
+  const hospitals = [...HOSPITALS].filter((h) => !runtime[h.id]?.bypass).sort((a, b) => go(a) - go(b)).slice(0, 12);
+  // 可改用的車：目前這台＋現場待命的車（勤務車等其他車輛不能改車）
+  const cars = vehicles.filter((v) => v.id === p0.vehicleId || (v.status === 'standby' && !v.held));
+  const changed = hid !== p0.hospitalId || vid !== p0.vehicleId;
+  return (
+    <Sheet onClose={onClose}>
+      <h2>更正車趟 <span className="muted small">{ps.map((p) => p.label).join('、')}</span></h2>
+      <h3>醫院</h3>
+      <div className="grid g2">
+        {hospitals.map((h) => (
+          <button key={h.id} className={`btn sm ${hid === h.id ? 'on' : ''}`} onClick={() => setHid(h.id)}>
+            {h.short} <span className="muted">{Math.round(go(h))}′</span>
+          </button>
+        ))}
+      </div>
+      {p0.vehicleId && (
+        <>
+          <h3>車輛</h3>
+          <div className="grid g3">
+            {cars.map((v) => (
+              <button key={v.id} className={`btn sm ${vid === v.id ? 'on' : ''}`} onClick={() => setVid(v.id)}>
+                {v.name}
+                {v.id === p0.vehicleId ? <span className="muted"> 原車</span> : null}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <h3>原因（必選）</h3>
+      <div className="grid g2">
+        {FIX_REASONS.map((r) => (
+          <button key={r} className={`btn sm ${reason === r ? 'on' : ''}`} onClick={() => setReason(r)}>
+            {r}
+          </button>
+        ))}
+      </div>
+      <button
+        className="btn go full"
+        style={{ marginTop: 12 }}
+        disabled={!changed || !reason}
+        onClick={() => {
+          correct(ids, { hospitalId: hid, vehicleId: vid }, reason);
+          onClose();
+        }}
+      >
+        {!changed ? '請選擇要更正的醫院或車輛' : !reason ? '請選原因' : '✔ 確認更正'}
+      </button>
+      <p className="muted small" style={{ margin: '6px 0 0' }}>原本的派車紀錄會保留在案件經過，不會被覆蓋。</p>
+    </Sheet>
   );
 }

@@ -226,3 +226,72 @@ export function markReassessed(s: DomainState, patientId: string, now: number): 
     log: [...s.log, { at: now, text: `${p.label} ${text}` }],
   };
 }
+
+/** 由病人資料重算各院已送牌數（同步衝突或更正車趟後，避免多算） */
+export function deriveUsed(runtime: Record<string, HospitalRuntime>, patients: Patient[]): Record<string, HospitalRuntime> {
+  const count: Record<string, { R: number; Y: number; G: number }> = {};
+  for (const p of patients) {
+    if (p.status !== 'sent' || !p.hospitalId || p.color === 'K') continue;
+    const c = (count[p.hospitalId] ??= { R: 0, Y: 0, G: 0 });
+    c[p.color as 'R' | 'Y' | 'G'] += 1;
+  }
+  let changed = false;
+  const out: Record<string, HospitalRuntime> = { ...runtime };
+  for (const [hid, rt] of Object.entries(runtime)) {
+    const c = count[hid] ?? { R: 0, Y: 0, G: 0 };
+    if (rt.used.R !== c.R || rt.used.Y !== c.Y || rt.used.G !== c.G) {
+      out[hid] = { ...rt, used: c };
+      changed = true;
+    }
+  }
+  return changed ? out : runtime;
+}
+
+/**
+ * 更正車趟（R3）：改送醫院或改車，須有原因；病人紀錄與案件經過保留原內容。
+ * 改車時：原車若仍是這一趟則改回現場待命，新車改為運送中（沿用原返場時間）。
+ */
+export function correctTrip(
+  s: DomainState,
+  patientIds: string[],
+  change: { hospitalId?: string; vehicleId?: string; arriveAt?: number },
+  reason: string,
+  now: number,
+): DomainState {
+  const ps = s.patients.filter((p) => patientIds.includes(p.id) && p.status === 'sent');
+  if (!ps.length || !reason.trim()) return s;
+  const p0 = ps[0];
+  const oldV = p0.vehicleId ? s.vehicles.find((v) => v.id === p0.vehicleId) : undefined;
+  const newV = change.vehicleId ? s.vehicles.find((v) => v.id === change.vehicleId) : oldV;
+  const oldH = p0.hospitalId ? HOSPITAL_BY_ID[p0.hospitalId]?.short ?? '未定' : '未定';
+  const newHid = change.hospitalId ?? p0.hospitalId;
+  const newH = newHid ? HOSPITAL_BY_ID[newHid]?.short ?? '未定' : '未定';
+  const vName = (v?: Vehicle) => v?.name ?? (p0.byDuty ? p0.byKind ?? '勤務車' : '—');
+  if (newHid === p0.hospitalId && newV?.id === oldV?.id) return s;
+  const text = `更正車趟：${ps.map((p) => p.label).join('、')} ${vName(oldV)} ➔ ${oldH} 改為 ${vName(newV)} ➔ ${newH}｜原因：${reason.trim()}`;
+  const ids = new Set(ps.map((p) => p.id));
+  const patients = s.patients.map((p) =>
+    ids.has(p.id)
+      ? {
+          ...p,
+          hospitalId: newHid,
+          vehicleId: newV?.id ?? p.vehicleId,
+          arriveAt: change.arriveAt ?? p.arriveAt,
+          history: [...p.history, { at: now, action: text }],
+        }
+      : p,
+  );
+  let vehicles = s.vehicles;
+  if (oldV && newV && oldV.id !== newV.id) {
+    vehicles = s.vehicles.map((v) => {
+      if (v.id === oldV.id && v.status === 'transport')
+        return { ...v, status: 'standby' as const, returnAt: undefined, trips: Math.max(0, v.trips - 1), standbySince: now };
+      if (v.id === newV.id)
+        return { ...v, status: 'transport' as const, returnAt: oldV.returnAt, trips: v.trips + 1, lastHospitalId: newHid, standbySince: undefined };
+      return v;
+    });
+  } else if (newV && newHid !== p0.hospitalId) {
+    vehicles = s.vehicles.map((v) => (v.id === newV.id ? { ...v, lastHospitalId: newHid } : v));
+  }
+  return { patients, vehicles, runtime: deriveUsed(s.runtime, patients), log: [...s.log, { at: now, text }] };
+}

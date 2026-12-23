@@ -101,3 +101,24 @@ describe('黑牌移交警方', () => {
     expect(d.log.map((l) => l.text)).toEqual(['黑1 已移交警方 14:00']);
   });
 });
+
+describe('更正車趟（R3）', () => {
+  it('改醫院與改車：保留原紀錄、原車回待命、重算已送牌數', async () => {
+    const { correctTrip } = await import('./actions');
+    const rt = initialRuntimes();
+    rt['tungyuan'].used.R = 1;
+    let d = dom(
+      [V('a', { name: '竹北91', status: 'transport', returnAt: NOW + 60 * MIN, trips: 1 }), V('b', { name: '竹北92', standbySince: NOW - 5 * MIN })],
+      [P('1', { label: '紅1-A', status: 'sent', vehicleId: 'a', hospitalId: 'tungyuan', sentAt: NOW - 10 * MIN })],
+    );
+    d = { ...d, runtime: rt };
+    expect(correctTrip(d, ['1'], { hospitalId: 'mackay-hc' }, '', NOW)).toBe(d);
+    d = correctTrip(d, ['1'], { hospitalId: 'mackay-hc', vehicleId: 'b' }, '登錄錯誤', NOW);
+    expect(d.patients[0]).toMatchObject({ hospitalId: 'mackay-hc', vehicleId: 'b' });
+    expect(d.vehicles.find((v) => v.id === 'a')).toMatchObject({ status: 'standby', trips: 0 });
+    expect(d.vehicles.find((v) => v.id === 'b')).toMatchObject({ status: 'transport', trips: 1, returnAt: NOW + 60 * MIN });
+    expect(d.runtime['tungyuan'].used.R).toBe(0);
+    expect(d.runtime['mackay-hc'].used.R).toBe(1);
+    expect(d.log.at(-1)!.text).toBe('更正車趟：紅1-A 竹北91 ➔ 東元醫院 改為 竹北92 ➔ 新竹馬偕｜原因：登錄錯誤');
+  });
+});

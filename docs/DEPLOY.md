@@ -58,7 +58,7 @@ GitHub 專案頁 → **Actions** → 左側「Deploy GAS」→ 右側「Run work
 
 ## 注意事項
 
-- **第一次使用稽核紀錄**（或之後 `Code.gs` 用到新的 Google 權限）時，仍需在 GAS 編輯器手動執行一次 `setupAudit`（或 `test`）完成授權；自動部署無法代你按「允許」。
+- **第一次使用稽核紀錄與同步備份**（或之後 `Code.gs` 用到新的 Google 權限）時，仍需在 GAS 編輯器手動執行一次 `setupAudit`（再執行 `setupSync`）完成授權；自動部署無法代你按「允許」。未授權前，稽核只存在手機、同步只用 6 小時快取，App 其他功能照常。
 - 憑證過期或被撤銷時，「上傳到 Apps Script」步驟會失敗：重做步驟 2、更新 `CLASPRC_JSON` 即可。
 - 想暫停自動部署：刪除 `GAS_DEPLOYMENT_ID` 這個 Secret，之後只會測試不部署。
 - 部署紀錄：GAS 編輯器「部署 → 管理部署作業」可看到每次自動部署的版本說明（`auto <commit> <時間>`），要回到舊版可在那裡改選版本。

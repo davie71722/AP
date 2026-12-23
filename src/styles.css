@@ -860,3 +860,6 @@ img.composite { display: block; width: 100%; border-radius: 10px; border: 1px so
 .hold-override { margin-top: 8px; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 10px; display: grid; gap: 6px; }
 .hold-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tq-note { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.conflict-bar { position: sticky; top: 0; z-index: 6; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--red-d); border: 2px solid var(--red); color: var(--red-t); font-weight: 700; display: grid; gap: 4px; }
+.conflict-bar .btn { justify-self: end; }
+.fix-trip { margin-top: 6px; justify-self: start; }

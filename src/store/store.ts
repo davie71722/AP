@@ -10,6 +10,7 @@ import {
   setTrapped as setTrappedDomain,
   setPolice as setPoliceDomain,
   markReassessed as markReassessedDomain,
+  correctTrip as correctTripDomain,
   setVehicleStatus,
   fmtClock,
   type DomainState,
@@ -140,6 +141,10 @@ interface Store extends Persisted {
   addSupportVehicle(name: string): void;
   setVehicleStatus(id: string, s: VehicleStatus): void;
   releaseHold(id: string): void;
+  /** 更正車趟（R3）：改醫院或改車，須有原因 */
+  correctTrip(patientIds: string[], change: { hospitalId?: string; vehicleId?: string }, reason: string): void;
+  /** 寫入一筆案件經過（同步衝突等系統訊息） */
+  logNote(text: string): void;
   /** 留守車強制解鎖（D2）：未到最後 2 位也可，須記錄原因 */
   overrideHold(id: string, reason: string): void;
   setHold(id: string, on: boolean): void;
@@ -734,6 +739,18 @@ export const useStore = create<Store>((set, get) => {
       if (!v?.held || !holdUnlocked(get().patients)) return;
       set((st) => ({ vehicles: st.vehicles.map((x) => (x.id === id ? { ...x, held: false } : x)) }));
       log(`${v.name} 解除留守，可重新派車`);
+    },
+    logNote: (text) => log(text),
+    correctTrip: (patientIds, change, reason) => {
+      const s = get();
+      const p0 = s.patients.find((p) => patientIds.includes(p.id));
+      // 改送醫院時依新醫院車程重估抵院時間
+      let arriveAt: number | undefined;
+      if (p0?.sentAt && change.hospitalId && change.hospitalId !== p0.hospitalId) {
+        const tr = effectiveTravel(s.travel.byHospital[change.hospitalId], s.runtime[change.hospitalId], s.incident.settings);
+        if (tr) arriveAt = p0.sentAt + (s.incident.settings.loadMin + tr.go) * 60000;
+      }
+      applyDomain(correctTripDomain(domain(), patientIds, { ...change, arriveAt }, reason, Date.now()));
     },
     overrideHold: (id, reason) => {
       const v = get().vehicles.find((x) => x.id === id);

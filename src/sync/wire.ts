@@ -63,8 +63,59 @@ export function hasChanges(c: Changes): boolean {
 
 const newer = <T>(a: Stamped<T> | undefined, b: Stamped<T>) => !a || b.u > a.u || (b.u === a.u && (b.d ?? '') > (a.d ?? ''));
 
-/** 把本機變更合併進伺服器狀態（不修改原物件） */
-export function applyChanges(w: Wire, c: Changes): Wire {
+/**
+ * 派車衝突（D17）：同一病人或同一台車已由其他裝置派出時，保留先派出的那一筆，
+ * 本機這一趟（病人＋車輛）不採用，並回傳衝突說明。
+ * 比對對象是伺服器最新資料（送出時有版本鎖，等同依序處理）。
+ */
+export function dispatchConflicts(w: Wire, c: Changes): { trips: Set<string>; messages: string[] } {
+  const trips = new Set<string>();
+  const messages: string[] = [];
+  const tripOf = (p: Patient) => `${p.vehicleId ?? p.byKind ?? 'duty'}@${p.sentAt}`;
+  const vname = (id?: string) => (id && w.vehicles[id]?.v?.name) || '其他車輛';
+  for (const [id, s] of Object.entries(c.patients)) {
+    const lp = s.v;
+    const sp = w.patients[id];
+    if (!lp || lp.status !== 'sent' || !sp?.v || sp.v.status !== 'sent' || sp.d === s.d) continue;
+    if (sp.v.sentAt === lp.sentAt && sp.v.vehicleId === lp.vehicleId) continue;
+    trips.add(tripOf(lp));
+    messages.push(`${sp.v.label} 已由其他裝置派出（${vname(sp.v.vehicleId)}），你的派車未生效`);
+  }
+  for (const [id, s] of Object.entries(c.vehicles)) {
+    const lv = s.v;
+    const sv = w.vehicles[id];
+    if (!lv || lv.status !== 'transport' || !sv?.v || sv.v.status !== 'transport' || sv.d === s.d) continue;
+    if (sv.v.returnAt === lv.returnAt) continue;
+    // 本機這台車最近一趟的病人
+    const mine = Object.values(c.patients)
+      .map((x) => x.v)
+      .filter((p): p is Patient => !!p && p.status === 'sent' && p.vehicleId === id);
+    const last = Math.max(0, ...mine.map((p) => p.sentAt ?? 0));
+    trips.add(`${id}@${last}`);
+    messages.push(`${lv.name} 已由其他裝置派出，你的派車未生效`);
+  }
+  return { trips, messages: [...new Set(messages)] };
+}
+
+/** 把本機變更合併進伺服器狀態（不修改原物件）；有派車衝突時本機那一趟不採用 */
+export function applyChanges(w: Wire, c: Changes, conflicts?: string[]): Wire {
+  const { trips, messages } = dispatchConflicts(w, c);
+  if (conflicts) conflicts.push(...messages);
+  if (trips.size) {
+    const rejectedVehicles = new Set([...trips].map((t) => t.split('@')[0]));
+    const patients: Changes['patients'] = {};
+    for (const [id, s] of Object.entries(c.patients)) {
+      const p = s.v;
+      if (p && p.status === 'sent' && trips.has(`${p.vehicleId ?? p.byKind ?? 'duty'}@${p.sentAt}`)) continue;
+      patients[id] = s;
+    }
+    const vehicles: Changes['vehicles'] = {};
+    for (const [id, s] of Object.entries(c.vehicles)) {
+      if (s.v && s.v.status === 'transport' && rejectedVehicles.has(id)) continue;
+      vehicles[id] = s;
+    }
+    c = { ...c, patients, vehicles };
+  }
   const out: Wire = {
     patients: { ...w.patients },
     vehicles: { ...w.vehicles },
