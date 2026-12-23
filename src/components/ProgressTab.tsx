@@ -7,6 +7,7 @@ import { useStore } from '../store/store';
 import { ETA_SOURCE_NAME, hospitalInfoState, injuryText, otherVehicleName, type Hospital, type Patient } from '../types';
 import { clockAfter, PhotoActions, SentCounts, ShareButtons, Sheet } from './common';
 import { useSync } from '../sync/client';
+import { TravelButton } from './TravelButton';
 import { hospitalNotice } from '../report/report';
 import { tourniquets, TQ_NOTE } from '../engine/care';
 import { useStoredComposites } from './Photos';
@@ -104,6 +105,7 @@ export function ProgressTab() {
       </button>
       {showLoad && (
         <section className="section" style={{ marginTop: 8 }}>
+          <TravelButton compact />
           <div className="muted small" style={{ marginBottom: 6 }}>
             車程（現場出發）{travel.source === 'online' ? '即時路況' : `估算・${trafficLabel(new Date())}`}｜已後送牌數（含自行到院）｜滿載仍可送；滿載後可再按關閉（不送）
           </div>

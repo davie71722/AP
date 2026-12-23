@@ -892,3 +892,14 @@ img.composite { display: block; width: 100%; border-radius: 10px; border: 1px so
   .print-area .print-foot { margin-top: 6pt; font-size: 9pt; }
   .watermark { display: none !important; }
 }
+.travel-box { margin-top: 10px; }
+.travel-box .btn.full { min-height: 52px; font-size: 17px; }
+.travel-box.compact { margin: 0 0 8px; }
+.travel-box.compact .btn.full { min-height: 40px; font-size: 15px; }
+.travel-status { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.travel-status.ok { color: var(--green-t); }
+:root[data-theme='day'] .travel-status.ok { color: var(--text); }
+.travel-status.warn { color: var(--orange); }
+.travel-bar { height: 6px; margin-top: 6px; border-radius: 3px; background: var(--well); overflow: hidden; }
+.travel-bar span { display: block; height: 100%; background: var(--blue, #3b82f6); transition: width 0.3s; }
+.travel-nearest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

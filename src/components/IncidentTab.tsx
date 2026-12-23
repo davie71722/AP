@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { TravelButton } from './TravelButton';
 import { leave } from '../sync/client';
 import { INCIDENT_TYPES } from '../data/incidentTypes';
 import { googleMapsUrl, mapsShortLink, parseCoords, pinLocation, shareName } from '../data/geo';
@@ -42,6 +43,7 @@ export function IncidentTab() {
             </a>
           </div>
         )}
+        <TravelButton />
         <LocationInput onPick={setLocation} />
         <button className={`btn sm full ${showFreeway ? 'on' : ''}`} style={{ marginTop: 8 }} onClick={() => setShowFreeway(!showFreeway)}>
           鄉鎮／國道 {showFreeway ? '▲' : '▼'}

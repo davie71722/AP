@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { Header } from './components/Header';
 import { purgeOldPhotos } from './store/db';
+import { warmUpMapService } from './travel/routes';
+import { TRAVEL_AUTO_MIN } from './components/TravelButton';
 import { audit } from './security/consent';
 import { ConflictBanner } from './components/ShareSection';
 import { CompositeKeeper } from './components/Photos';
@@ -55,6 +57,7 @@ export default function App() {
     if (!hydrated) return;
     void refreshTravel();
     void bootSync(() => window.confirm('加入交接的案件，會取代本機目前的資料。確定加入？'));
+    warmUpMapService();
     // D15：案件結束超過保存天數的照片自動刪除
     const days = useStore.getState().incident.settings.photoKeepDays;
     void purgeOldPhotos(days).then((n) => {
@@ -65,6 +68,23 @@ export default function App() {
       }
     });
   }, [hydrated, refreshTravel]);
+
+  // 車程自動更新：案件進行中、可編輯、連線中、畫面在前景，逾 20 分自動重算一次
+  useEffect(() => {
+    const check = () => {
+      const s = useStore.getState();
+      if (!s.hydrated || !s.incident.location || !s.incident.startAt || s.incident.endAt) return;
+      if (useSync.getState().role === 'view' || document.visibilityState !== 'visible') return;
+      const age = s.travel.updatedAt ? Date.now() - s.travel.updatedAt : Infinity;
+      if (s.travel.source !== 'online' || age > TRAVEL_AUTO_MIN * 60000) void s.refreshTravel(s.travel.source === 'online');
+    };
+    const t = setInterval(check, 60000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
 
   if (!hydrated) return <div className="empty">載入中…</div>;
 
