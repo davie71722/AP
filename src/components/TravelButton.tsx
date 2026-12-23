@@ -16,7 +16,7 @@ export function TravelButton({ compact = false }: { compact?: boolean }) {
   const running = travel.running && now - travel.running.startedAt < 120000 ? travel.running : null;
   const online = travel.source === 'online';
   const okCount = online ? HOSPITALS.length - (travel.failed?.length ?? 0) : 0;
-  const age = travel.updatedAt ? Math.floor((now - travel.updatedAt) / 60000) : null;
+  const age = travel.updatedAt ? Math.max(0, Math.floor((now - travel.updatedAt) / 60000)) : null;
   const can = mapServiceConfigured();
   const netOk = routesEnabled();
 
@@ -33,7 +33,7 @@ export function TravelButton({ compact = false }: { compact?: boolean }) {
     status = /quota|too many/i.test(travel.error) ? '今日 Google 地圖額度已用完：使用離線估算' : '查詢失敗：使用離線估算，1 分鐘後自動重試';
     cls = 'warn';
   } else if (online && travel.updatedAt) {
-    status = `✔ Google 即時路況 ${okCount}/${HOSPITALS.length} 家｜${clockAfter(travel.updatedAt, 0)}（${age} 分前）｜每 ${TRAVEL_AUTO_MIN} 分自動更新`;
+    status = `✔ Google 即時路況 ${okCount}/${HOSPITALS.length} 家｜${clockAfter(travel.updatedAt, 0)}（${age ? `${age} 分前` : '剛剛'}）｜每 ${TRAVEL_AUTO_MIN} 分自動更新`;
     cls = okCount < HOSPITALS.length ? 'warn' : 'ok';
   } else status = '目前為離線估算';
 
