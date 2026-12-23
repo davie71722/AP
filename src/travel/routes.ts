@@ -98,24 +98,76 @@ export async function computeRouteMatrix(
     }));
 }
 
+/** 一次請求最多查幾家醫院（GAS 逐筆查，拆小批並行較快） */
+const CHUNK = 7;
+/** 單批失敗重試次數與間隔 */
+const RETRY_DELAYS = [1500, 4000];
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** 查一批，失敗自動重試；額度用完不重試 */
+async function matrixWithRetry(origins: LatLng[], destinations: LatLng[], signal: AbortSignal): Promise<MatrixElement[]> {
+  for (let i = 0; ; i++) {
+    try {
+      return await computeRouteMatrix(origins, destinations, signal);
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e);
+      if (signal.aborted || /quota|too many|unauthorized/i.test(msg) || i >= RETRY_DELAYS.length) throw e;
+      await sleep(RETRY_DELAYS[i]);
+    }
+  }
+}
+
+export interface TravelProgress {
+  done: number;
+  total: number;
+}
+
 /**
- * 事故地點確定後查一次：現場 → 各醫院（回程沿用同一時間）、各分隊 → 現場。
- * 失敗時丟出例外，由呼叫端改用離線估算。
+ * 一鍵查詢：現場 → 各醫院（回程沿用同一時間）、各分隊 → 現場。
+ * 醫院拆成小批同時查（速度約快 3–4 倍），每批失敗自動重試；
+ * 部分失敗時，成功的用即時、失敗的用離線估算（failed 列出），全部失敗才丟出例外。
  */
 export async function fetchOnlineTravel(
   scene: LatLng,
   hospitals: { id: string; lat: number; lng: number }[],
   units: { id: string; lat: number; lng: number }[],
   fallback: Record<string, TravelEntry>,
-): Promise<{ byHospital: Record<string, TravelEntry>; unitEta: Record<string, number> }> {
-  // GAS 逐筆查詢、可能冷啟動，等候較久
+  onProgress?: (p: TravelProgress) => void,
+): Promise<{ byHospital: Record<string, TravelEntry>; unitEta: Record<string, number>; failed: string[] }> {
+  // GAS 可能冷啟動，等候較久
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), isGasBackend() ? 90000 : 20000);
   try {
-    const [goEls, unitEls] = await Promise.all([
-      computeRouteMatrix([scene], hospitals, ctrl.signal),
-      units.length ? computeRouteMatrix(units, [scene], ctrl.signal) : Promise.resolve([] as MatrixElement[]),
-    ]);
+    const chunks: { start: number; list: typeof hospitals }[] = [];
+    for (let i = 0; i < hospitals.length; i += CHUNK) chunks.push({ start: i, list: hospitals.slice(i, i + CHUNK) });
+    let done = 0;
+    onProgress?.({ done, total: hospitals.length });
+    const goEls: MatrixElement[] = [];
+    const errors: unknown[] = [];
+    // 分隊 → 現場：同樣拆批並行；失敗不影響醫院車程
+    const unitTask = Promise.all(
+      Array.from({ length: Math.ceil(units.length / 10) }, (_, k) =>
+        matrixWithRetry(units.slice(k * 10, k * 10 + 10), [scene], ctrl.signal)
+          .then((els) => els.map((e) => ({ ...e, originIndex: e.originIndex + k * 10 })))
+          .catch(() => [] as MatrixElement[]),
+      ),
+    ).then((x) => x.flat());
+    await Promise.all(
+      chunks.map(async (c) => {
+        try {
+          const els = await matrixWithRetry([scene], c.list, ctrl.signal);
+          els.forEach((e) => goEls.push({ ...e, destinationIndex: e.destinationIndex + c.start }));
+        } catch (e) {
+          errors.push(e);
+        } finally {
+          done += c.list.length;
+          onProgress?.({ done, total: hospitals.length });
+        }
+      }),
+    );
+    const unitEls = await unitTask;
+    if (!goEls.length) throw errors[0] instanceof Error ? errors[0] : new Error(String(errors[0] ?? '地圖服務無回應'));
     const now = new Date();
     /** 救護車車程（秒→分）：有路況時長程延誤只計部分（走路肩）；無路況資料時依時段估 */
     const ambulanceMin = (e: MatrixElement, fallbackKm: number) => {
@@ -125,11 +177,13 @@ export async function fetchOnlineTravel(
       return (e.durationSec * timeFactor(km, now)) / 60;
     };
     const byHospital: Record<string, TravelEntry> = {};
+    const failed: string[] = [];
     hospitals.forEach((h, i) => {
       const el = goEls.find((e) => e.destinationIndex === i);
       const fb = fallback[h.id];
       const go = el ? ambulanceMin(el, fb?.km ?? 15) : null;
       const km = el?.distanceMeters ? el.distanceMeters / 1000 : fb?.km;
+      if (go == null) failed.push(h.id);
       byHospital[h.id] =
         go != null ? { go, back: go, source: 'online', km } : { go: fb?.go ?? 60, back: fb?.back ?? 60, source: 'offline', km: fb?.km };
     });
@@ -139,10 +193,16 @@ export async function fetchOnlineTravel(
       const d = el ? ambulanceMin(el, haversineKm(u.lat, u.lng, scene.lat, scene.lng) * 1.35) : null;
       if (d != null) unitEta[u.id] = d;
     });
-    return { byHospital, unitEta };
+    return { byHospital, unitEta, failed };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** 預先喚醒 GAS（冷啟動約數秒），讓之後按「計算車程」更快 */
+export function warmUpMapService(): void {
+  if (!mapServiceConfigured()) return;
+  void callMapService({ ping: 1 }).catch(() => undefined);
 }
 
 /** 地址 → 座標（經代理呼叫 Google Geocoding） */

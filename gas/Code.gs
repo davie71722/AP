@@ -59,6 +59,7 @@ function api(reqText) {
   try {
     // 健康檢查：稽核與同步備份是否已授權可用（只回傳是否可用，不回傳網址）
     if (req.health) return JSON.stringify(health_());
+    if (req.ping) return JSON.stringify({ ok: true });
     if (typeof req.search === 'string') return JSON.stringify({ places: search_(req.search) });
     if (typeof req.address === 'string') {
       var p = search_(req.address)[0];
@@ -335,6 +336,12 @@ function roomSave_(cache, room, meta, text, skipBackup) {
 
 function health_() {
   var out = { audit: false, backup: false, backupRows: 0 };
+  // 擁有者是否已授權全部權限；未授權時附上 Google 授權網址（擁有者打開按「允許」即可）
+  try {
+    var info = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL);
+    out.authRequired = info.getAuthorizationStatus() === ScriptApp.AuthorizationStatus.REQUIRED;
+    if (out.authRequired) out.authUrl = info.getAuthorizationUrl();
+  } catch (e) {}
   try {
     auditSheet_();
     out.audit = true;

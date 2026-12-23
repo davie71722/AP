@@ -321,6 +321,10 @@ export interface TravelState {
   updatedAt: number | null;
   source: 'online' | 'offline';
   error?: string;
+  /** 查詢中進度（醫院家數） */
+  running?: { done: number; total: number; startedAt: number };
+  /** 這次沒查到、改用離線估算的醫院 */
+  failed?: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
