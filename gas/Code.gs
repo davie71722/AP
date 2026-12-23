@@ -57,6 +57,8 @@ function api(reqText) {
   var token = PropertiesService.getScriptProperties().getProperty('TOKEN');
   if (token && req.token !== token) return JSON.stringify({ error: 'unauthorized' });
   try {
+    // 健康檢查：稽核與同步備份是否已授權可用（只回傳是否可用，不回傳網址）
+    if (req.health) return JSON.stringify(health_());
     if (typeof req.search === 'string') return JSON.stringify({ places: search_(req.search) });
     if (typeof req.address === 'string') {
       var p = search_(req.address)[0];
@@ -329,6 +331,22 @@ function roomSave_(cache, room, meta, text, skipBackup) {
   for (var i = 0; i < n; i++) put['room:' + room + ':' + i] = text.slice(i * CHUNK, (i + 1) * CHUNK);
   put['room:' + room] = JSON.stringify({ editKey: meta.editKey, viewKey: meta.viewKey, rev: meta.rev, n: n, saved: Date.now(), persisted: persisted });
   cache.putAll(put, ROOM_SEC);
+}
+
+function health_() {
+  var out = { audit: false, backup: false, backupRows: 0 };
+  try {
+    auditSheet_();
+    out.audit = true;
+  } catch (e) {}
+  try {
+    var sh = auditSheet_().getParent().getSheetByName(BACKUP_SHEET);
+    if (sh) {
+      out.backup = true;
+      out.backupRows = Math.max(0, sh.getLastRow() - 1);
+    }
+  } catch (e) {}
+  return out;
 }
 
 /** 第一次使用永久保存：在編輯器執行一次（與 setupAudit 同一份試算表） */
