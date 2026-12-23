@@ -8,3 +8,7 @@ dev-dist
 coverage
 .wrangler
 dist-gas
+
+# clasp（含登入資料，勿提交）
+.clasp.json
+.clasprc.json

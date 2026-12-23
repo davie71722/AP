@@ -1,0 +1,77 @@
+# 自動部署到 Google Apps Script：測試通過 → 產生 gas/index.html → clasp 上傳 → 更新既有部署（網址不變）
+# 需要的 GitHub Secrets（設定方式見 docs/DEPLOY.md）：
+#   CLASPRC_JSON       clasp 登入後 ~/.clasprc.json 的完整內容
+#   GAS_SCRIPT_ID      Apps Script 專案的「指令碼 ID」
+#   GAS_DEPLOYMENT_ID  目前網頁應用程式部署的「部署作業 ID」（AKfy… 開頭）
+name: Deploy GAS
+
+on:
+  push:
+    branches: [claude/affectionate-faraday-a4qz97, main]
+    paths: ['src/**', 'gas/**', 'index.html', 'package.json', 'package-lock.json', 'vite*.ts', '.github/workflows/deploy-gas.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-gas
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: 安裝套件
+        run: npm ci
+
+      - name: 測試（失敗就不部署）
+        run: npx tsc --noEmit -p . && npx vitest run
+
+      - name: 產生 GAS 單檔
+        run: npm run build:gas
+
+      - name: 檢查部署設定
+        id: cfg
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}
+          GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
+        run: |
+          missing=""
+          [ -z "$CLASPRC_JSON" ] && missing="$missing CLASPRC_JSON"
+          [ -z "$GAS_SCRIPT_ID" ] && missing="$missing GAS_SCRIPT_ID"
+          [ -z "$GAS_DEPLOYMENT_ID" ] && missing="$missing GAS_DEPLOYMENT_ID"
+          if [ -n "$missing" ]; then
+            echo "::warning::尚未設定 GitHub Secrets：$missing，本次只做測試與建置，不部署（見 docs/DEPLOY.md）"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 寫入 clasp 設定
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}
+        run: |
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          printf '{"scriptId":"%s","rootDir":"gas"}' "$GAS_SCRIPT_ID" > .clasp.json
+
+      - name: 上傳到 Apps Script
+        if: steps.cfg.outputs.ready == 'true'
+        run: npx --yes @google/clasp@2.4.2 push --force
+
+      - name: 更新部署（網址不變）
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
+        run: npx --yes @google/clasp@2.4.2 deploy --deploymentId "$GAS_DEPLOYMENT_ID" --description "auto ${GITHUB_SHA::7} $(date -u +%Y-%m-%dT%H:%MZ)"
+
+      - name: 清除登入資料
+        if: always()
+        run: rm -f ~/.clasprc.json .clasp.json
