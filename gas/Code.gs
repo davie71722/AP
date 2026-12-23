@@ -338,7 +338,10 @@ function health_() {
   try {
     auditSheet_();
     out.audit = true;
-  } catch (e) {}
+  } catch (e) {
+    // 只回傳錯誤類型的前段文字，方便判斷是否尚未授權
+    out.reason = String((e && e.message) || e).slice(0, 120);
+  }
   try {
     var sh = auditSheet_().getParent().getSheetByName(BACKUP_SHEET);
     if (sh) {
