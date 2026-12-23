@@ -144,3 +144,22 @@ describe('案件設定', () => {
     expect(s().incident.log[0].text).toContain('事件開始：【演練】國1竹北段追撞');
   });
 });
+
+describe('留守車強制解鎖（D2）', () => {
+  it('未到最後 2 位也可解鎖，須有原因並記入案件經過', () => {
+    const s = () => useStore.getState();
+    s().clearIncident(); s().setCaseInfo({ name: '測試案件', drill: false });
+    s().updateSettings({ firstVehicleHold: true });
+    s().addVehicle('竹北', 91, 1, 1);
+    for (let i = 0; i < 4; i++) s().addPatient('R', 'A');
+    const v = s().vehicles[0];
+    expect(v.held).toBe(true);
+    s().overrideHold(v.id, '');
+    expect(s().vehicles[0].held).toBe(true);
+    s().overrideHold(v.id, '紅傷待送');
+    expect(s().vehicles[0].held).toBe(false);
+    expect(s().incident.log.at(-1)!.text).toBe(`⚠ ${v.name} 留守強制解鎖：紅傷待送`);
+    s().dispatchManual([s().patients[0].id], v.id, 'tungyuan');
+    expect(s().patients[0].status).toBe('sent');
+  });
+});

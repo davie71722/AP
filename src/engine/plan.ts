@@ -38,6 +38,8 @@ export interface RankedHospital {
   preferred: boolean;
   /** 剩餘量能足夠 */
   fits: boolean;
+  /** 推薦原因（級別、最近、在地常送、跨縣市、負荷） */
+  reasons: string[];
 }
 
 export type WarningKind =
@@ -236,8 +238,22 @@ export function computePlan(input: PlanInput): Plan {
         .filter((r) => r.hospitals.includes(hid) && (!r.colors || r.colors.includes(c)))
         .map((r) => r.bonus?.[c] ?? WEIGHTS.areaPreferredBonus[c]),
     );
-  const localBurn = hospitals.some((h) => WEIGHTS.localCounties.includes(h.county) && h.tags.includes('burn') && !runtime[h.id]?.bypass);
   const deconAfter = vehicleNeedsDecon(rules, settings);
+  /** 紅傷可收（外傷能力中度以上） */
+  const redEligible = (h: Hospital) => fitClass(h, 'R', rules.trauma) !== 'general';
+  const redHeavy = (h: Hospital) => {
+    const cls = fitClass(h, 'R', rules.trauma);
+    return cls === 'heavy' || cls === 'mediumTraumaHeavy';
+  };
+  /** 最近的紅傷可收醫院車程（開放、有紅傷量能） */
+  const minRedGo = Math.min(
+    Infinity,
+    ...hospitals
+      .filter((h) => redEligible(h) && !runtime[h.id]?.bypass && effectiveCap(h, runtime[h.id], settings).R > 0)
+      .map((h) => effectiveTravel(travel[h.id], runtime[h.id], settings)?.go ?? Infinity),
+  );
+  /** 重度級且車程在最近適合醫院 +10 分內 */
+  const heavyNear = (h: Hospital, go: number) => redHeavy(h) && go <= minRedGo + WEIGHTS.redHeavyWithinMin;
 
   // 1. 待送、非黑色，依紅→黃→綠、建立順序
   const waiting = patients
@@ -344,12 +360,15 @@ export function computePlan(input: PlanInput): Plan {
     const c = job.color;
     const cap = effectiveCap(h, runtime[h.id], settings)[c];
     const loadRatio = ignoreLoad ? 0 : cap > 0 ? Math.min(1, simUsed[h.id][c] / cap) : 1;
+    // 紅傷：中度以上依車程就近，重度級在 +10 分內加分（D3）；不以縣市計分（D5）
+    const fit = c === 'R' ? (redEligible(h) ? WEIGHTS.redEligibleFit : WEIGHTS.redGeneralFit) : fitScore(h, c, rules.trauma);
     let s =
-      fitScore(h, c, rules.trauma) -
+      fit -
       WEIGHTS.travel[c] * go -
       WEIGHTS.loadPenalty * loadRatio +
       specialBonus(h, c, job.tags, rules) +
-      (areaBonus(h.id, c) ? areaBonus(h.id, c) : WEIGHTS.countyBonus[c][h.county] ?? 0);
+      areaBonus(h.id, c) +
+      (c === 'R' && heavyNear(h, go) ? WEIGHTS.redHeavyBonus : 0);
     if (go >= settings.longHaulMin) s -= WEIGHTS.longHaul[c];
     if (!ignoreLoad) {
       s -= surgePenalty(h.id, c, departMin + go);
@@ -362,15 +381,31 @@ export function computePlan(input: PlanInput): Plan {
   };
 
   /**
-   * 第一層：新竹縣市內、且級別適合此顏色的醫院（適配分 ≥ WEIGHTS.localTierMinFit）；
-   * 縣市內沒有、病人需要的專科（如燒燙傷中心）也列入第一層。
-   * 第一層都無量能時才開放第二層（外縣市與不適合級別）。
+   * 第一層：級別適合此顏色的醫院（不分縣市，D5）。紅傷＝外傷能力中度以上；黃綠＝適配分 ≥ localTierMinFit；
+   * 在地常送規則指定者、燒傷病人送燒傷中心也列入。第一層都無量能時才開放第二層（不適合級別）。
    */
   const inTier1 = (h: Hospital, job: Job) => {
     if (areaRules.some((r) => r.tier1 && r.hospitals.includes(h.id) && (!r.colors || r.colors.includes(job.color)))) return true;
-    const local = WEIGHTS.localCounties.includes(h.county) || areaBonus(h.id, job.color) > 0;
-    if (local) return fitScore(h, job.color, rules.trauma) >= WEIGHTS.localTierMinFit;
-    return job.tags.includes('burn') && h.tags.includes('burn') && !localBurn;
+    if (job.tags.includes('burn') && h.tags.includes('burn')) return true;
+    if (job.color === 'R') return redEligible(h);
+    return fitScore(h, job.color, rules.trauma) >= WEIGHTS.localTierMinFit;
+  };
+
+  /** 推薦原因（顯示在醫院按鈕上） */
+  const reasonsFor = (h: Hospital, job: Job, go: number): string[] => {
+    const r: string[] = [];
+    const cls = fitClass(h, job.color, rules.trauma);
+    r.push(cls === 'heavy' ? '重度級' : cls === 'mediumTraumaHeavy' ? '外傷重度' : cls === 'medium' ? '中度' : '一般級');
+    if (job.color === 'R') {
+      if (!redEligible(h)) r.push('一般級不建議紅傷');
+      else if (go <= minRedGo + 0.5) r.push('最近');
+      else if (heavyNear(h, go)) r.push(`重度多 ${Math.round(go - minRedGo)}′ 內`);
+    }
+    if (areaBonus(h.id, job.color) > 0) r.push('在地常送');
+    if (!WEIGHTS.localCounties.includes(h.county)) r.push('跨縣市');
+    const strain = runtime[h.id]?.strain ?? 0;
+    if (strain) r.push(strain === 2 ? '滿載' : '吃緊');
+    return r;
   };
 
   /** 各色剩餘量能是否足夠 */
@@ -420,6 +455,7 @@ export function computePlan(input: PlanInput): Plan {
           backMin: tr.back,
           preferred: inTier1(h, job),
           fits: fits(h, job),
+          reasons: reasonsFor(h, job, tr.go),
         });
       }
       ranking.sort(

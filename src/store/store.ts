@@ -140,6 +140,8 @@ interface Store extends Persisted {
   addSupportVehicle(name: string): void;
   setVehicleStatus(id: string, s: VehicleStatus): void;
   releaseHold(id: string): void;
+  /** 留守車強制解鎖（D2）：未到最後 2 位也可，須記錄原因 */
+  overrideHold(id: string, reason: string): void;
   setHold(id: string, on: boolean): void;
   arriveAndConfirm(s: Suggestion): void;
   groupTransport(hid: string): void;
@@ -732,6 +734,12 @@ export const useStore = create<Store>((set, get) => {
       if (!v?.held || !holdUnlocked(get().patients)) return;
       set((st) => ({ vehicles: st.vehicles.map((x) => (x.id === id ? { ...x, held: false } : x)) }));
       log(`${v.name} 解除留守，可重新派車`);
+    },
+    overrideHold: (id, reason) => {
+      const v = get().vehicles.find((x) => x.id === id);
+      if (!v?.held || !reason.trim()) return;
+      set((st) => ({ vehicles: st.vehicles.map((x) => (x.id === id ? { ...x, held: false } : x)) }));
+      log(`⚠ ${v.name} 留守強制解鎖：${reason.trim()}`);
     },
     setHold: (id, on) => {
       const v = get().vehicles.find((x) => x.id === id);

@@ -484,7 +484,12 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
           ...(otherKind ? { byDuty: true, byKind: otherKind, vehicleId: undefined } : { vehicleId: vid! }),
         }))
       : [];
-  const shareFiles = usePreparedComposites(settings.autoShare ? predicted : [], vehicles);
+  // 真實事件出發時只自動分享文字；病患照片須手動並再確認（D11）。演練不變。
+  const realEvent = incident.drill === false;
+  const shareFiles = usePreparedComposites(settings.autoShare && !realEvent ? predicted : [], vehicles);
+  const overrideHold = useStore((s) => s.overrideHold);
+  const hosp = hid ? HOSPITAL_BY_ID[hid] : undefined;
+  const crossCounty = !!hosp && hosp.county !== '新竹縣' && hosp.county !== '新竹市';
   const shareText = predicted.length ? dispatchShareText(predicted, vehicles, incident) : '';
   const top = ranking.slice(0, 3);
   // 其他醫院：依當下預估車程由短至長
@@ -503,6 +508,9 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
           <SentCounts rt={rt} names={names} />
           {(rt.strain ?? 0) > 0 && <span className="chip R" style={{ marginLeft: 6, fontSize: 12 }}>{rt.strain === 2 ? '滿載' : '吃緊'}</span>}
         </span>
+        {r.reasons.length > 0 && (
+          <span className="hosp-reasons">{r.reasons.filter((x) => x !== '滿載' && x !== '吃緊').join('・')}</span>
+        )}
       </button>
     );
   };
@@ -563,7 +571,23 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
           </div>
         </>
       )}
-      {held.length > 0 && !holdOpen && <p className="muted small">留守車剩最後 {HOLD_RELEASE_AT} 位傷患時才開放派車</p>}
+      {held.length > 0 && !holdOpen && (
+        <div className="hold-override">
+          <p className="muted small" style={{ margin: 0 }}>
+            留守車剩最後 {HOLD_RELEASE_AT} 位傷患時才開放；必要時可強制解鎖（按兩次，記錄原因）
+          </p>
+          {held.map((v) => (
+            <div key={v.id} className="hold-row">
+              <b>🔓 {v.name}</b>
+              {['紅傷待送', '其他車未到', '指揮官同意'].map((reason) => (
+                <DoubleTapButton key={reason} className="sm" armedText="再按一次解鎖" onConfirm={() => overrideHold(v.id, reason)}>
+                  {reason}
+                </DoubleTapButton>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
 
       <h3>醫院</h3>
       <div className="grid">{top.map(hospBtn)}</div>
@@ -576,6 +600,11 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
         </>
       )}
 
+      {crossCounty && (
+        <p className="warn-line small-line" style={{ marginTop: 8 }}>
+          ↗ 跨縣市後送（{hosp!.county}）：請通報指揮中心
+        </p>
+      )}
       {trappedSel.length > 0 && (
         <div className="trap-block">
           <p>⛓ {trappedSel.map((p) => p.label).join('、')} 受困中，脫困後才能派車</p>
@@ -608,7 +637,8 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
       </button>
       {settings.autoShare && shareText && (
         <p className="muted small" style={{ margin: '6px 0 0', textAlign: 'center' }}>
-          出發後直接開分享（選 LINE，限指定醫院／指揮群組）{shareFiles.length ? `：文字＋${shareFiles.length} 張合成照片` : '：文字'}
+          出發後直接開分享（選 LINE，限指定醫院／指揮群組）
+          {realEvent ? '：只送文字（真實事件照片需手動分享）' : shareFiles.length ? `：文字＋${shareFiles.length} 張合成照片` : '：文字'}
         </p>
       )}
       {edit && <PatientSheet id={edit} onClose={() => setEdit(null)} />}

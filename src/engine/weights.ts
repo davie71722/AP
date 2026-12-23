@@ -68,8 +68,9 @@ export const WEIGHTS = {
     新工: [{ hospitals: ['tungyuan', 'renci'] }],
     // 關西：車程考量，桃園國軍優先，其次東元、台大生醫竹北（各色皆同）
     關西: [
-      { hospitals: ['af-ty'], bonus: { R: 75, Y: 45, G: 45 }, tier1: true },
-      { hospitals: ['tungyuan', 'ntu-bio-zb'], bonus: { R: 15, Y: 20, G: 20 } },
+      // 紅傷已改為中度以上依車程（D3），30 分足以讓第 1 位紅傷優先桃園國軍，之後仍會分散
+      { hospitals: ['af-ty'], bonus: { R: 30, Y: 45, G: 45 }, tier1: true },
+      { hospitals: ['tungyuan', 'ntu-bio-zb'], bonus: { R: 25, Y: 20, G: 20 } },
     ],
     寶山: [{ hospitals: ['mackay-hc'] }],
     二重: [{ hospitals: ['mackay-hc'] }],
@@ -98,8 +99,21 @@ export const WEIGHTS = {
   cumulativeOther: 1,
   /** 醫院負荷回報：吃緊／滿載扣分 */
   strainPenalty: [0, 20, 50] as number[],
-  /** 以縣市內醫院為主：第一層只在這些縣市中、級別適合的醫院之間分配 */
+  /**
+   * 新竹縣市（只用於跨縣市提醒）。D5：送醫依車程與適合度，不以縣市優先；
+   * countyBonus 不再計分，保留僅供參考。
+   */
   localCounties: ['新竹縣', '新竹市'] as string[],
+  /**
+   * 紅傷（D3）：竹縣竹市沒有醫院能完整處理重大外傷，實務為「就近送能輸血、基礎穩定的醫院，再轉院」。
+   * 外傷能力中度以上（fitClass ≠ general）一律以 redEligibleFit 計，主要依車程；
+   * 重度級（含外傷重度）車程比最近的適合醫院多 redHeavyWithinMin 分以內時加 redHeavyBonus（可免轉院）。
+   * 一般級不列入紅傷建議（仍可手動選）。
+   */
+  redEligibleFit: 100,
+  redGeneralFit: 5,
+  redHeavyWithinMin: 10,
+  redHeavyBonus: 12,
   /** 第一層「級別適合」門檻（適配分）：紅傷＝重度／外傷重度、黃傷＝各級、綠傷＝中度／一般 */
   localTierMinFit: 50,
   /** 車程權重（每分鐘扣分） */

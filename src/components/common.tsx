@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { HospitalRuntime } from '../types';
-import { beginEdit, cancelEdit, commitEdit } from '../store/store';
+import { beginEdit, cancelEdit, commitEdit, useStore } from '../store/store';
 import { audit } from '../security/consent';
 
 /** 連按兩次確認（不使用瀏覽器 confirm） */
@@ -246,15 +246,26 @@ export function saveFile(file: File) {
 /** 合成照片分享到 LINE：開手機分享面板（選 LINE）；被擋時存到手機再從 LINE 傳 */
 export function LinePhotoButton({ files, className = '' }: { files: File[]; className?: string }) {
   const [msg, setMsg] = useState('');
+  // 真實事件：病患照片分享須再按一次確認（D11）
+  const real = useStore((s) => s.incident.drill === false);
+  const [armed, setArmed] = useState(false);
   const t = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(t.current), []);
+  const ta = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => (clearTimeout(t.current), clearTimeout(ta.current)), []);
   if (!files.length) return null;
   return (
     <>
       <button
-        className={`btn line-btn ${className}`}
+        className={`btn line-btn ${className} ${armed ? 'armed' : ''}`}
         onClick={async (e) => {
           e.stopPropagation();
+          if (real && !armed) {
+            setArmed(true);
+            clearTimeout(ta.current);
+            ta.current = setTimeout(() => setArmed(false), 4000);
+            return;
+          }
+          setArmed(false);
           let ok = false;
           if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files })) {
             try {
@@ -273,7 +284,7 @@ export function LinePhotoButton({ files, className = '' }: { files: File[]; clas
           }
         }}
       >
-        LINE 分享照片{files.length > 1 ? `（${files.length} 張）` : ''}
+        {armed ? '再按一次：分享病患照片（真實事件）' : `LINE 分享照片${files.length > 1 ? `（${files.length} 張）` : ''}`}
       </button>
       {msg && <p className="small" style={{ margin: '4px 0 0', color: 'var(--orange)' }}>{msg}</p>}
     </>

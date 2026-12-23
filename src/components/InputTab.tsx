@@ -13,7 +13,7 @@ import { KeyFlags, TraumaPicker, TraumaWarnings } from './TraumaPicker';
 import { traumaWarnings } from '../data/traumaRules';
 import { keyFlags } from '../data/trauma';
 import { PhotoSection } from './Photos';
-import { lastAssessed, reassessDue, tourniquets, TQ_ALERT_MIN, TQ_WARN_MIN } from '../engine/care';
+import { lastAssessed, reassessDue, tourniquets, TQ_ALERT_MIN, TQ_NOTE, TQ_WARN_MIN } from '../engine/care';
 import { decodeQrFromFile, patNoFromQr } from './qr';
 
 export function InputTab() {
@@ -687,6 +687,7 @@ function CareTimers({ p }: { p: Patient }) {
           ⏱ 止血帶{t.side ? ` ${t.side}` : ''} {fmtClock(t.at)}｜已 {t.min} 分{t.level === 'alert' ? '（逾 2 小時）' : t.level === 'warn' ? '（逾 1 小時）' : ''}
         </div>
       ))}
+      {tq.length > 0 && <p className="tq-note">{TQ_NOTE}</p>}
       {due !== null && last !== null && (
         <div className="re-line">
           <span>

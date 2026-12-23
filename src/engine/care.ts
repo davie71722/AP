@@ -1,6 +1,8 @@
 // 現場照護計時：止血帶時間警示、待送病人再評估計時
 import type { Patient, Settings } from '../types';
 
+/** 止血帶時間提示的固定說明（R1）：時間警示不代表應鬆開 */
+export const TQ_NOTE = '請依核定醫療流程持續評估；不得僅依系統時間自行鬆開止血帶';
 export const TQ_WARN_MIN = 60;
 export const TQ_ALERT_MIN = 120;
 
