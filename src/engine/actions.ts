@@ -201,16 +201,32 @@ export function setTrapped(s: DomainState, patientId: string, trapped: boolean, 
   };
 }
 
-/** 黑牌移交警方（記錄時間）／改回待警察接管 */
-export function setPolice(s: DomainState, patientId: string, handed: boolean, now: number): DomainState {
+/** 黑牌移交（記錄對象與時間，預設警方）／改回待移交 */
+export function setPolice(s: DomainState, patientId: string, handed: boolean, now: number, to = '警方'): DomainState {
   const p = s.patients.find((x) => x.id === patientId);
-  if (!p || p.color !== 'K' || !!p.policeAt === handed) return s;
-  const text = handed ? `已移交警方 ${fmtClock(now)}` : '改回待警察接管';
+  if (!p || p.color !== 'K') return s;
+  if (!handed && !p.policeAt) return s;
+  if (handed && p.policeAt && p.handoverTo === to) return s;
+  const text = handed ? `已移交${to} ${fmtClock(now)}` : '改回待移交';
   return {
     ...s,
     patients: s.patients.map((x) =>
-      x.id === patientId ? { ...x, policeAt: handed ? now : undefined, history: [...x.history, { at: now, action: text }] } : x,
+      x.id === patientId
+        ? { ...x, policeAt: handed ? now : undefined, handoverTo: handed ? to : undefined, history: [...x.history, { at: now, action: text }] }
+        : x,
     ),
+    log: [...s.log, { at: now, text: `${p.label} ${text}` }],
+  };
+}
+
+/** 黑牌死亡確認（由權責人員確認後記錄） */
+export function setDeathConfirmed(s: DomainState, patientId: string, confirmed: boolean, now: number): DomainState {
+  const p = s.patients.find((x) => x.id === patientId);
+  if (!p || p.color !== 'K' || !!p.deathConfirmed === confirmed) return s;
+  const text = confirmed ? `死亡確認：已由權責人員確認 ${fmtClock(now)}` : '死亡確認：改為未確認';
+  return {
+    ...s,
+    patients: s.patients.map((x) => (x.id === patientId ? { ...x, deathConfirmed: confirmed, history: [...x.history, { at: now, action: text }] } : x)),
     log: [...s.log, { at: now, text: `${p.label} ${text}` }],
   };
 }

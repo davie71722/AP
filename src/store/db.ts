@@ -126,6 +126,26 @@ export async function deletePatientMedia(patientIds: string[]): Promise<void> {
   }
 }
 
+/**
+ * 照片保存期限（D15）：案件結束超過 days 天，刪除該案件病人的照片與合成照片（案件紀錄保留）。
+ * 回傳刪除照片的案件數。
+ */
+export async function purgeOldPhotos(days: number, now = Date.now()): Promise<number> {
+  if (!(days > 0)) return 0;
+  let n = 0;
+  for (const r of await listArchives()) {
+    if (!r.endAt || now - r.endAt < days * 86400000) continue;
+    const ids = ((r.data as { patients?: { id: string }[] } | undefined)?.patients ?? []).map((p) => p.id);
+    if (!ids.length) continue;
+    const left = (await getDb()?.photos.where('patientId').anyOf(ids).count()) ?? 0;
+    const comps = (await getDb()?.composites.bulkGet(ids))?.filter(Boolean).length ?? 0;
+    if (!left && !comps) continue;
+    await deletePatientMedia(ids);
+    n += 1;
+  }
+  return n;
+}
+
 export async function getArchive(id: string): Promise<ArchiveRow | null> {
   try {
     return (await getDb()?.archives.get(id)) ?? null;

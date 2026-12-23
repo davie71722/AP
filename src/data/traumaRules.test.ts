@@ -176,12 +176,22 @@ describe('藥物防呆（2026 救護手冊 P3、T0 註6）', () => {
     const noIv = [T('r-art', '動脈大出血', ['出血性休克'], ['右下肢'])];
     expect(actState(noIv, '已給Transamin').reason).toContain('IV／IO');
     const ok = [T('r-art', '動脈大出血', ['出血性休克', '已打骨針IO'], ['右下肢'])];
-    expect(actState(ok, '已給Transamin', 'r-art', { startAt: NOW - 60 * 60000, now: NOW }).disabled).toBe(false);
-    expect(actState(ok, '已給Transamin', 'r-art', { startAt: NOW - 200 * 60000, now: NOW }).reason).toContain('3 小時');
+    expect(actState(ok, '已給Transamin', 'r-art', { injuryAt: NOW - 60 * 60000, now: NOW }).disabled).toBe(false);
+    expect(actState(ok, '已給Transamin', 'r-art', { injuryAt: NOW - 200 * 60000, now: NOW }).reason).toContain('3 小時');
     expect(actState(ok, '已給Transamin', 'r-art', { tags: ['peds'] }).reason).toContain('成人');
   });
   it('已給藥後出現禁忌時提醒', () => {
     const l = [T('r-amp', '創傷性截肢', ['已給Nalbuphine', '意識改變'], ['右下肢'])];
     expect(traumaWarnings(l).join()).toContain('已給Nalbuphine，但GCS<14');
+  });
+});
+
+describe('受傷時間（D10-2）', () => {
+  it('未知不擋 Transamin，但給藥後提醒自行確認 3 小時', () => {
+    const ok = [T('r-art', '動脈大出血', ['出血性休克', '已打骨針IO'], ['右下肢'])];
+    expect(actState(ok, '已給Transamin', 'r-art', { injuryAt: null, now: Date.now() }).disabled).toBe(false);
+    const given = [T('r-art', '動脈大出血', ['出血性休克', '已打骨針IO', '已給Transamin'], ['右下肢'])];
+    expect(traumaWarnings(given, [], { injuryAt: null }).join()).toContain('受傷時間未知');
+    expect(traumaWarnings(given, [], { injuryAt: Date.now() - 3600000, now: Date.now() }).join()).not.toContain('受傷時間未知');
   });
 });

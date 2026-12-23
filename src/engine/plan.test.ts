@@ -237,13 +237,13 @@ describe('紅傷 ABCD 分類', () => {
     expect(plan.suggestions[0].patientIds[0]).toBe(ps[3].id);
   });
 
-  it('代碼格式：START 紅3-A／黃2；TST P1-3-A／P2-2／死亡-1', () => {
+  it('代碼格式：START 紅3-A／黃2；TST P1-3-A／P2-2／黑牌-1', () => {
     expect(patientLabel('R', 3, 'A', 'START')).toBe('紅3-A');
     expect(patientLabel('Y', 2, undefined, 'START')).toBe('黃2');
     expect(patientLabel('Y', 2, 'A', 'START')).toBe('黃2');
     expect(patientLabel('R', 3, 'A', 'TST')).toBe('P1-3-A');
     expect(patientLabel('Y', 2, undefined, 'TST')).toBe('P2-2');
-    expect(patientLabel('K', 1, undefined, 'TST')).toBe('死亡-1');
+    expect(patientLabel('K', 1, undefined, 'TST')).toBe('黑牌-1');
   });
 });
 

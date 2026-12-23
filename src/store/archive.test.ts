@@ -163,3 +163,25 @@ describe('留守車強制解鎖（D2）', () => {
     expect(s().patients[0].status).toBe('sent');
   });
 });
+
+describe('照片保存期限（D15）', () => {
+  it('案件結束逾期刪除照片與合成照片，案件紀錄保留；未到期與未結束不刪', async () => {
+    const db = await import('./db');
+    const now = Date.now();
+    for (const a of await db.listArchives()) await db.deleteArchive(a.id);
+    await db.putArchive({ id: 'old', savedAt: 1, startAt: 1, endAt: now - 31 * 86400000, title: '', total: 1, data: { patients: [{ id: 'po' }] } });
+    await db.putArchive({ id: 'new', savedAt: 1, startAt: 2, endAt: now - 2 * 86400000, title: '', total: 1, data: { patients: [{ id: 'pn' }] } });
+    await db.putArchive({ id: 'open', savedAt: 1, startAt: 3, endAt: null, title: '', total: 1, data: { patients: [{ id: 'pp' }] } });
+    for (const id of ['po', 'pn', 'pp']) {
+      await db.addPhoto(id, 'data:image/jpeg;base64,AA');
+      await db.putComposite({ patientId: id, at: 1, key: 'k', dataUrl: 'x' });
+    }
+    expect(await db.purgeOldPhotos(30, now)).toBe(1);
+    expect(await db.listPhotos('po')).toHaveLength(0);
+    expect(await db.listComposites(['po'])).toHaveLength(0);
+    expect(await db.listPhotos('pn')).toHaveLength(1);
+    expect(await db.listPhotos('pp')).toHaveLength(1);
+    expect((await db.listArchives()).map((a) => a.id).sort()).toEqual(['new', 'old', 'open']);
+    expect(await db.purgeOldPhotos(30, now)).toBe(0);
+  });
+});

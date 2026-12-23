@@ -66,6 +66,7 @@ export function BodyMap({
   onTrauma,
   tags,
   age,
+  injuryAt,
 }: {
   wounds: Wound[];
   onChange: (w: Wound[]) => void;
@@ -74,6 +75,7 @@ export function BodyMap({
   onTrauma?: (t: TraumaEntry[]) => void;
   tags?: string[];
   age?: string;
+  injuryAt?: number | null;
 }) {
   const [view, setView] = useState<View>('front');
   const [sel, setSel] = useState<Region | null>(null);
@@ -166,7 +168,7 @@ export function BodyMap({
           <div className="tr-sub">
             {regionName(sel, view)}：相關{color === 'R' ? '紅牌' : color === 'Y' ? '黃牌' : '綠牌'}傷勢與處置
           </div>
-          <TraumaPicker color={color} value={trauma} onChange={onTrauma} only={related.map((d) => d.id)} ctxSide={limbOf(regionName(sel, view))} tags={tags} age={age} />
+          <TraumaPicker color={color} value={trauma} onChange={onTrauma} only={related.map((d) => d.id)} ctxSide={limbOf(regionName(sel, view))} tags={tags} age={age} injuryAt={injuryAt} />
         </div>
       )}
       {wounds.length > 0 && (

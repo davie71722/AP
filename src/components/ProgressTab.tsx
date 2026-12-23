@@ -4,7 +4,7 @@ import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { effectiveTravel } from '../engine/plan';
 import { useTriage } from '../store/usePlan';
 import { useStore } from '../store/store';
-import { injuryText, otherVehicleName, type Hospital, type Patient } from '../types';
+import { ETA_SOURCE_NAME, hospitalInfoState, injuryText, otherVehicleName, type Hospital, type Patient } from '../types';
 import { clockAfter, PhotoActions, SentCounts, ShareButtons, Sheet } from './common';
 import { useSync } from '../sync/client';
 import { hospitalNotice } from '../report/report';
@@ -22,6 +22,7 @@ export function ProgressTab() {
   const [showLoad, setShowLoad] = useState(false);
   const setStrain = useStore((s) => s.setStrain);
   const toggleBypass = useStore((s) => s.toggleBypass);
+  const confirmHospital = useStore((s) => s.confirmHospital);
   const [openH, setOpenH] = useState<string | null>(null);
   const [openV, setOpenV] = useState<string | null>(null);
   const [fixIds, setFixIds] = useState<string[] | null>(null);
@@ -63,6 +64,17 @@ export function ProgressTab() {
         <span className="hgo">{g !== undefined ? `${Math.round(g)}′` : '—'}</span>
         <SentCounts rt={rt} names={names} />
         <span className="hbtns">
+          <button
+            className={`btn sm info-btn ${hospitalInfoState(rt, now)}`}
+            title="已與醫院聯絡、確認收治狀況"
+            onClick={() => confirmHospital(h.id)}
+          >
+            {hospitalInfoState(rt, now) === 'ok'
+              ? `✔ ${clockAfter(rt.confirmedAt!, 0)}`
+              : hospitalInfoState(rt, now) === 'stale'
+                ? '過期'
+                : '已聯絡'}
+          </button>
           <button
             className={`btn sm full-btn ${(rt.strain ?? 0) === 2 ? 'on' : ''}`}
             disabled={rt.bypass}
@@ -138,6 +150,7 @@ export function ProgressTab() {
                 <span className="muted small">
                   出發 {clockAfter(t.sentAt, 0)}
                   {t.arriveAt ? `｜${arrived ? '已抵院' : `預估抵院 ${clockAfter(t.arriveAt, 0)}`}` : ''}
+                  {t.arriveAt && t.ps[0].etaSource ? `（${ETA_SOURCE_NAME[t.ps[0].etaSource]}）` : ''}
                 </span>
               </div>
               {t.ps.some((p) => injuryText(p)) && (

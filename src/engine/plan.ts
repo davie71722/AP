@@ -1,4 +1,5 @@
 // 分配演算引擎（規格書「六」）：時間模擬，只產出「建議」，不改變真實狀態。
+import { hospitalInfoState } from '../types';
 import type {
   Cap,
   Hospital,
@@ -405,6 +406,10 @@ export function computePlan(input: PlanInput): Plan {
     if (!WEIGHTS.localCounties.includes(h.county)) r.push('跨縣市');
     const strain = runtime[h.id]?.strain ?? 0;
     if (strain) r.push(strain === 2 ? '滿載' : '吃緊');
+    if (runtime[h.id]?.travelAdjustMin) r.push('車程人工修正');
+    const info = hospitalInfoState(runtime[h.id], now);
+    if (info === 'ok') r.push('已聯絡確認');
+    else if (info === 'stale') r.push('收治資訊過期');
     return r;
   };
 

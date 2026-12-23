@@ -13,6 +13,7 @@ export function TraumaPicker({
   ctxSide,
   tags,
   age,
+  injuryAt,
 }: {
   color: Color;
   value: TraumaEntry[];
@@ -25,10 +26,11 @@ export function TraumaPicker({
   tags?: string[];
   /** 個案備註的年齡 */
   age?: string;
+  /** 受傷時間（已知或估計） */
+  injuryAt?: number | null;
 }) {
   const now = useStore((s) => s.now);
-  const startAt = useStore((s) => s.incident.startAt);
-  const ctx = { tags, age, startAt, now };
+  const ctx = { tags, age, injuryAt, now };
   const [armed, setArmed] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();

@@ -195,6 +195,9 @@ export function IncidentTab() {
             </button>
           </div>
         </SetRow>
+        <SetRow label="照片保存天數（結束後）">
+          <Stepper value={st.photoKeepDays} min={1} max={365} step={1} onChange={(v) => update({ photoKeepDays: v })} format={(v) => `${v}天`} />
+        </SetRow>
         <SetRow label="再評估提醒">
           <div className="seg">
             <button className={`btn sm ${!st.reassessOn ? 'on' : ''}`} onClick={() => update({ reassessOn: false })}>

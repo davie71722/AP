@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { buildReport, buildSummary, buildTransportReport, caseLog, download, logToCsv, patientsToCsv } from '../report/report';
+import { buildReport, buildSummary, buildTransportReport, caseLog, download, logToCsv, manifestRows, patientsToCsv } from '../report/report';
+import { audit, useConsent } from '../security/consent';
+import { caseTitle } from '../types';
 import { CaseComposites, DoubleTapButton, ShareButtons } from './common';
 import { useStoredComposites } from './Photos';
 import { fmtClock } from '../engine/actions';
@@ -41,6 +43,9 @@ export function ReportTab() {
       <section className="section">
         <h2>匯出（事後檢討）</h2>
         <div className="grid">
+          <button className="btn primary" onClick={() => (audit('列印後送清冊', ''), window.print())}>
+            🖨 列印後送清冊（紙本備援）
+          </button>
           <ArchiveButton />
           <button className="btn" onClick={() => download(`案件經過-${stamp}.csv`, logToCsv(incident), 'text/csv')}>
             案件經過 CSV
@@ -159,4 +164,43 @@ function EndComposites() {
     (pid) => patients.find((p) => p.id === pid)?.label ?? 'photo',
   );
   return <CaseComposites previews={previews} files={files} />;
+}
+
+/** 列印用後送清冊（R7）：只在列印時顯示；另加空白列供手寫 */
+export function PrintManifest() {
+  const incident = useStore((s) => s.incident);
+  const patients = useStore((s) => s.patients);
+  const vehicles = useStore((s) => s.vehicles);
+  const operator = useConsent((s) => s.operator?.name ?? '');
+  const rows = manifestRows(patients, vehicles);
+  const head = ['代碼', '牌色', '拍拍尺', '狀態', '車號', '醫院', '出發', '備註／簽收'];
+  const now = new Date();
+  return (
+    <div className="print-area" aria-hidden="true">
+      <h1>後送清冊｜{caseTitle(incident) || '未命名案件'}</h1>
+      <p>
+        地點：{incident.location?.label ?? '—'}｜列印：{now.toLocaleString('zh-TW', { hour12: false })}｜列印者：{operator || '—'}
+        ｜共 {patients.length} 人
+      </p>
+      <table>
+        <thead>
+          <tr>{head.map((h) => <th key={h}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              {r.map((c, j) => <td key={j}>{c}</td>)}
+              <td />
+            </tr>
+          ))}
+          {Array.from({ length: 10 }, (_, i) => (
+            <tr key={`b${i}`} className="blank">
+              {head.map((h) => <td key={h} />)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="print-foot">本清冊含病患資訊，依保密規定保管，用畢依規定銷毀。</p>
+    </div>
+  );
 }

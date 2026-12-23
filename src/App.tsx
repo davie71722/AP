@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { Header } from './components/Header';
+import { purgeOldPhotos } from './store/db';
+import { audit } from './security/consent';
 import { ConflictBanner } from './components/ShareSection';
 import { CompositeKeeper } from './components/Photos';
 import { IncidentTab } from './components/IncidentTab';
 import { ProgressTab } from './components/ProgressTab';
-import { ReportTab } from './components/ReportTab';
+import { PrintManifest, ReportTab } from './components/ReportTab';
 import { SceneTab } from './components/SceneTab';
 import { useStore, type Tab } from './store/store';
 import { bootSync, useSync } from './sync/client';
@@ -53,6 +55,15 @@ export default function App() {
     if (!hydrated) return;
     void refreshTravel();
     void bootSync(() => window.confirm('加入交接的案件，會取代本機目前的資料。確定加入？'));
+    // D15：案件結束超過保存天數的照片自動刪除
+    const days = useStore.getState().incident.settings.photoKeepDays;
+    void purgeOldPhotos(days).then((n) => {
+      if (n > 0) {
+        audit('照片保存期限刪除', `${n} 件案件（逾 ${days} 天）`);
+        useStore.getState().bumpPhotos();
+        useStore.getState().bumpComposites();
+      }
+    });
   }, [hydrated, refreshTravel]);
 
   if (!hydrated) return <div className="empty">載入中…</div>;
@@ -62,10 +73,13 @@ export default function App() {
     <div className={`app ${role === 'view' ? 'readonly' : ''}`}>
       <Header />
       <CompositeKeeper />
+      <PrintManifest />
       <main className="main">
         {ended && tab !== 'report' && <div className="ended-bar">🏁 案件已結束｜總結在「回報」</div>}
         {role === 'view' && <div className="readonly-bar">👁 唯讀模式：即時觀看，無法操作</div>}
         <ConflictBanner />
+        {/* D0：試辦提醒（機關審查完成前） */}
+        <div className="trial-bar">試辦版：系統建議僅供參考，最終決定以指揮體系與醫療指導為準</div>
         {tab === 'incident' && <IncidentTab />}
         {tab === 'scene' && <SceneTab />}
         {tab === 'progress' && <ProgressTab />}

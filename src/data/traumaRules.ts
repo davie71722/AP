@@ -48,10 +48,16 @@ export interface PatientCtx {
   tags?: string[];
   /** 個案備註的年齡（有填才判斷） */
   age?: string;
-  /** 事件開始（受傷）時間 */
-  startAt?: number | null;
+  /**
+   * 受傷時間（D10-2）：已知或估計才判斷 Transamin 3 小時；未知（null／未填）不擋，只提醒自行確認。
+   * 不再用事件開始時間代替受傷時間。
+   */
+  injuryAt?: number | null;
   now?: number;
 }
+
+/** 藥物規則依據與核定狀態（D10-1） */
+export const DRUG_RULE_NOTE = '用藥防呆依 2026 救護手冊 P3（Nalbuphine）、T0 註6（Transamin）；待醫療指導核定，以醫導指示為準';
 
 /** 藥物不可給的原因（null＝可給） */
 export function drugBlock(list: TraumaEntry[], act: string, ctx: PatientCtx = {}): string | null {
@@ -70,7 +76,7 @@ export function drugBlock(list: TraumaEntry[], act: string, ctx: PatientCtx = {}
   if (act === TXA) {
     if (minor) return 'Transamin 限成人（T0 註6）';
     if (!all.some((a) => TXA_SHOCK.includes(a))) return 'Transamin 需出血性休克徵象：收縮壓<90 或心跳≥120（T0 註6）';
-    if (ctx.startAt && ctx.now && ctx.now - ctx.startAt > TXA_HOURS * 3600000) return '受傷已逾 3 小時，不給 Transamin（T0 註6）';
+    if (ctx.injuryAt && ctx.now && ctx.now - ctx.injuryAt > TXA_HOURS * 3600000) return '受傷已逾 3 小時，不給 Transamin（T0 註6）';
     if (!all.some((a) => /IV|IO/.test(a) && a !== TXA)) return 'Transamin 需先建立 IV／IO（1g 加入 NS 100mL 滴注 10 分）';
   }
   return null;
@@ -209,6 +215,7 @@ export function traumaWarnings(list: TraumaEntry[] | undefined, wounds: Wound[] 
   if (all.includes('血氧<90%') && !adv && !all.some((a) => O2_DEVICES.includes(a))) w.push('血氧<90%，尚未記錄給氧');
   // 藥物
   if (all.includes(NALB) && has([...SHOCK, ...ALOC])) w.push('休克或意識改變時給予 Nalbuphine（鴉片類止痛），請再確認');
+  if (all.includes(TXA) && ctx && !ctx.injuryAt) w.push('Transamin：受傷時間未知，3 小時內的條件請自行確認');
   // 已給藥後才出現的禁忌／不符條件
   for (const d of [NALB, TXA]) {
     if (!all.includes(d)) continue;

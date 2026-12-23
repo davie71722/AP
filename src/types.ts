@@ -4,7 +4,7 @@ import { narrative } from './data/narrative';
 
 export type Color = 'R' | 'Y' | 'G' | 'K'; // 紅黃綠黑
 export type TransportColor = 'R' | 'Y' | 'G';
-/** 檢傷系統：START 四色（預設）或十秒檢傷 TST（P1／P2／P3／死亡） */
+/** 檢傷系統：START 四色（預設）或十秒檢傷 TST（P1／P2／P3／黑牌） */
 export type TriageSystem = 'START' | 'TST';
 /** 紅傷 ABCD 分類：A 呼吸道、B 呼吸、C 循環、D 意識（Disability） */
 export type RedClass = 'A' | 'B' | 'C' | 'D';
@@ -37,6 +37,8 @@ export interface HospitalRuntime {
   bypass: boolean;
   /** 醫院負荷回報（護理人力、情緒）：0 正常、1 吃緊、2 滿載 */
   strain?: 0 | 1 | 2;
+  /** 最後一次與醫院聯絡確認收治狀況的時間（D6）；超過 30 分視為過期 */
+  confirmedAt?: number;
   travelAdjustMin: number;
   decon: boolean;
   /** 編輯模式調整後的容量（未設定則用靜態資料） */
@@ -90,8 +92,16 @@ export interface Patient {
   trapped?: boolean;
   /** 脫困時間 */
   extricatedAt?: number;
-  /** 黑牌：已移交警方的時間（未設定＝待警察接管） */
+  /** 黑牌：移交時間（未設定＝待移交） */
   policeAt?: number;
+  /** 預估抵院時間的來源（R5）：即時路況／離線估算／人工修正 */
+  etaSource?: EtaSource;
+  /** 受傷時間（D10-2）：已知／估計／未知；用於 Transamin 3 小時條件 */
+  injury?: { kind: 'known' | 'estimated' | 'unknown'; at?: number };
+  /** 黑牌移交對象：警方（預設）、檢察官、其他（D9） */
+  handoverTo?: string;
+  /** 黑牌死亡確認：已由權責人員確認（黑牌不等於法定死亡，D9） */
+  deathConfirmed?: boolean;
   /** 最後一次再評估時間 */
   reassessedAt?: number;
   /** 個案備註（皆可空白）：不列入任何分享／回報文字 */
@@ -258,6 +268,8 @@ export interface Settings {
   defaultEmtp: number;
   /** 按「出發」時直接開分享選單（文字＋合成照片） */
   autoShare: boolean;
+  /** 照片保存天數：案件結束後超過即自動刪除照片與合成照片（D15） */
+  photoKeepDays: number;
   /** 再評估提醒（預設關閉：後送官只負責記錄與分配） */
   reassessOn: boolean;
   /** 待送病人再評估間隔（分） */
@@ -329,6 +341,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultEmt2: 2,
   defaultEmtp: 0,
   autoShare: true,
+  photoKeepDays: 30,
   reassessOn: false,
   reassessMin: { R: 15, Y: 30, G: 60 },
 };
@@ -337,7 +350,8 @@ export const COLOR_NAME: Record<Color, string> = { R: '紅', Y: '黃', G: '綠',
 
 export const TRIAGE_NAMES: Record<TriageSystem, Record<Color, string>> = {
   START: COLOR_NAME,
-  TST: { R: 'P1', Y: 'P2', G: 'P3', K: '死亡' },
+  // D9：黑牌不等於法定死亡，TST 第四類也稱「黑牌」
+  TST: { R: 'P1', Y: 'P2', G: 'P3', K: '黑牌' },
 };
 /** 按鈕副標 */
 export const TRIAGE_SUB: Record<TriageSystem, Record<Color, string>> = {
@@ -397,4 +411,34 @@ export function caseMissing(inc: { name?: string; date?: string; drill?: boolean
 export function caseTitle(inc: { name?: string; date?: string; drill?: boolean }): string {
   if (!inc.name?.trim()) return '';
   return `${inc.drill ? '【演練】' : ''}${inc.name.trim()}${inc.date ? `（${inc.date.replace(/-/g, '/')}）` : ''}`;
+}
+
+/** 可用於 3 小時判斷的受傷時間（已知或估計才有） */
+export function injuryAtOf(p: { injury?: { kind: string; at?: number } }): number | null {
+  return p.injury && p.injury.kind !== 'unknown' && p.injury.at ? p.injury.at : null;
+}
+
+/** 醫院收治資訊逾此分鐘未更新視為過期（D6） */
+export const HOSPITAL_STALE_MIN = 30;
+
+/** 醫院收治資訊狀態：未聯絡／已確認／過期 */
+export function hospitalInfoState(rt: { confirmedAt?: number } | undefined, now: number): 'none' | 'ok' | 'stale' {
+  if (!rt?.confirmedAt) return 'none';
+  return now - rt.confirmedAt > HOSPITAL_STALE_MIN * 60000 ? 'stale' : 'ok';
+}
+
+/** 拍拍尺號碼重複（R2）：回傳與 p 同號碼的其他病人代碼（不分大小寫、忽略空白） */
+export function patNoDuplicates(patients: { id: string; label: string; personal?: { patNo?: string } }[], p: { id: string; personal?: { patNo?: string } }): string[] {
+  const n = p.personal?.patNo?.trim().toUpperCase();
+  if (!n) return [];
+  return patients.filter((x) => x.id !== p.id && x.personal?.patNo?.trim().toUpperCase() === n).map((x) => x.label);
+}
+
+export type EtaSource = 'online' | 'offline' | 'manual';
+export const ETA_SOURCE_NAME: Record<EtaSource, string> = { online: '即時路況', offline: '離線估算', manual: '人工修正' };
+
+/** 某醫院車程的來源：有人工修正＞即時查詢＞離線估算 */
+export function etaSourceOf(entry: { source?: string } | undefined, adjustMin = 0): EtaSource {
+  if (adjustMin) return 'manual';
+  return entry?.source === 'online' ? 'online' : 'offline';
 }

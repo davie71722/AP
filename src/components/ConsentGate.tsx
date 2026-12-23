@@ -1,6 +1,6 @@
 // 進入系統前：保密暨資通安全使用聲明（必填真實姓名＋勾選同意），進入後全畫面動態浮水印
 import { useEffect, useState, type ReactNode } from 'react';
-import { fetchIp, lastName, useConsent, validName } from '../security/consent';
+import { lastName, useConsent, validName } from '../security/consent';
 import { useStore } from '../store/store';
 
 const LEAVE_URL = 'https://www.hcfd.gov.tw/';
@@ -8,11 +8,12 @@ const LEAVE_URL = 'https://www.hcfd.gov.tw/';
 export function ConsentGate({ children }: { children: ReactNode }) {
   const operator = useConsent((s) => s.operator);
   const drill = useStore((s) => !!s.incident.drill);
+  const caseName = useStore((s) => s.incident.name?.trim() ?? '');
   if (!operator) return <ConsentModal />;
   return (
     <>
       {children}
-      <Watermark name={operator.name} ip={operator.ip} drill={drill} />
+      <Watermark name={operator.name} caseName={caseName} drill={drill} />
     </>
   );
 }
@@ -26,10 +27,6 @@ function ConsentModal() {
   }, [theme]);
   const [name, setName] = useState(lastName());
   const [checked, setChecked] = useState(false);
-  const [ip, setIp] = useState<string | null>(null);
-  useEffect(() => {
-    void fetchIp().then(setIp);
-  }, []);
   const nameOk = validName(name);
   const ready = nameOk && checked;
   return (
@@ -68,9 +65,9 @@ function ConsentModal() {
               </ul>
             </li>
             <li>
-              <b>操作者實名登記、防翻拍浮水印及 IP 全程稽核留存</b>
+              <b>操作者實名登記、防翻拍浮水印及全程稽核留存</b>
               <p>
-                為確保資通安全與資料可歸責性，本系統依據《資通安全管理法》建置完整稽核軌跡（Audit Log）。使用者進入系統前須填寫真實姓名，系統將於所有操作畫面自動生成包含「操作者姓名、連線 IP 位址及當下時間」之防翻拍動態浮水印，並於後端自動記錄使用者之姓名、操作時間、查閱及異動紀錄、連線裝置識別碼及網際網路位址（IP Address）。上述紀錄將永久保存並作為資安稽核、政風調查及司法追訴之直接證據。
+                為確保資通安全與資料可歸責性，本系統依據《資通安全管理法》建置完整稽核軌跡（Audit Log）。使用者進入系統前須填寫真實姓名，系統將於所有操作畫面自動生成包含「案件名稱、操作者姓名及當下時間」之防翻拍動態浮水印，並於後端自動記錄使用者之姓名、操作時間、查閱及異動紀錄及連線裝置識別碼。上述紀錄將永久保存並作為資安稽核、政風調查及司法追訴之直接證據。
               </p>
             </li>
             <li>
@@ -88,15 +85,15 @@ function ConsentModal() {
 
         <label className="consent-check">
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-          <span>我已詳閱上述病患個資保護、嚴禁洩漏媒體與通訊軟體轉傳之規範，並完全同意記錄本人姓名、IP 與操作軌跡，願負一切法律與行政責任。</span>
+          <span>我已詳閱上述病患個資保護、嚴禁洩漏媒體與通訊軟體轉傳之規範，並完全同意記錄本人姓名、裝置識別碼與操作軌跡，願負一切法律與行政責任。</span>
         </label>
 
         <div className="consent-actions">
           <a className="btn" href={LEAVE_URL} target="_top" rel="noreferrer">
             不同意（離開）
           </a>
-          <button className="btn go" disabled={!ready || ip === null} onClick={() => agree(name, ip ?? 'IP未取得')}>
-            {ip === null ? '取得連線資訊…' : '同意並進入系統'}
+          <button className="btn go" disabled={!ready} onClick={() => agree(name, '')}>
+            同意並進入系統
           </button>
         </div>
       </div>
@@ -110,14 +107,14 @@ function fmt(ts: number): string {
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** 防翻拍動態浮水印：操作者姓名、連線 IP、當下時間（每分鐘更新），斜向重複鋪滿畫面，不影響操作 */
-function Watermark({ name, ip, drill }: { name: string; ip: string; drill: boolean }) {
+/** 防翻拍動態浮水印：案件名稱、操作者姓名、當下時間（D13：不再查詢第三方 IP），斜向重複鋪滿畫面，不影響操作 */
+function Watermark({ name, caseName, drill }: { name: string; caseName: string; drill: boolean }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
-  const text = `${drill ? '【演練】' : ''}${name} ${ip} ${fmt(now)}`;
+  const text = `${drill ? '【演練】' : ''}${caseName ? caseName + ' ' : ''}${name} ${fmt(now)}`;
   const esc = text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="340" height="200"><text x="10" y="120" transform="rotate(-25 170 100)" font-family="sans-serif" font-size="15" font-weight="700" fill="rgba(128,128,128,0.22)">${esc}</text></svg>`;
   return <div className="watermark" aria-hidden="true" style={{ backgroundImage: `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")` }} />;

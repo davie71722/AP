@@ -44,20 +44,6 @@ export function validName(name: string): boolean {
   return t.length >= 2 && t.length <= 20 && /^[\p{Script=Han}A-Za-z·．\s]+$/u.test(t) && /[\p{Script=Han}A-Za-z]/u.test(t);
 }
 
-/** 連線 IP（GAS 後端看不到使用者 IP，改由瀏覽器查詢公開 IP；查不到時標示未取得） */
-export async function fetchIp(): Promise<string> {
-  try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 4000);
-    const r = await fetch('https://api.ipify.org?format=json', { signal: ctl.signal });
-    clearTimeout(t);
-    const j = (await r.json()) as { ip?: string };
-    return j.ip ?? 'IP未取得';
-  } catch {
-    return 'IP未取得';
-  }
-}
-
 interface ConsentState {
   operator: Operator | null;
   agree(name: string, ip: string): void;
@@ -80,7 +66,7 @@ export const useConsent = create<ConsentState>((set) => ({
     safeSet('local', NAME_KEY, op.name);
     safeSet('session', AGREED_KEY, JSON.stringify(op));
     set({ operator: op });
-    audit('同意聲明並進入系統', `${op.name}｜${ip}`);
+    audit('同意聲明並進入系統', op.name);
   },
 }));
 

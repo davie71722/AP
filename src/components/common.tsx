@@ -209,7 +209,8 @@ export function ShareButtons({
       <button
         className={`btn ${sz}`}
         onClick={async () => {
-          if (await systemShare(text, files)) return;
+          // R6：只能確認「已開啟分享」，是否送達以 LINE 為準
+          if (await systemShare(text, files)) return flash(SHARE_OPENED);
           await copyText(text);
           flash('已複製，可貼到 LINE');
         }}
@@ -220,10 +221,14 @@ export function ShareButtons({
         LINE
       </a>
     </div>
+    {msg === SHARE_OPENED && <p className="share-notice">{SHARE_OPENED}</p>}
     <ShareNotice />
     </>
   );
 }
+
+/** R6：系統只知道「已開啟分享」，不代表醫院已收到 */
+export const SHARE_OPENED = '已開啟分享；是否送達請以 LINE 畫面為準';
 
 /** 分享提醒：經核准之通報管道，僅限指定醫院或指揮群組 */
 export function ShareNotice() {
@@ -272,6 +277,9 @@ export function LinePhotoButton({ files, className = '' }: { files: File[]; clas
               audit('LINE 分享照片', files.map((f) => f.name).join('、'));
               await navigator.share({ files });
               ok = true;
+              setMsg(SHARE_OPENED);
+              clearTimeout(t.current);
+              t.current = setTimeout(() => setMsg(''), 4000);
             } catch (err) {
               ok = (err as Error)?.name === 'AbortError';
             }

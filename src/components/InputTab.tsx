@@ -6,11 +6,11 @@ import { effectiveCap, effectiveTravel } from '../engine/plan';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
 import { manualFactor, sourceEtaMin, useStore } from '../store/store';
 import { usePlan, useRules, useTriage } from '../store/usePlan';
-import { holdUnlocked, otherVehicleName, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
+import { holdUnlocked, injuryAtOf, otherVehicleName, patNoDuplicates, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
 import { DoubleTapButton, Sheet, Stepper, clockAfter } from './common';
 import { fmtClock } from '../engine/actions';
 import { KeyFlags, TraumaPicker, TraumaWarnings } from './TraumaPicker';
-import { traumaWarnings } from '../data/traumaRules';
+import { DRUG_RULE_NOTE, traumaWarnings } from '../data/traumaRules';
 import { keyFlags } from '../data/trauma';
 import { PhotoSection } from './Photos';
 import { lastAssessed, reassessDue, tourniquets, TQ_ALERT_MIN, TQ_NOTE, TQ_WARN_MIN } from '../engine/care';
@@ -111,6 +111,7 @@ export function TriagePad() {
 /** 綠傷：自行離開、勤務車載走 */
 function GreenActions({ id, onDone }: { id: string; onDone: () => void }) {
   const [pickHospital, setPickHospital] = useState(false);
+  const [fitOk, setFitOk] = useState(false);
   const setLeft = useStore((s) => s.setLeft);
   const duty = useStore((s) => s.dutyTransport);
   const runtime = useStore((s) => s.runtime);
@@ -143,11 +144,18 @@ function GreenActions({ id, onDone }: { id: string; onDone: () => void }) {
         </button>
       </div>
       {pickHospital && (
+        <label className="fit-check">
+          <input type="checkbox" checked={fitOk} onChange={(e) => setFitOk(e.target.checked)} />
+          <span>已確認：可自行乘坐、無需醫護隨車</span>
+        </label>
+      )}
+      {pickHospital && (
         <div className="grid g2" style={{ marginTop: 8 }}>
           {options.map(({ h, go }) => (
             <button
               key={h.id}
               className="btn sm"
+              disabled={!fitOk}
               onClick={() => {
                 duty(id, h.id);
                 onDone();
@@ -158,6 +166,7 @@ function GreenActions({ id, onDone }: { id: string; onDone: () => void }) {
           ))}
           <button
             className="btn sm"
+            disabled={!fitOk}
             onClick={() => {
               duty(id, undefined);
               onDone();
@@ -215,7 +224,6 @@ export function PatientSheet({ id, onClose }: { id: string; onClose: () => void 
   const [showMap, setShowMap] = useState(false);
   const [showTrauma, setShowTrauma] = useState(false);
   const del = useStore((s) => s.deletePatient);
-  const startAt = useStore((s) => s.incident.startAt);
   const now = useStore((s) => s.now);
   const rules = useRules();
   if (!p) return null;
@@ -300,7 +308,7 @@ export function PatientSheet({ id, onClose }: { id: string; onClose: () => void 
       />
       {injuryText(p) && (
         <div className="tr-out">
-          <TraumaWarnings items={traumaWarnings(p.trauma, p.wounds, { tags: p.tags, age: p.personal?.age, startAt, now })} />
+          <TraumaWarnings items={traumaWarnings(p.trauma, p.wounds, { tags: p.tags, age: p.personal?.age, injuryAt: injuryAtOf(p), now })} />
           <div className="tr-sub">交接註解</div>
           <KeyFlags flags={keyFlags(p.trauma)} />
           {injuryText(p)}
@@ -323,7 +331,9 @@ export function PatientSheet({ id, onClose }: { id: string; onClose: () => void 
                   </button>
                 ))}
               </div>
-              <TraumaPicker color={p.color} value={p.trauma ?? []} onChange={(t) => setTrauma(p.id, t)} tags={p.tags} age={p.personal?.age} />
+              <InjuryTimeField p={p} />
+              <TraumaPicker color={p.color} value={p.trauma ?? []} onChange={(t) => setTrauma(p.id, t)} tags={p.tags} age={p.personal?.age} injuryAt={injuryAtOf(p)} />
+              <p className="drug-note">{DRUG_RULE_NOTE}</p>
               <h3>傷口部位</h3>
               <button className={`btn full ${showMap ? 'on' : ''}`} onClick={() => setShowMap(!showMap)}>
                 🧍 人形圖{p.wounds?.length ? `（${p.wounds.length} 處）` : '：點部位記錄傷口'} {showMap ? '▲' : '▼'}
@@ -338,6 +348,7 @@ export function PatientSheet({ id, onClose }: { id: string; onClose: () => void 
                     onTrauma={(t) => setTrauma(p.id, t)}
                     tags={p.tags}
                     age={p.personal?.age}
+                    injuryAt={injuryAtOf(p)}
                   />
                 </Suspense>
               )}
@@ -624,6 +635,9 @@ function PersonalSection({ p }: { p: Patient }) {
 /** 拍拍尺號碼：可手填或拍 QR Code 帶入；會隨發車分享與通報醫院 */
 function PatNoField({ p }: { p: Patient }) {
   const setPersonal = useStore((s) => s.setPersonal);
+  const patients = useStore((s) => s.patients);
+  // R2：同一拍拍尺號碼綁到其他病人時提醒核對（不自動合併）
+  const dup = patNoDuplicates(patients, p);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const scan = async (f: File | undefined) => {
@@ -666,6 +680,7 @@ function PatNoField({ p }: { p: Patient }) {
           />
         </label>
       </div>
+      {dup.length > 0 && <p className="warn-line small-line" style={{ marginTop: 6 }}>⚠ 拍拍尺號碼與 {dup.join('、')} 重複，請核對是否為同一人或登錄錯誤</p>}
       {msg && <p className="small" style={{ margin: '4px 0 0', color: msg.startsWith('✔') ? 'var(--green)' : 'var(--orange)' }}>{msg}</p>}
     </>
   );
@@ -698,6 +713,35 @@ function CareTimers({ p }: { p: Patient }) {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 受傷時間（D10-2）：已知／估計／未知；Transamin 3 小時條件用 */
+function InjuryTimeField({ p }: { p: Patient }) {
+  const setInjury = useStore((s) => s.setInjury);
+  const kind = p.injury?.kind ?? 'unknown';
+  const hhmm = p.injury?.at ? fmtClock(p.injury.at) : '';
+  const setTime = (k: 'known' | 'estimated', v: string) => {
+    const m = v.match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return setInjury(p.id, { kind: k });
+    const d = new Date();
+    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    let at = d.getTime();
+    if (at > Date.now() + 5 * 60000) at -= 24 * 3600000;
+    setInjury(p.id, { kind: k, at });
+  };
+  return (
+    <div className="injury-time">
+      <span>受傷時間</span>
+      <div className="seg">
+        {(['known', 'estimated', 'unknown'] as const).map((k) => (
+          <button key={k} className={`btn sm ${kind === k ? 'on' : ''}`} onClick={() => setInjury(p.id, k === 'unknown' ? { kind: k } : { kind: k, at: p.injury?.at })}>
+            {{ known: '已知', estimated: '估計', unknown: '未知' }[k]}
+          </button>
+        ))}
+      </div>
+      {kind !== 'unknown' && <input type="time" value={hhmm} onChange={(e) => setTime(kind, e.target.value)} />}
     </div>
   );
 }

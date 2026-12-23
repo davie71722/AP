@@ -7,7 +7,7 @@ import { manualFactor, sourceEtaMin, useStore } from '../store/store';
 import { useRules, useTriage } from '../store/usePlan';
 import { useSync } from '../sync/client';
 import { reassessDue } from '../engine/care';
-import { dispatchOrder, HOLD_RELEASE_AT, OTHER_VEHICLES, holdUnlocked, injuryText, standbyMin, type Patient, type Vehicle } from '../types';
+import { dispatchOrder, HOLD_RELEASE_AT, OTHER_VEHICLES, holdUnlocked, injuryAtOf, injuryText, standbyMin, type Patient, type Vehicle } from '../types';
 import { dispatchShareText, headcountText } from '../report/report';
 import { keyFlags } from '../data/trauma';
 import { KeyFlags, TraumaWarnings } from './TraumaPicker';
@@ -336,15 +336,15 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
 }
 
 // ---------- 派車 ----------
-/** 黑牌（死亡）區：獨立計數、警方接管狀態、暫置區位置與看守人員 */
+/** 黑牌區（黑牌不等於法定死亡）：獨立計數、移交對象與時間、死亡確認、暫置區位置與看守人員 */
 function MorgueSection() {
   const patients = useStore((s) => s.patients);
   const morgue = useStore((s) => s.incident.morgue ?? {});
   const setMorgue = useStore((s) => s.setMorgue);
   const logMorgue = useStore((s) => s.logMorgue);
   const setPolice = useStore((s) => s.setPolice);
+  const setDeath = useStore((s) => s.setDeathConfirmed);
   const viewOnly = useSync((s) => s.role === 'view');
-  const { names } = useTriage();
   const ks = patients.filter((p) => p.color === 'K');
   if (!ks.length) return null;
   const handed = ks.filter((p) => p.policeAt).length;
@@ -352,7 +352,7 @@ function MorgueSection() {
   return (
     <section className={`section morgue ${noGuard ? 'warn' : ''}`}>
       <h2>
-        {names.K}牌區 <span className="muted small">{ks.length} 位｜待警察接管 {ks.length - handed}｜已移交 {handed}</span>
+        黑牌區 <span className="muted small">{ks.length} 位｜待移交 {ks.length - handed}｜已移交 {handed}</span>
       </h2>
       {noGuard && <p className="warn-line">⚠ 尚未指定看守人員，避免成為無人管理的死角</p>}
       {!morgue.location?.trim() && <p className="warn-line">⚠ 尚未記錄暫置區位置</p>}
@@ -372,12 +372,27 @@ function MorgueSection() {
           onBlur={logMorgue}
         />
       </div>
-      <div className="grid g2" style={{ marginTop: 8 }}>
+      <div className="k-list">
         {ks.map((p) => (
-          <button key={p.id} className={`btn sm k-item ${p.policeAt ? 'on' : ''}`} disabled={viewOnly} onClick={() => setPolice(p.id, !p.policeAt)}>
+          <div key={p.id} className="k-card">
             <b>{p.label}</b>
-            <span className="small">{p.policeAt ? `✔ 已移交警方 ${fmtClock(p.policeAt)}` : '待警察接管'}</span>
-          </button>
+            <span className="small">
+              {p.policeAt ? `✔ 已移交${p.handoverTo ?? '警方'} ${fmtClock(p.policeAt)}` : '待移交'}
+            </span>
+            <div className="k-actions">
+              {['警方', '檢察官', '其他'].map((to) => {
+                const on = !!p.policeAt && (p.handoverTo ?? '警方') === to;
+                return (
+                  <button key={to} className={`btn sm ${on ? 'on' : ''}`} disabled={viewOnly} onClick={() => setPolice(p.id, !on, to)}>
+                    {on ? '✔ ' : ''}移交{to}
+                  </button>
+                );
+              })}
+              <button className={`btn sm ${p.deathConfirmed ? 'on' : ''}`} disabled={viewOnly} onClick={() => setDeath(p.id, !p.deathConfirmed)}>
+                {p.deathConfirmed ? '✔ 死亡已由權責人員確認' : '死亡確認：未確認'}
+              </button>
+            </div>
+          </div>
         ))}
       </div>
     </section>
@@ -389,6 +404,7 @@ function JustSent({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   const incident = useStore((s) => s.incident);
   const patients = useStore((s) => s.patients);
   const vehicles = useStore((s) => s.vehicles);
+  const autoShare = useStore((s) => s.incident.settings.autoShare);
   const ps = patients.filter((p) => ids.includes(p.id) && p.status === 'sent');
   const text = dispatchShareText(ps, vehicles, incident);
   const { files, previews } = useStoredComposites(ids, (pid) => patients.find((x) => x.id === pid)?.label ?? 'photo');
@@ -402,6 +418,7 @@ function JustSent({ ids, onClose }: { ids: string[]; onClose: () => void }) {
           ✕
         </button>
       </h2>
+      {autoShare && <p className="muted small" style={{ margin: '0 0 6px' }}>出發時已開啟分享選單；是否送達請以 LINE 畫面為準</p>}
       {previews.length > 0 && (
         <>
           <div className="composites">
@@ -433,7 +450,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   const setTrapped = useStore((s) => s.setTrapped);
   const otherTransport = useStore((s) => s.otherTransport);
   const [other, setOther] = useState<string | null>(null);
-  const startAt = useStore((s) => s.incident.startAt);
+  const [fitOk, setFitOk] = useState(false);
   const rules = useRules();
   const { names } = useTriage();
   const [vehicleId, setVehicleId] = useState<string | null>(null);
@@ -488,6 +505,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   const realEvent = incident.drill === false;
   const shareFiles = usePreparedComposites(settings.autoShare && !realEvent ? predicted : [], vehicles);
   const overrideHold = useStore((s) => s.overrideHold);
+  const travelSrc = useStore((s) => s.travel.source);
   const hosp = hid ? HOSPITAL_BY_ID[hid] : undefined;
   const crossCounty = !!hosp && hosp.county !== '新竹縣' && hosp.county !== '新竹市';
   const shareText = predicted.length ? dispatchShareText(predicted, vehicles, incident) : '';
@@ -537,7 +555,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
             <div className="wound-text span3">
               <KeyFlags flags={keyFlags(p.trauma)} />
               {injuryText({ trauma: p.trauma, wounds: p.wounds, color: p.color })}
-              <TraumaWarnings items={traumaWarnings(p.trauma, p.wounds, { tags: p.tags, age: p.personal?.age, startAt, now })} />
+              <TraumaWarnings items={traumaWarnings(p.trauma, p.wounds, { tags: p.tags, age: p.personal?.age, injuryAt: injuryAtOf(p), now })} />
             </div>
           ) : null}
         </div>
@@ -569,6 +587,12 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
               </button>
             ))}
           </div>
+          {otherKind && (
+            <label className="fit-check">
+              <input type="checkbox" checked={fitOk} onChange={(e) => setFitOk(e.target.checked)} />
+              <span>已確認：可自行乘坐、無需醫護隨車（D8）</span>
+            </label>
+          )}
         </>
       )}
       {held.length > 0 && !holdOpen && (
@@ -589,7 +613,9 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
         </div>
       )}
 
-      <h3>醫院</h3>
+      <h3>
+        醫院 <span className="muted small">車程：{travelSrc === 'online' ? '即時路況' : '離線估算'}（人工修正者另標示）</span>
+      </h3>
       <div className="grid">{top.map(hospBtn)}</div>
       {rest.length > 0 && (
         <>
@@ -620,7 +646,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
       <button
         className="btn go full"
         style={{ marginTop: 12, minHeight: 64 }}
-        disabled={(!otherKind && !vid) || !hid || trappedSel.length > 0}
+        disabled={(!otherKind && !vid) || !hid || trappedSel.length > 0 || (!!otherKind && !fitOk)}
         onClick={() => {
           if (otherKind) otherTransport(ids, hid!, otherKind);
           else dispatch(ids, vid!, hid!);
@@ -629,6 +655,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
           setVehicleId(null);
           setHospitalId(null);
           setOther(null);
+          setFitOk(false);
           onDone(ids);
         }}
       >

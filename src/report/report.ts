@@ -34,15 +34,16 @@ export function headcountText(patients: Patient[], blackName = '黑'): string {
   return `${h.total}＝${parts.join('＋')}${h.ok ? ' ✔' : ' ⚠ 不符'}`;
 }
 
-/** 黑牌區：黑 3（待警察接管 2、已移交警方 1）｜暫置區 X｜看守 Y */
+/** 黑牌區：黑 3（待移交 2、已移交 1、死亡確認 1）｜暫置區 X｜看守 Y */
 export function morgueText(incident: Incident, patients: Patient[], blackName = '黑'): string {
   const ks = patients.filter((p) => p.color === 'K');
   if (!ks.length) return '';
   const handed = ks.filter((p) => p.policeAt).length;
+  const confirmed = ks.filter((p) => p.deathConfirmed).length;
   const wait = ks.length - handed;
   const m = incident.morgue ?? {};
   return [
-    `${blackName} ${ks.length}（${[wait ? `待警察接管 ${wait}` : '', handed ? `已移交警方 ${handed}` : ''].filter(Boolean).join('、')}）`,
+    `${blackName} ${ks.length}（${[wait ? `待移交 ${wait}` : '', handed ? `已移交 ${handed}` : '', confirmed ? `死亡確認 ${confirmed}` : ''].filter(Boolean).join('、')}）`,
     m.location?.trim() ? `暫置區 ${m.location.trim()}` : '暫置區未指定',
     m.guard?.trim() ? `看守 ${m.guard.trim()}` : '⚠ 無人看守',
   ].join('｜');
@@ -297,7 +298,7 @@ export function buildSummary(
     ['其他車輛', byDuty.length ? `${byDuty.length}（${byDuty.map((p) => `${p.label} ${otherVehicleName(p)}`).join('、')}）` : ''],
     ['自行離開', left.length ? `${left.length}（${left.map((p) => p.label).join('、')}）` : ''],
     ['未後送', waiting.length ? `${waiting.length}（${waiting.map((p) => p.label).join('、')}）` : ''],
-    [N.K, black.length ? `${black.length}（${black.map((p) => `${p.label}${p.policeAt ? ` ${fmtClock(p.policeAt)} 移交警方` : ' 待警察接管'}`).join('、')}）` : ''],
+    [N.K, black.length ? `${black.length}（${black.map((p) => `${p.label}${p.policeAt ? ` ${fmtClock(p.policeAt)} 移交${p.handoverTo ?? '警方'}` : ' 待移交'}${p.deathConfirmed ? '・死亡已確認' : ''}`).join('、')}）` : ''],
     ['黑牌暫置區', black.length ? [incident.morgue?.location?.trim(), incident.morgue?.guard?.trim() && `看守 ${incident.morgue.guard.trim()}`].filter(Boolean).join('｜') : ''],
     ['檢傷升級為紅傷', upgraded.length ? `${upgraded.length} 位（${upgraded.join('、')}）` : ''],
     ['各院收治', perHospital.join('；')],
@@ -370,4 +371,20 @@ export function download(filename: string, content: string, type: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** 紙本後送清冊（R7）：每位病人一列，依紅黃綠黑與流水號排序 */
+export function manifestRows(patients: Patient[], vehicles: Vehicle[]): string[][] {
+  const order = (p: Patient) => ({ R: 0, Y: 1, G: 2, K: 3 })[p.color] * 1000 + p.num;
+  return [...patients]
+    .sort((a, b) => order(a) - order(b))
+    .map((p) => [
+      p.label,
+      COLOR_NAME[p.color],
+      p.personal?.patNo?.trim() ?? '',
+      p.status === 'sent' ? '已送' : p.status === 'left' ? '自行離開' : p.color === 'K' ? (p.policeAt ? `已移交${p.handoverTo ?? '警方'}` : '待移交') : '待送',
+      (p.vehicleId && vehicles.find((v) => v.id === p.vehicleId)?.name) || (p.byDuty ? otherVehicleName(p) : ''),
+      p.hospitalId ? HOSPITAL_BY_ID[p.hospitalId]?.short ?? '' : '',
+      p.sentAt ? fmtClock(p.sentAt) : '',
+    ]);
 }

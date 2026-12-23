@@ -3,7 +3,7 @@ import { HOSPITALS, initialRuntimes } from '../data/hospitals';
 import { TOWNSHIPS } from '../data/places';
 import { offlineTravel } from '../travel';
 import { DEFAULT_SETTINGS, dispatchOrder, injuryText, standbyMin, type Patient, type Vehicle } from '../types';
-import { setPolice, setTrapped, setVehicleStatus, type DomainState } from './actions';
+import { setDeathConfirmed, setPolice, setTrapped, setVehicleStatus, type DomainState } from './actions';
 import { computePlan } from './plan';
 import { combineRules } from './rules';
 
@@ -120,5 +120,18 @@ describe('更正車趟（R3）', () => {
     expect(d.runtime['tungyuan'].used.R).toBe(0);
     expect(d.runtime['mackay-hc'].used.R).toBe(1);
     expect(d.log.at(-1)!.text).toBe('更正車趟：紅1-A 竹北91 ➔ 東元醫院 改為 竹北92 ➔ 新竹馬偕｜原因：登錄錯誤');
+  });
+});
+
+describe('黑牌移交對象與死亡確認（D9）', () => {
+  it('可選移交對象、改對象、改回待移交；死亡確認另記', () => {
+    let d = dom([], [P('k', { color: 'K', label: '黑1' })]);
+    d = setPolice(d, 'k', true, NOW, '檢察官');
+    expect(d.patients[0]).toMatchObject({ policeAt: NOW, handoverTo: '檢察官' });
+    d = setDeathConfirmed(d, 'k', true, NOW + MIN);
+    expect(d.patients[0].deathConfirmed).toBe(true);
+    d = setPolice(d, 'k', false, NOW + 2 * MIN);
+    expect(d.patients[0].policeAt).toBeUndefined();
+    expect(d.log.map((l) => l.text)).toEqual(['黑1 已移交檢察官 14:00', '黑1 死亡確認：已由權責人員確認 14:01', '黑1 改回待移交']);
   });
 });

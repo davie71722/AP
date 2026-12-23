@@ -9,6 +9,7 @@ import {
   setLeft as setLeftDomain,
   setTrapped as setTrappedDomain,
   setPolice as setPoliceDomain,
+  setDeathConfirmed as setDeathConfirmedDomain,
   markReassessed as markReassessedDomain,
   correctTrip as correctTripDomain,
   setVehicleStatus,
@@ -25,6 +26,7 @@ import { timeFactor } from '../travel/traffic';
 import { haversineKm } from '../travel/offline';
 import {
   TRIAGE_NAMES,
+  etaSourceOf,
   caseMissing,
   caseTitle,
   todayStr,
@@ -141,6 +143,10 @@ interface Store extends Persisted {
   addSupportVehicle(name: string): void;
   setVehicleStatus(id: string, s: VehicleStatus): void;
   releaseHold(id: string): void;
+  /** 已與醫院聯絡確認收治狀況（D6） */
+  confirmHospital(hid: string): void;
+  /** 受傷時間（已知／估計／未知） */
+  setInjury(id: string, injury: Patient['injury']): void;
   /** 更正車趟（R3）：改醫院或改車，須有原因 */
   correctTrip(patientIds: string[], change: { hospitalId?: string; vehicleId?: string }, reason: string): void;
   /** 寫入一筆案件經過（同步衝突等系統訊息） */
@@ -163,8 +169,10 @@ interface Store extends Persisted {
   setDrill(drill: boolean): void;
   /** 待送病人再評估（記錄時間） */
   markReassessed(id: string): void;
-  /** 黑牌：已移交警方／改回待警察接管 */
-  setPolice(id: string, handed: boolean): void;
+  /** 黑牌：移交（對象，預設警方）／改回待移交 */
+  setPolice(id: string, handed: boolean, to?: string): void;
+  /** 黑牌死亡確認 */
+  setDeathConfirmed(id: string, confirmed: boolean): void;
   /** 黑牌暫置區位置、看守人員（輸入中不記錄） */
   setMorgue(p: { location?: string; guard?: string }): void;
   /** 黑牌暫置區資料寫入案件經過（輸入完成時） */
@@ -293,6 +301,13 @@ export const useStore = create<Store>((set, get) => {
       runtime: d.runtime,
       incident: { ...s.incident, log: d.log.length > s.incident.log.length ? [...d.log.slice(0, s.incident.log.length), ...stamp(d.log.slice(s.incident.log.length))] : d.log },
     }));
+
+  /** R5：記下剛出發病人的預估抵院時間來源 */
+  const markEtaSource = (ids: string[], hid: string) => {
+    const s = get();
+    const src = etaSourceOf(s.travel.byHospital[hid], s.runtime[hid]?.travelAdjustMin ?? 0);
+    set((st) => ({ patients: st.patients.map((p) => (ids.includes(p.id) && p.status === 'sent' ? { ...p, etaSource: src } : p)) }));
+  };
 
   const patchRuntime = (hid: string, f: (r: HospitalRuntime) => HospitalRuntime) =>
     set((s) => ({ runtime: { ...s.runtime, [hid]: f(s.runtime[hid]) } }));
@@ -658,6 +673,7 @@ export const useStore = create<Store>((set, get) => {
       if (v.held) set((st) => ({ vehicles: st.vehicles.map((x) => (x.id === v.id ? { ...x, held: false } : x)) }));
       if (v.status === 'enroute') applyDomain(setVehicleStatus(domain(), v.id, 'standby', Date.now(), false));
       get().confirm(sug);
+      markEtaSource(sug.patientIds, hospitalId);
     },
 
     setPersonal: (id, p) =>
@@ -741,6 +757,12 @@ export const useStore = create<Store>((set, get) => {
       log(`${v.name} 解除留守，可重新派車`);
     },
     logNote: (text) => log(text),
+    confirmHospital: (hid) => {
+      patchRuntime(hid, (r) => ({ ...r, confirmedAt: Date.now() }));
+      log(`${HOSPITAL_BY_ID[hid].short} 已聯絡確認收治狀況`);
+    },
+    setInjury: (id, injury) =>
+      set((s) => ({ patients: s.patients.map((p) => (p.id === id ? { ...p, injury } : p)) })),
     correctTrip: (patientIds, change, reason) => {
       const s = get();
       const p0 = s.patients.find((p) => patientIds.includes(p.id));
@@ -813,7 +835,7 @@ export const useStore = create<Store>((set, get) => {
       log(`${HOSPITAL_BY_ID[hid].short} 自行到院 ${TRIAGE_NAMES[get().incident.settings.triageSystem][c]} → ${val}`);
     },
     setStrain: (hid, level) => {
-      patchRuntime(hid, (r) => ({ ...r, strain: level }));
+      patchRuntime(hid, (r) => ({ ...r, strain: level, confirmedAt: Date.now() }));
       log(`${HOSPITAL_BY_ID[hid].short} 負荷：${['正常', '吃緊', '滿載'][level]}`);
     },
     setLeft: (id, left) => applyDomain(setLeftDomain(domain(), id, left, Date.now())),
@@ -824,7 +846,8 @@ export const useStore = create<Store>((set, get) => {
       log(`環境切換為${drill ? '演練測試' : '正式勤務'}`);
     },
     markReassessed: (id) => applyDomain(markReassessedDomain(domain(), id, Date.now())),
-    setPolice: (id, handed) => applyDomain(setPoliceDomain(domain(), id, handed, Date.now())),
+    setPolice: (id, handed, to) => applyDomain(setPoliceDomain(domain(), id, handed, Date.now(), to)),
+    setDeathConfirmed: (id, confirmed) => applyDomain(setDeathConfirmedDomain(domain(), id, confirmed, Date.now())),
     setMorgue: (p) =>
       set((s) => ({ incident: { ...s.incident, morgue: { ...(s.incident.morgue ?? {}), ...p } } })),
     logMorgue: () => {
@@ -853,10 +876,11 @@ export const useStore = create<Store>((set, get) => {
       for (const p of ps) d = dutyTransportDomain(d, p.id, hid, (tr?.go ?? 0) + s.incident.settings.loadMin, now, kind);
       set({ undoStack: [...s.undoStack.slice(-19), { label: `${ps.map((p) => p.label).join('、')} ${kind}`, state: before }] });
       applyDomain(d);
+      if (hid) markEtaSource(ps.map((p) => p.id), hid);
     },
     toggleBypass: (hid) => {
       const on = !get().runtime[hid].bypass;
-      patchRuntime(hid, (r) => ({ ...r, bypass: on }));
+      patchRuntime(hid, (r) => ({ ...r, bypass: on, confirmedAt: Date.now() }));
       log(`${HOSPITAL_BY_ID[hid].short} ${on ? '關閉（Bypass）' : '重新開啟'}`);
     },
     adjustTravel: (hid, delta) => {

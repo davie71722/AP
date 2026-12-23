@@ -102,11 +102,11 @@ describe('發車分享與黑牌區', () => {
     expect(briefInjury(p)).toBe('創傷性截肢(右下肢)；止血帶 右下肢 14:10');
     expect(dispatchShareText([p], [v])).toBe('【發車】竹北91 ➔ 東元醫院｜ETA 14:32（14:20 出發）\n• 紅1-A：創傷性截肢(右下肢)；止血帶 右下肢 14:10');
   });
-  it('黑牌區：待警察接管／已移交、暫置區、看守', () => {
+  it('黑牌區：待移交／已移交、暫置區、看守', () => {
     const inc: Incident = { types: [], location: null, startAt: T(14, 0), settings: DEFAULT_SETTINGS, log: [], morgue: { location: '收費站南側' } };
     const ks = [P('k1', 'K', 1, { policeAt: T(15, 0) }), P('k2', 'K', 2)];
-    expect(morgueText(inc, ks)).toBe('黑 2（待警察接管 1、已移交警方 1）｜暫置區 收費站南側｜⚠ 無人看守');
-    expect(buildSummary(inc, ks, [], initialRuntimes(), T(15, 10))).toContain('• 黑：2（黑1 15:00 移交警方、黑2 待警察接管）');
+    expect(morgueText(inc, ks)).toBe('黑 2（待移交 1、已移交 1）｜暫置區 收費站南側｜⚠ 無人看守');
+    expect(buildSummary(inc, ks, [], initialRuntimes(), T(15, 10))).toContain('• 黑：2（黑1 15:00 移交警方、黑2 待移交）');
     expect(morgueText(inc, [])).toBe('');
   });
 });
