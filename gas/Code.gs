@@ -330,7 +330,7 @@ function roomSave_(cache, room, meta, text, skipBackup) {
   var persisted = meta.persisted || 0;
   if (!skipBackup && Date.now() - persisted > BACKUP_EVERY_MS && roomBackup_(room, meta, text)) persisted = Date.now();
   for (var i = 0; i < n; i++) put['room:' + room + ':' + i] = text.slice(i * CHUNK, (i + 1) * CHUNK);
-  put['room:' + room] = JSON.stringify({ editKey: meta.editKey, viewKey: meta.viewKey, rev: meta.rev, n: n, saved: Date.now(), persisted: persisted });
+  put['room:' + room] = JSON.stringify({ editKey: meta.editKey, viewKey: meta.viewKey, rev: meta.rev, n: n, saved: Date.now(), persisted: persisted, h: digest_(text) });
   cache.putAll(put, ROOM_SEC);
 }
 
@@ -364,6 +364,36 @@ function setupSync() {
   Logger.log('同步備份工作表：' + backupSheet_().getParent().getUrl());
 }
 
+/** 內容雜湊：不加鎖讀取時確認各段來自同一版本 */
+function digest_(text) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text, Utilities.Charset.UTF_8));
+}
+
+/**
+ * 查詢（get）不加鎖：多數查詢版本未變，只讀一筆版本資訊即可回覆；有新版本時讀各段並驗證雜湊。
+ * 讀不到、雜湊不符或需要延長保存時回傳 null，改走加鎖流程。避免觀看者的查詢和送出排隊。
+ */
+function syncGetFast_(cache, req, url) {
+  var m = cache.get('room:' + req.room);
+  if (!m) return null;
+  var meta = JSON.parse(m);
+  if (!meta.h || Date.now() - (meta.saved || 0) > 1800000) return null;
+  var role = req.key === meta.editKey ? 'edit' : req.key === meta.viewKey ? 'view' : '';
+  if (!role) return { error: 'bad_key' };
+  var keys = role === 'edit' ? { editKey: meta.editKey, viewKey: meta.viewKey } : {};
+  if (req.rev === meta.rev) return { rev: meta.rev, role: role, url: url, keys: keys };
+  var ks = [];
+  for (var i = 0; i < meta.n; i++) ks.push('room:' + req.room + ':' + i);
+  var parts = cache.getAll(ks);
+  var text = '';
+  for (var j = 0; j < ks.length; j++) {
+    if (parts[ks[j]] === undefined || parts[ks[j]] === null) return null;
+    text += parts[ks[j]];
+  }
+  if (digest_(text) !== meta.h) return null;
+  return { rev: meta.rev, role: role, url: url, keys: keys, state: JSON.parse(text) };
+}
+
 function sync_(req) {
   var cache = CacheService.getScriptCache();
   var url = '';
@@ -377,6 +407,10 @@ function sync_(req) {
     return { room: room, editKey: meta.editKey, viewKey: meta.viewKey, rev: 1, role: 'edit', url: url };
   }
   var room = String(req.room || '');
+  if (req.sync === 'get') {
+    var fast = syncGetFast_(cache, { room: room, key: req.key, rev: req.rev }, url);
+    if (fast) return fast;
+  }
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
