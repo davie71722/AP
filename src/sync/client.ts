@@ -1,6 +1,6 @@
 // 交接 QR Code 與多人即時同步（GAS 後端；每 3 秒同步一次，本機修改後 0.4 秒內送出）
 import { create } from 'zustand';
-import { callMapService, mapServiceConfigured } from '../travel/routes';
+import { callMapService, inGasPage, mapServiceConfigured } from '../travel/routes';
 import { offlineTravelState } from '../travel';
 import { isEditing, locKey, noteRemote, setReadOnly, useStore } from '../store/store';
 import { patientLabel } from '../types';
@@ -263,7 +263,9 @@ export function shareUrl(mode: Role): string {
   const { url, room, keys } = useSync.getState();
   const key = mode === 'edit' ? keys.editKey : keys.viewKey;
   if (!room || !key) return '';
-  const base = url || (typeof location !== 'undefined' ? location.href.split('?')[0] : '');
+  // 在 GAS 網頁內用伺服器給的網址；放在自己的網站（GitHub Pages）時用目前網址，交接 QR 也不會出現 Google 提示列
+  const here = typeof location !== 'undefined' ? location.origin + location.pathname : '';
+  const base = (inGasPage() ? url : here) || url || here;
   return `${base}?room=${room}&k=${key}`;
 }
 

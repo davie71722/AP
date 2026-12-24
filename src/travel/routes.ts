@@ -35,6 +35,11 @@ function gasRun(): GasRun | null {
   return g?.script?.run ?? null;
 }
 
+/** 是否在 GAS 網頁裡執行 */
+export function inGasPage(): boolean {
+  return !!gasRun();
+}
+
 /** 是否有可用的地圖服務 */
 export function mapServiceConfigured(): boolean {
   return !!gasRun() || !!ROUTES_PROXY_URL;

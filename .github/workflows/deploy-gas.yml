@@ -11,6 +11,9 @@ on:
     paths: ['src/**', 'gas/**', 'index.html', 'package.json', 'package-lock.json', 'vite*.ts', '.github/workflows/deploy-gas.yml']
   workflow_dispatch:
 
+permissions:
+  contents: write # 發布網頁到 gh-pages 分支
+
 concurrency:
   group: deploy-gas
   cancel-in-progress: false
@@ -82,3 +85,37 @@ jobs:
       - name: 清除登入資料
         if: always()
         run: rm -f ~/.clasprc.json .clasp.json
+
+      # 另發布到 GitHub Pages（https://davie71722.github.io/AP/mci/）：
+      # 網頁放自己的網站，Google 只當後端，畫面上方就不會出現 Google Apps Script 提示列；也可加到手機主畫面當 App。
+      - name: 建置 GitHub Pages 版
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
+        run: |
+          VITE_ROUTES_PROXY_URL="https://script.google.com/macros/s/${GAS_DEPLOYMENT_ID}/exec" npx vite build --base=/AP/mci/ --outDir dist-pages
+
+      - name: 發布到 gh-pages 的 mci 資料夾（其他內容不動）
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages
+          git worktree add ../pages origin/gh-pages
+          rm -rf ../pages/mci
+          cp -r dist-pages ../pages/mci
+          cd ../pages
+          git add -A mci
+          if git diff --cached --quiet; then echo "網頁沒有變更"; exit 0; fi
+          git commit -m "發布大傷後送小幫手 ${GITHUB_SHA::7}"
+          git push origin HEAD:gh-pages
+
+      - name: 確認網頁上線
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /tmp/p.html -w "%{http_code}" "https://davie71722.github.io/AP/mci/?v=${GITHUB_SHA::7}")
+            if [ "$code" = "200" ] && grep -q "大傷" /tmp/p.html; then echo "網頁已上線"; exit 0; fi
+            sleep 10
+          done
+          echo "::warning::GitHub Pages 尚未回應 200（可能還在發布中）"
