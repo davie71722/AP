@@ -145,6 +145,8 @@ interface Store extends Persisted {
   addSupportVehicle(name: string): void;
   setVehicleStatus(id: string, s: VehicleStatus): void;
   releaseHold(id: string): void;
+  /** 通報與啟動：標記已通報／取消 */
+  setNotice(id: string, title: string, done: boolean): void;
   /** 已與醫院聯絡確認收治狀況（D6） */
   confirmHospital(hid: string): void;
   /** 受傷時間（已知／估計／未知） */
@@ -772,6 +774,15 @@ export const useStore = create<Store>((set, get) => {
       log(`${v.name} 解除留守，可重新派車`);
     },
     logNote: (text) => log(text),
+    setNotice: (id, title, done) => {
+      const cur = get().incident.notices ?? {};
+      if (!!cur[id] === done) return;
+      const next = { ...cur };
+      if (done) next[id] = { at: Date.now() };
+      else delete next[id];
+      set((s) => ({ incident: { ...s.incident, notices: next } }));
+      log(done ? `已通報：${title}` : `取消通報紀錄：${title}`);
+    },
     confirmHospital: (hid) => {
       patchRuntime(hid, (r) => ({ ...r, confirmedAt: Date.now() }));
       log(`${HOSPITAL_BY_ID[hid].short} 已聯絡確認收治狀況`);
@@ -1087,7 +1098,7 @@ export function noteRemote(
     const runtime = { ...snap.runtime };
     for (const hid of Object.keys(next.runtime)) if (prev.runtime[hid] !== next.runtime[hid]) runtime[hid] = next.runtime[hid];
     const incident = { ...snap.incident };
-    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date'] as const) {
+    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices'] as const) {
       if (prev.incident[f] !== next.incident[f]) (incident as unknown as Record<string, unknown>)[f] = next.incident[f];
     }
     incident.log = [...snap.incident.log, ...newLog].sort((a, b) => a.at - b.at);

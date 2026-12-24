@@ -906,3 +906,12 @@ img.composite { display: block; width: 100%; border-radius: 10px; border: 1px so
 .travel-nearest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ms-edit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ms-edit input { min-height: 40px; padding: 0 8px; border-radius: 8px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-weight: 800; }
+.notice-box { padding: 8px 10px; }
+.notice-box.pending { border-color: var(--red); background: var(--red-d); }
+.notice-head { display: flex; width: 100%; align-items: center; gap: 6px; border: none; background: transparent; color: var(--text); font: inherit; font-size: 17px; font-weight: 800; text-align: left; padding: 4px 0; }
+.notice-box.pending .notice-head { color: var(--red-t); }
+:root[data-theme='day'] .notice-box.pending .notice-head { color: var(--text); }
+.notice-list { display: grid; gap: 6px; margin-top: 6px; }
+.notice-item { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.notice-item.due { border-color: var(--orange); }
+.notice-item.done { opacity: 0.85; }

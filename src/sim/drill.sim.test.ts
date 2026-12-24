@@ -6,7 +6,8 @@ import { writeFileSync } from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { HOSPITALS, HOSPITAL_BY_ID } from '../data/hospitals';
 import { FIRE_UNITS, SUPPORT_SOURCES } from '../data/places';
-import { computePlan, effectiveCap, fitClass, localFirst } from '../engine/plan';
+import { capacityOf, computePlan, fitClass, localFirst } from '../engine/plan';
+import { computeNotices } from '../engine/notices';
 import { combineRules } from '../engine/rules';
 import { useStore } from '../store/store';
 import { etaFromUnit } from '../travel';
@@ -31,6 +32,8 @@ interface Scenario {
   /** [顏色, 紅傷分類, 受困到第幾分脫困] */
   patients: [Color, RedClass?, number?][];
   arrivals: Arrival[];
+  /** 啟用收治上限（依醫院參考量能） */
+  capacity?: boolean;
 }
 interface Result {
   title: string;
@@ -48,6 +51,12 @@ interface Result {
   payloadKB: number;
   errors: string[];
   wire: unknown;
+  /** 各通報項目在第幾分達到門檻 */
+  noticeDue: Record<string, number>;
+  /** 外縣市醫院收治（人） */
+  outCountyByColor: Record<'R' | 'Y' | 'G', number>;
+  /** 最後一位紅傷出發時間（分） */
+  lastRedMin: number;
 }
 
 function now() {
@@ -60,6 +69,7 @@ function run(sc: Scenario): Result {
   st().clearIncident();
   st().setCaseInfo({ name: sc.title, date: '2026-12-26', drill: true });
   st().setLocation(sc.loc);
+  st().updateSettings({ useCapacity: !!sc.capacity });
   for (const t of sc.types) st().toggleType(t);
   st().startIncident(false);
   const errors: string[] = [];
@@ -78,6 +88,8 @@ function run(sc: Scenario): Result {
   const area = st().incident.location?.area ?? st().incident.location?.township;
   let clearMin: number | null = null;
   let trips = 0;
+  const noticeDue: Record<string, number> = {};
+  let lastRedMin = 0;
   const goByPatient = new Map<string, number>();
   for (let m = 0; m <= 300; m++) {
     vi.setSystemTime(T0 + m * MIN);
@@ -86,6 +98,17 @@ function run(sc: Scenario): Result {
       for (const a of sc.arrivals.filter((x) => x.at === m)) st().addVehicle(a.unit, a.num, a.tp, a.t2);
       for (const [id, t] of trapAt) if (t === m) st().setTrapped(id, false);
       for (const v of st().vehicles) if (v.status === 'transport' && v.returnAt && v.returnAt <= now()) st().setVehicleStatus(v.id, 'standby');
+      // 通報：達門檻即記錄時間，並模擬後送官按「已通報」
+      {
+        const s0 = st();
+        const p0 = computePlan({ now: now(), patients: s0.patients, vehicles: s0.vehicles, hospitals: HOSPITALS, runtime: s0.runtime, travel: s0.travel.byHospital, settings: s0.incident.settings, rules, area });
+        for (const n of computeNotices(s0.incident, s0.patients, s0.runtime, p0.needReinforcement, s0.vehicles.length)) {
+          if (n.due && noticeDue[n.id] === undefined) {
+            noticeDue[n.id] = m;
+            st().setNotice(n.id, n.title, true);
+          }
+        }
+      }
       // 後送官：有可派的車與待送病人就派
       for (let guard = 0; guard < 20; guard++) {
         const s = st();
@@ -97,8 +120,13 @@ function run(sc: Scenario): Result {
         const sug = plan.suggestions.find((x) => x.availableMin <= 0 && x.patientIds.every((id) => waiting.some((p) => p.id === id && !p.trapped)));
         const free = waiting.filter((p) => !p.trapped);
         if (!free.length) break;
+        // 系統建議等即將到場／返場的車（幾分鐘內）：照建議等，不算卡住
+        if (!sug && plan.suggestions.some((x) => x.availableMin > 0 && x.availableMin <= 10)) break;
         const ids = sug ? sug.patientIds : [free[0].id];
-        if (!sug) stalls.push(`${m}′ 無建議組合，手動選 ${free[0].label}`);
+        if (!sug) {
+          stalls.push(`${m}′ 無建議組合，手動選 ${free[0].label}`);
+          if (process.env.SIM_DEBUG) console.log('DEBUG', m, JSON.stringify({ sugs: plan.suggestions.map((x) => ({ v: s.vehicles.find((v) => v.id === x.vehicleId)?.name, held: s.vehicles.find((v) => v.id === x.vehicleId)?.held, ids: x.patientIds.length, a: x.availableMin })), un: plan.unassigned.map((u) => u.reason), ready: ready.map((v) => `${v.name}${v.held ? '(留守)' : ''}:${v.status}`), waiting: waiting.map((p) => p.label) }));
+        }
         const ranking = localFirst(
           computePlan({ now: now(), patients: s.patients, vehicles: s.vehicles, hospitals: HOSPITALS, runtime: s.runtime, travel: s.travel.byHospital, settings: s.incident.settings, rules, area, rankFor: ids }).ranking ?? [],
           HOSPITALS,
@@ -120,6 +148,7 @@ function run(sc: Scenario): Result {
         trips++;
         const go = ranking.find((r) => r.hospitalId === hid)?.goMin ?? 0;
         ids.forEach((id) => goByPatient.set(id, go));
+        if (st().patients.some((p) => ids.includes(p.id) && p.color === 'R')) lastRedMin = m;
       }
     } catch (e) {
       errors.push(`${m}′ ${String((e as Error).message ?? e)}`);
@@ -132,6 +161,7 @@ function run(sc: Scenario): Result {
   const perHospital: Result['perHospital'] = {};
   let redGeneral = 0;
   let outCounty = 0;
+  const outCountyByColor = { R: 0, Y: 0, G: 0 };
   let maxRedGo = 0;
   for (const p of s.patients) {
     if (p.status !== 'sent' || !p.hospitalId || p.color === 'K') continue;
@@ -141,13 +171,17 @@ function run(sc: Scenario): Result {
     perHospital[h.short][c]++;
     // 紅傷送到「創傷分級也只有一般級」的醫院才算不當（竹東榮總為一般級但外傷中度，可收紅傷）
     if (c === 'R' && fitClass(h, 'R', rules.trauma) === 'general') redGeneral++;
-    if (h.county !== '新竹縣' && h.county !== '新竹市') outCounty++;
+    if (h.county !== '新竹縣' && h.county !== '新竹市') {
+      outCounty++;
+      outCountyByColor[c]++;
+    }
     if (c === 'R') maxRedGo = Math.max(maxRedGo, goByPatient.get(p.id) ?? 0);
   }
   const overCap: string[] = [];
   for (const h of HOSPITALS) {
     const rt = s.runtime[h.id];
-    const cap = effectiveCap(h, rt, s.incident.settings);
+    // 依醫院參考量能檢查（不論是否啟用收治上限）
+    const cap = capacityOf(h, rt, s.incident.settings.nightMode);
     for (const c of ['R', 'Y', 'G'] as const) if (rt.used[c] > cap[c]) overCap.push(`${h.short}${c} ${rt.used[c]}/${cap[c]}`);
   }
   // 同步資料量：整個案件轉成同步格式的大小
@@ -169,6 +203,9 @@ function run(sc: Scenario): Result {
     payloadKB: Math.round(JSON.stringify(wire).length / 1024),
     errors,
     wire,
+    noticeDue,
+    outCountyByColor,
+    lastRedMin,
   };
 }
 
@@ -202,6 +239,7 @@ function fmtHosp(r: Result) {
 }
 
 const unitResults: Result[] = [];
+const bigResults: { n: number; cap: boolean; r: Result; heavy?: boolean }[] = [];
 
 describe('全縣演練模擬', () => {
   for (const u of FIRE_UNITS) {
@@ -247,7 +285,69 @@ describe('全縣演練模擬', () => {
     );
   });
 
+  const big = (n: number, cap: boolean, heavy = false) => {
+    const counts = n === 50 ? { R: 10, Y: 15, G: 22, K: 3 } : heavy ? { R: 30, Y: 30, G: 35, K: 5 } : { R: 20, Y: 30, G: 45, K: 5 };
+    const pts: Scenario['patients'] = [];
+    for (let i = 0; i < counts.R; i++) pts.push(['R', (['C', 'B', 'A', 'D'] as const)[i % 4], i % 3 === 0 ? 10 + i * 2 : undefined]);
+    for (let i = 0; i < counts.Y; i++) pts.push(['Y', undefined, i % 5 === 0 ? 15 + i : undefined]);
+    for (let i = 0; i < counts.G; i++) pts.push(['G']);
+    for (let i = 0; i < counts.K; i++) pts.push(['K']);
+    const loc: IncidentLocation =
+      n === 50
+        ? { kind: 'pin', label: '國道1號湖口段多車追撞', lat: 24.8805, lng: 121.0306 }
+        : { kind: 'pin', label: '新竹縣立體育場（竹北）看台倒塌', lat: 24.8216, lng: 121.0264 };
+    const all = FIRE_UNITS.map((u) => u.name);
+    const support = n === 50 ? ['新竹市支援', '新竹市支援', '新竹市支援', '桃園支援', '桃園支援', '桃園支援'] : ['新竹市支援', '新竹市支援', '新竹市支援', '新竹市支援', '桃園支援', '桃園支援', '桃園支援', '桃園支援', '苗栗支援', '苗栗支援', '苗栗支援', '苗栗支援'];
+    const arrivals = arrivalsFor(loc, all, n === 50 ? 1 : 2, support);
+    return run({ title: `${loc.label} ${n} 人${heavy ? '（紅傷 30）' : ''}`, loc, types: [n === 50 ? 'traffic' : 'collapse'], patients: pts, arrivals, capacity: cap });
+  };
+  for (const n of [50, 100]) {
+    for (const cap of [false, true]) {
+      it(`${n} 人大型事故（收治上限${cap ? '啟用' : '關閉'}）`, () => {
+        const r = big(n, cap);
+        expect(r.errors).toEqual([]);
+        expect(r.waitingLeft).toBe(0);
+        expect(r.redGeneral).toBe(0);
+        // 達門檻要提醒通報衛生局與 EOC
+        expect(r.noticeDue.health).toBe(0);
+        expect(r.noticeDue.eoc).toBe(0);
+        bigResults.push({ n, cap, r });
+      });
+    }
+  }
+
+  const bigReport = () => {
+    report.push('## 50 人、100 人大型事故（通報與醫院量能）', '');
+    report.push(
+      '| 情境 | 收治上限 | 車輛／趟數 | 清空（分） | 最後紅傷出發（分） | 紅傷最遠車程（分） | 外縣市（紅/黃/綠） | 超過醫院參考量能 | 通報達門檻（分） |',
+      '|---|---|---|---|---|---|---|---|---|',
+    );
+    for (const { n, cap, r, heavy } of bigResults) {
+      const nd = r.noticeDue;
+      const nt = [`衛生局 ${nd.health ?? '—'}`, `EOC ${nd.eoc ?? '—'}`, `外縣市醫院 ${nd.outbeds ?? '—'}`, `外縣市救護車 ${nd.outambulance ?? '—'}`].join('、');
+      report.push(
+        `| ${n} 人${heavy ? '（紅 30）' : ''} | ${cap ? '啟用' : '關閉（預設）'} | ${r.vehicles}／${r.trips} | ${r.clearMin ?? '未清空'} | ${r.lastRedMin} | ${r.maxRedGo} | ${r.outCountyByColor.R}/${r.outCountyByColor.Y}/${r.outCountyByColor.G} | ${r.overCap.length ? r.overCap.join('、') : '無'} | ${nt} |`,
+      );
+    }
+    report.push('');
+    for (const { n, cap, r, heavy } of bigResults) report.push(`- **${n} 人${heavy ? '紅 30' : ''}（收治上限${cap ? '啟用' : '關閉'}）醫院分配：** ${fmtHosp(r)}${r.stalls.length ? `｜卡住：${r.stalls.slice(0, 3).join('；')}` : ''}`);
+    report.push('');
+  };
+
+  it('100 人、紅傷 30（超過新竹縣市紅傷量能，收治上限啟用）', () => {
+    const r = big(100, true, true);
+    if (process.env.SIM_DEBUG) console.log('HEAVY', JSON.stringify({ left: r.waitingLeft, redGeneral: r.redGeneral, stalls: r.stalls, out: r.outCountyByColor, nd: r.noticeDue, hosp: r.perHospital, clear: r.clearMin }));
+    expect(r.errors).toEqual([]);
+    expect(r.waitingLeft).toBe(0);
+    expect(r.redGeneral).toBe(0);
+    expect(r.noticeDue.outbeds).toBeDefined();
+    expect(r.outCountyByColor.R).toBeGreaterThan(0);
+    expect(r.overCap).toEqual([]);
+    bigResults.push({ n: 100, cap: true, r, heavy: true });
+  });
+
   afterAll(() => {
+    bigReport();
     const rows = unitResults.map(
       (r) =>
         `| ${r.title.replace('轄區車禍演練', '')} | ${r.area} | ${r.clearMin ?? '未清空'} | ${r.trips} | ${r.maxRedGo} | ${r.outCounty} | ${fmtHosp(r)} | ${[...r.overCap, ...r.stalls, ...r.errors].join('；') || '—'} |`,

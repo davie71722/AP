@@ -1,3 +1,4 @@
+import { computeNotices, noticeLine } from '../engine/notices';
 // 回報文字與匯出（規格書 9.5）
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { audit } from '../security/consent';
@@ -138,6 +139,7 @@ export function buildReport(
     ['大隊抵達', incident.milestones?.['大隊抵達'] ? fmtClock(incident.milestones['大隊抵達']) : ''],
     ['傷患總數', patients.length ? `${patients.length}（${colors(() => true)}）` : ''],
     ['人數核對', headcountText(patients, N.K)],
+    ['通報', noticeLine(computeNotices(incident, patients, runtime, false), fmtClock)],
     ['黑牌區', morgueText(incident, patients, N.K)],
     ['受困中', join(patients.filter((p) => p.trapped).map((p) => p.label))],
     ['已後送', colors((p) => p.status === 'sent', ['R', 'Y', 'G'])],

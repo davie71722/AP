@@ -10,7 +10,7 @@ import type {
   TravelEntry,
   Vehicle,
 } from '../types';
-import { RED_CLASS_ORDER } from '../types';
+import { RED_CLASS_ORDER, holdUnlocked } from '../types';
 import { timeFactor } from '../travel/traffic';
 import { bonusApplies, missingRequirements, type CombinedRules } from './rules';
 import { WEIGHTS, type FitClass } from './weights';
@@ -302,8 +302,10 @@ export function computePlan(input: PlanInput): Plan {
 
   // 4. 車輛可用時間、保留車數
   let pool: SimVehicle[] = [];
+  // 留守車：剩最後 2 位傷患時可派去收尾；其他車同時可用時優先派其他車
+  const holdOpen = holdUnlocked(patients);
   for (const v of vehicles) {
-    if (v.held) continue; // 留守現場
+    if (v.held && !holdOpen) continue; // 留守現場
     const a = vehicleAvailableMin(v, now);
     if (a !== null) pool.push({ v, avail: a, trips: v.trips, simTrips: 0 });
   }
@@ -482,9 +484,11 @@ export function computePlan(input: PlanInput): Plan {
     }
     // 5. 最早可用的車；同時可用時待命最久者優先，再來趟次少者
     const since = (s: SimVehicle) => (s.simTrips === 0 && s.v.status === 'standby' ? (s.v.standbySince ?? s.v.addedAt) : Infinity);
+    // 留守車收尾：排序時視為晚 heldLastResortMin 分（其他車在這段時間內可用就先派其他車），實際出發時間不變
+    const rank = (x: SimVehicle) => x.avail + (x.v.held ? WEIGHTS.heldLastResortMin : 0);
     pool.sort(
       (a, b) =>
-        a.avail - b.avail ||
+        rank(a) - rank(b) ||
         (since(a) === since(b) ? 0 : since(a) - since(b)) ||
         a.trips + a.simTrips - (b.trips + b.simTrips),
     );
@@ -564,12 +568,14 @@ export function computePlan(input: PlanInput): Plan {
  * 醫院顯示順序：新竹縣市醫院（及該轄區在地常送的外縣市醫院，如關西→桃園國軍）優先，
  * 其餘外縣市醫院排在後面；同一組內維持原本建議順序。
  */
-export function localFirst<T extends { hospitalId: string }>(list: T[], hospitals: Hospital[], area?: string): T[] {
+export function localFirst<T extends { hospitalId: string; preferred?: boolean; fits?: boolean }>(list: T[], hospitals: Hospital[], area?: string): T[] {
   const byId = new Map(hospitals.map((h) => [h.id, h]));
   const preferred = new Set(((area && WEIGHTS.areaPreferred[area]) || []).flatMap((r) => r.hospitals));
+  // 只把「適合這位病人、還有量能」的新竹縣市醫院往前排；不適合的（如紅傷送一般級）不得排到適合的外縣市醫院前面
   const local = (x: T) => {
     const h = byId.get(x.hospitalId);
-    return !!h && (WEIGHTS.localCounties.includes(h.county) || preferred.has(h.id));
+    if (!h || x.preferred === false || x.fits === false) return false;
+    return WEIGHTS.localCounties.includes(h.county) || preferred.has(h.id);
   };
   return [...list.filter(local), ...list.filter((x) => !local(x))];
 }

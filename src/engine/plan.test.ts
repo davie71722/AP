@@ -320,8 +320,20 @@ describe('第 1 輛到場車留守（大傷 SOP）', () => {
     st = setVehicleStatus(st, 'v1', 'standby', NOW, true);
     st = setVehicleStatus(st, 'v2', 'standby', NOW, true);
     expect(st.vehicles.map((v) => !!v.held)).toEqual([true, false]);
-    const plan = computePlan(input({ patients: patients({ R: 2 }), vehicles: st.vehicles, settings: { firstVehicleHold: true } }));
+    // 待送 3 人（>2）：留守車不派
+    const plan = computePlan(input({ patients: patients({ R: 3 }), vehicles: st.vehicles, settings: { firstVehicleHold: true } }));
     expect(plan.suggestions.every((s) => s.vehicleId === 'v2')).toBe(true);
+  });
+  it('剩最後 2 位：留守車也列入建議收尾，但有其他車可用時先派其他車', () => {
+    const vs = [vehicle(1, 'enroute'), vehicle(2, 'enroute')];
+    let st: DomainState = { patients: [], vehicles: vs, runtime: initialRuntimes(), log: [] };
+    st = setVehicleStatus(st, 'v1', 'standby', NOW, true);
+    st = setVehicleStatus(st, 'v2', 'standby', NOW, true);
+    const plan = computePlan(input({ patients: patients({ R: 2 }), vehicles: st.vehicles, settings: { firstVehicleHold: true } }));
+    expect(plan.suggestions.map((s) => s.vehicleId)).toEqual(['v2', 'v1']);
+    // 只剩留守車
+    const only = computePlan(input({ patients: patients({ G: 1 }), vehicles: [st.vehicles[0]], settings: { firstVehicleHold: true } }));
+    expect(only.suggestions[0]?.vehicleId).toBe('v1');
   });
 });
 
@@ -467,5 +479,26 @@ describe('新竹縣市醫院優先出現', () => {
     const list = [{ hospitalId: 'af-ty' }, { hospitalId: 'weigong' }, { hospitalId: 'tungyuan' }, { hospitalId: 'mackay-hc' }];
     expect(localFirst(list, HOSPITALS, '湖口').map((x) => x.hospitalId)).toEqual(['tungyuan', 'mackay-hc', 'af-ty', 'weigong']);
     expect(localFirst(list, HOSPITALS, '關西').map((x) => x.hospitalId)).toEqual(['af-ty', 'tungyuan', 'mackay-hc', 'weigong']);
+ 
+    // 不適合（preferred=false，如紅傷送一般級）或已滿的新竹縣市醫院不往前排
+    const r = [{ hospitalId: 'weigong', preferred: true, fits: true }, { hospitalId: 'renci', preferred: false, fits: true }, { hospitalId: 'tungyuan', preferred: true, fits: false }];
+    expect(localFirst(r, HOSPITALS, '竹北').map((x) => x.hospitalId)).toEqual(['weigong', 'renci', 'tungyuan']);
+  });
+});
+
+describe('通報與啟動', () => {
+  it('人數達門檻提醒衛生局／EOC；紅傷超過新竹縣市量能提醒外縣市醫院；車輛不足才提醒外縣市救護車', async () => {
+    const { computeNotices } = await import('./notices');
+    const { DEFAULT_SETTINGS } = await import('../types');
+    const inc = { types: [], location: null, startAt: 1, settings: DEFAULT_SETTINGS, log: [] } as unknown as import('../types').Incident;
+    const ps = (r: number, other: number) => [...patients({ R: r }), ...patients({ G: other })];
+    const small = computeNotices(inc, ps(2, 8), initialRuntimes(), true, 0);
+    expect(small.filter((n) => n.due).map((n) => n.id)).toEqual([]);
+    const mid = computeNotices(inc, ps(5, 12), initialRuntimes(), true, 3);
+    expect(mid.filter((n) => n.due).map((n) => n.id)).toEqual(['health', 'outambulance']);
+    const big = computeNotices({ ...inc, notices: { health: { at: 5 } } }, ps(25, 10), initialRuntimes(), false, 10);
+    expect(big.filter((n) => n.due).map((n) => n.id)).toEqual(['health', 'eoc', 'outbeds']);
+    expect(big.find((n) => n.id === 'health')!.doneAt).toBe(5);
+    expect(big.find((n) => n.id === 'outbeds')!.reason).toContain('紅傷待送 25');
   });
 });

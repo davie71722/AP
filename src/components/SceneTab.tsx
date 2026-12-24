@@ -15,6 +15,7 @@ import { traumaWarnings } from '../data/traumaRules';
 import { DoubleTapButton, PhotoActions, SentCounts, ShareButtons, Sheet, systemShare } from './common';
 import { fmtClock } from '../engine/actions';
 import { PatientChip, PatientSheet, TriagePad, VehicleSheet } from './InputTab';
+import { NoticeBar } from './NoticePanel';
 import { usePreparedComposites, useStoredComposites } from './Photos';
 
 export function SceneTab() {
@@ -66,6 +67,7 @@ function SceneMain() {
   // 後送官畫面：記錄（車輛、檢傷）與分配（待送、派車）優先；其他放最後
   return (
     <>
+      <NoticeBar />
       <VehicleBar />
       {!viewOnly && <TriagePad />}
       <section className="section">

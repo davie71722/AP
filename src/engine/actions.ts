@@ -52,6 +52,8 @@ export function confirmDispatch(
       ? {
           ...v,
           status: 'transport' as const,
+          // 留守車收尾出發即解除留守
+          held: false,
           returnAt: now + totalMin * 60000,
           trips: v.trips + 1,
           lastHospitalId: h.id,

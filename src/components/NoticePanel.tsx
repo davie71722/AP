@@ -1,0 +1,92 @@
+// 通報與啟動：達門檻自動出現（衛生局、EOC、外縣市醫院、外縣市救護車），點「已通報」記錄時間
+import { useState } from 'react';
+import { computeNotices, type Notice } from '../engine/notices';
+import { fmtClock } from '../engine/actions';
+import { buildReport } from '../report/report';
+import { usePlan } from '../store/usePlan';
+import { useStore } from '../store/store';
+import { useSync } from '../sync/client';
+import { DoubleTapButton, ShareButtons } from './common';
+
+export function useNotices(): Notice[] {
+  const incident = useStore((s) => s.incident);
+  const patients = useStore((s) => s.patients);
+  const runtime = useStore((s) => s.runtime);
+  const vehicleCount = useStore((s) => s.vehicles.length);
+  const plan = usePlan();
+  return computeNotices(incident, patients, runtime, plan.needReinforcement, vehicleCount);
+}
+
+/** 現場頁上方：有待通報項目時顯示（紅色），全部通報完顯示一行已通報 */
+export function NoticeBar() {
+  const ns = useNotices();
+  const [open, setOpen] = useState(false);
+  const pending = ns.filter((n) => n.due && !n.doneAt);
+  const done = ns.filter((n) => n.doneAt);
+  if (!pending.length && !done.length) return null;
+  return (
+    <section className={`section notice-box ${pending.length ? 'pending' : ''}`}>
+      <button className="notice-head" onClick={() => setOpen(!open)}>
+        {pending.length ? `📣 待通報 ${pending.length}：${pending.map((n) => shortName(n)).join('、')}` : `✔ 已通報：${done.map((n) => shortName(n)).join('、')}`}
+        <span className="spacer" />
+        {open ? '▲' : '▼'}
+      </button>
+      {(open || pending.length > 0) && <NoticeList ns={open ? ns.filter((n) => n.due || n.doneAt) : pending} />}
+      {open && <NoticeCopy />}
+    </section>
+  );
+}
+
+function shortName(n: Notice): string {
+  return { health: '衛生局', eoc: 'EOC', outbeds: '外縣市醫院', outambulance: '外縣市救護車' }[n.id];
+}
+
+export function NoticeList({ ns }: { ns: Notice[] }) {
+  const setNotice = useStore((s) => s.setNotice);
+  const viewOnly = useSync((s) => s.role === 'view');
+  return (
+    <div className="notice-list">
+      {ns.map((n) => (
+        <div key={n.id} className={`notice-item ${n.doneAt ? 'done' : n.due ? 'due' : ''}`}>
+          <div>
+            <b>{n.title}</b>
+            <div className="small muted">{n.reason}</div>
+          </div>
+          {n.doneAt ? (
+            <button className="btn sm on" disabled={viewOnly} onClick={() => setNotice(n.id, n.title, false)}>
+              ✔ {fmtClock(n.doneAt)}
+            </button>
+          ) : (
+            <DoubleTapButton className="sm" armedText="再按記錄" onConfirm={() => setNotice(n.id, n.title, true)}>
+              已通報
+            </DoubleTapButton>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 通報用文字（與回報文字相同，可複製／分享給衛生局、EOC） */
+function NoticeCopy() {
+  const incident = useStore((s) => s.incident);
+  const patients = useStore((s) => s.patients);
+  const vehicles = useStore((s) => s.vehicles);
+  const runtime = useStore((s) => s.runtime);
+  const now = useStore((s) => s.now);
+  return <ShareButtons small className="mt8" copyLabel="📋 複製通報內容" text={buildReport(incident, patients, vehicles, runtime, now)} />;
+}
+
+/** 回報頁：完整清單（含尚未達門檻的項目） */
+export function NoticeSection() {
+  const ns = useNotices();
+  const s = useStore((x) => x.incident.settings);
+  return (
+    <section className="section">
+      <h2>
+        通報與啟動 <span className="muted small">衛生局 {s.noticeHealthAt} 人、EOC {s.noticeEocAt} 人（可在設定修改）</span>
+      </h2>
+      <NoticeList ns={ns} />
+    </section>
+  );
+}

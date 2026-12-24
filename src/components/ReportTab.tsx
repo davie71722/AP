@@ -7,6 +7,7 @@ import { useStoredComposites } from './Photos';
 import { fmtClock } from '../engine/actions';
 import { useStore } from '../store/store';
 import { ShareSection } from './ShareSection';
+import { NoticeSection } from './NoticePanel';
 
 export function ReportTab() {
   const incident = useStore((s) => s.incident);
@@ -25,6 +26,7 @@ export function ReportTab() {
         <div className="report">{text}</div>
         <ShareButtons className="mt8" copyLabel="📋 複製回報" text={text} />
       </section>
+      <NoticeSection />
       <TransportReport />
       <ShareSection />
       <EndSection />

@@ -268,6 +268,10 @@ export interface Settings {
   defaultEmtp: number;
   /** 按「出發」時直接開分享選單（文字＋合成照片） */
   autoShare: boolean;
+  /** 通報衛生局（請責任醫院啟動大量傷病患機制）的傷患人數門檻 */
+  noticeHealthAt: number;
+  /** 通報縣府災害應變中心（EOC）的傷患人數門檻 */
+  noticeEocAt: number;
   /** 照片保存天數：案件結束後超過即自動刪除照片與合成照片（D15） */
   photoKeepDays: number;
   /** 再評估提醒（預設關閉：後送官只負責記錄與分配） */
@@ -301,6 +305,8 @@ export interface Incident {
   date?: string;
   /** 黑牌暫置區：位置與看守人員 */
   morgue?: { location?: string; guard?: string };
+  /** 通報與啟動：衛生局、EOC 等已通報時間與操作者 */
+  notices?: Record<string, { at: number; by?: string }>;
 }
 
 export interface TravelEntry {
@@ -346,6 +352,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultEmtp: 0,
   autoShare: true,
   photoKeepDays: 30,
+  noticeHealthAt: 15,
+  noticeEocAt: 30,
   reassessOn: false,
   reassessMin: { R: 15, Y: 30, G: 60 },
 };
