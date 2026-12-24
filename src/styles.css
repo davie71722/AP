@@ -1006,3 +1006,19 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 }
 /* 病人代碼、車號不從中間斷行 */
 .ptag, .vchip b { word-break: keep-all; }
+/* 指導醫師名冊 */
+.roster-open { min-height: 3.5rem; font-size: 1.125rem; }
+.roster-code { width: 100%; box-sizing: border-box; min-height: 3rem; padding: 0 12px; border-radius: 10px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 1.25rem; letter-spacing: 0.05em; }
+.roster-scope { margin-bottom: 8px; flex-wrap: wrap; }
+.roster-composer { display: grid; gap: 6px; padding: 8px; margin-bottom: 10px; border-radius: 10px; border: 1px dashed var(--line); }
+.roster-composer .seg { flex-wrap: wrap; }
+.roster-pts { display: flex; flex-wrap: wrap; gap: 6px; }
+.roster-text { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 0.9375rem; line-height: 1.5; resize: vertical; }
+.roster-list { display: grid; gap: 4px; }
+.roster-org { margin-top: 8px; padding: 4px 2px; font-weight: 800; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
+.roster-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 4px 0; }
+.roster-who b { font-size: 1.0625rem; }
+.roster-row .btn { text-decoration: none; }
+.call-btn { background: var(--green-d); border-color: var(--green); color: var(--green-t); }
+:root[data-theme='day'] .call-btn { color: var(--text); }
+.roster-nophone { grid-column: span 2; text-align: right; }

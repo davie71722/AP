@@ -60,6 +60,7 @@ function api(reqText) {
     // 健康檢查：稽核與同步備份是否已授權可用（只回傳是否可用，不回傳網址）
     if (req.health) return JSON.stringify(health_());
     if (req.ping) return JSON.stringify({ ok: true });
+    if (typeof req.roster === 'string') return JSON.stringify(roster_(req.roster));
     if (typeof req.search === 'string') return JSON.stringify({ places: search_(req.search) });
     if (typeof req.address === 'string') {
       var p = search_(req.address)[0];
@@ -437,4 +438,39 @@ function sync_(req) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------------- 指導醫師名冊 ----------------
+// 名冊放在擁有者的 Google 試算表（「名冊」分頁），密碼在「設定」分頁 B1；
+// 電話等個資不放在程式碼（程式碼公開）。指令碼屬性 ROSTER_SHEET_ID 可改用其他試算表。
+var ROSTER_SHEET_ID = '1A0Gf6P_htNo4hPH0Hn1u65r-LHnkKH76caqXu9ULzP4';
+var ROSTER_FAIL_MAX = 20; // 10 分鐘內密碼錯誤超過此次數即暫停查詢（防猜測）
+
+function roster_(code) {
+  var cache = CacheService.getScriptCache();
+  var fails = Number(cache.get('roster:fail') || 0);
+  if (fails >= ROSTER_FAIL_MAX) return { error: 'locked' };
+  var id = PropertiesService.getScriptProperties().getProperty('ROSTER_SHEET_ID') || ROSTER_SHEET_ID;
+  var ss;
+  try {
+    ss = SpreadsheetApp.openById(id);
+  } catch (e) {
+    return { error: 'roster_unavailable' };
+  }
+  var cfg = ss.getSheetByName('設定');
+  var want = cfg ? String(cfg.getRange('B1').getValue()).trim().toLowerCase() : '';
+  if (!want || String(code || '').trim().toLowerCase() !== want) {
+    cache.put('roster:fail', String(fails + 1), 600);
+    return { error: 'bad_code' };
+  }
+  var sh = ss.getSheetByName('名冊');
+  if (!sh || sh.getLastRow() < 2) return { items: [], at: Date.now() };
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues();
+  var items = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (!String(r[1]).trim() || String(r[7]).trim() === '否') continue;
+    items.push({ cat: r[0], name: r[1], title: r[2], org: r[3], area: r[4], phone: r[5], note: r[6] });
+  }
+  return { items: items, at: Date.now() };
 }

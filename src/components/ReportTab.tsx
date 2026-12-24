@@ -9,6 +9,7 @@ import { useStore } from '../store/store';
 import { ShareSection } from './ShareSection';
 import { ArchiveList, SettingsSection } from './IncidentTab';
 import { NoticeSection } from './NoticePanel';
+import { DirectorRosterSection } from './DirectorRoster';
 
 export function ReportTab() {
   const incident = useStore((s) => s.incident);
@@ -28,6 +29,7 @@ export function ReportTab() {
         <ShareButtons className="mt8" copyLabel="📋 複製回報" text={text} />
       </section>
       <NoticeSection />
+      <DirectorRosterSection />
       <TransportReport />
       <ShareSection />
       <EndSection />
