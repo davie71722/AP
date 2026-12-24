@@ -1,7 +1,7 @@
 // 通報與啟動：依傷患人數與新竹縣市醫院剩餘量能，提醒後送官通報衛生局、EOC、請求外縣市支援。
 // 門檻為預設值（可在設定修改），待局內與衛生局確認。
 import { HOSPITALS } from '../data/hospitals';
-import type { Hospital, HospitalRuntime, Incident, Patient, Settings } from '../types';
+import { MCI_BY_NAME, MCI_LEGAL_COUNT, type Hospital, type HospitalRuntime, type Incident, type Patient, type Settings } from '../types';
 import { capacityOf } from './plan';
 
 export type NoticeId = 'health' | 'eoc' | 'outbeds' | 'outambulance';
@@ -52,8 +52,10 @@ export function computeNotices(
     {
       id: 'health',
       title: '通報衛生局：請通知責任醫院啟動大量傷病患收治機制',
-      reason: `傷病患 ${total} 人（達 ${s.noticeHealthAt} 人通報）`,
-      due: total >= s.noticeHealthAt,
+      reason: incident.mci
+        ? `大量傷病患成立：${MCI_BY_NAME[incident.mci.by]}${incident.mci.approver ? `（同意：${incident.mci.approver}）` : ''}｜緊急醫療救護法施行細則第 2 條`
+        : `傷病患 ${total} 人（法定 ${MCI_LEGAL_COUNT} 人以上為大量傷病患）`,
+      due: !!incident.mci || total >= MCI_LEGAL_COUNT,
     },
     {
       id: 'eoc',
@@ -74,7 +76,7 @@ export function computeNotices(
       title: '請求外縣市救護車支援（新竹市、桃園、苗栗）',
       reason: needReinforcement ? '已到場與趕赴中的車輛無法在合理時間內送完紅傷' : '車輛足夠',
       // 大量傷病患事件、且已有車輛登錄後才判斷（剛開始還沒登錄車輛時不提醒）
-      due: needReinforcement && total >= s.noticeHealthAt && vehicleCount > 0,
+      due: needReinforcement && (!!incident.mci || total >= MCI_LEGAL_COUNT) && vehicleCount > 0,
     },
   ];
   return list.map((n) => ({ ...n, doneAt: done[n.id]?.at }));

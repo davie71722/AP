@@ -7,6 +7,7 @@ import { usePlan } from '../store/usePlan';
 import { useStore } from '../store/store';
 import { useSync } from '../sync/client';
 import { DoubleTapButton, ShareButtons } from './common';
+import { MCI_BY_NAME, MCI_LEGAL_COUNT } from '../types';
 
 export function useNotices(): Notice[] {
   const incident = useStore((s) => s.incident);
@@ -84,9 +85,77 @@ export function NoticeSection() {
   return (
     <section className="section">
       <h2>
-        通報與啟動 <span className="muted small">衛生局 {s.noticeHealthAt} 人、EOC {s.noticeEocAt} 人（可在設定修改）</span>
+        通報與啟動 <span className="muted small">衛生局：法定 {MCI_LEGAL_COUNT} 人或宣告｜EOC {s.noticeEocAt} 人（可在設定修改）</span>
       </h2>
+      <MciDeclare />
       <NoticeList ns={ns} />
     </section>
+  );
+}
+
+/**
+ * 大量傷病患成立狀態與宣告：人數達 15 人自動成立；未達時可依「預判可能達 15 人以上」
+ * 或「特殊重大事件經長官同意」宣告（緊急醫療救護法施行細則第 2 條）。
+ */
+export function MciDeclare() {
+  const mci = useStore((s) => s.incident.mci);
+  const count = useStore((s) => s.patients.length);
+  const declare = useStore((s) => s.declareMci);
+  const cancel = useStore((s) => s.cancelMci);
+  const viewOnly = useSync((s) => s.role === 'view');
+  const [open, setOpen] = useState(false);
+  const [by, setBy] = useState<'predicted' | 'special'>('predicted');
+  const [approver, setApprover] = useState('');
+  if (mci) {
+    return (
+      <div className="mci-status">
+        🚨 大量傷病患成立 {fmtClock(mci.at)}｜{MCI_BY_NAME[mci.by]}
+        {mci.approver ? `（同意：${mci.approver}）` : ''}
+        {mci.by !== 'count' && count < MCI_LEGAL_COUNT && !viewOnly && (
+          <DoubleTapButton className="sm" armedText="再按取消宣告" onConfirm={cancel}>
+            取消宣告
+          </DoubleTapButton>
+        )}
+      </div>
+    );
+  }
+  if (viewOnly) return null;
+  const ok = by === 'predicted' || approver.trim().length >= 2;
+  return (
+    <div className="mci-declare">
+      <button className={`btn sm full ${open ? 'on' : ''}`} onClick={() => setOpen(!open)}>
+        🚨 宣告大量傷病患（未達 {MCI_LEGAL_COUNT} 人）{open ? '▲' : '▼'}
+      </button>
+      {open && (
+        <div className="mci-form">
+          <div className="grid g2">
+            {(['predicted', 'special'] as const).map((k) => (
+              <button key={k} className={`btn sm ${by === k ? 'on' : ''}`} onClick={() => setBy(k)}>
+                {MCI_BY_NAME[k]}
+              </button>
+            ))}
+          </div>
+          <input
+            value={approver}
+            placeholder={by === 'special' ? '同意長官（職稱＋姓名，必填）' : '同意長官（選填）'}
+            onChange={(e) => setApprover(e.target.value.slice(0, 30))}
+          />
+          <DoubleTapButton
+            className={`full ${ok ? 'go' : ''}`}
+            armedText="再按一次宣告"
+            onConfirm={() => {
+              if (!ok) return;
+              declare(by, approver);
+              setOpen(false);
+            }}
+          >
+            {ok ? '宣告大量傷病患' : '特殊重大事件須填同意長官'}
+          </DoubleTapButton>
+          <p className="muted small" style={{ margin: 0 }}>
+            依緊急醫療救護法施行細則第 2 條：傷病患達 {MCI_LEGAL_COUNT} 人以上，或預判可能達 {MCI_LEGAL_COUNT} 人以上。宣告後提醒通報衛生局，並自動開啟收治上限。
+          </p>
+        </div>
+      )}
+    </div>
   );
 }

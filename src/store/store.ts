@@ -26,6 +26,8 @@ import { timeFactor } from '../travel/traffic';
 import { haversineKm } from '../travel/offline';
 import {
   TRIAGE_NAMES,
+  MCI_BY_NAME,
+  MCI_LEGAL_COUNT,
   etaSourceOf,
   caseMissing,
   caseTitle,
@@ -145,6 +147,10 @@ interface Store extends Persisted {
   addSupportVehicle(name: string): void;
   setVehicleStatus(id: string, s: VehicleStatus): void;
   releaseHold(id: string): void;
+  /** 宣告大量傷病患（預判達 15 人以上，或特殊重大事件經長官同意） */
+  declareMci(by: 'predicted' | 'special', approver: string): void;
+  /** 取消宣告（人數未達 15 人時） */
+  cancelMci(): void;
   /** 通報與啟動：標記已通報／取消 */
   setNotice(id: string, title: string, done: boolean): void;
   /** 已與醫院聯絡確認收治狀況（D6） */
@@ -305,6 +311,13 @@ export const useStore = create<Store>((set, get) => {
       runtime: d.runtime,
       incident: { ...s.incident, log: d.log.length > s.incident.log.length ? [...d.log.slice(0, s.incident.log.length), ...stamp(d.log.slice(s.incident.log.length))] : d.log },
     }));
+
+  /** 大量傷病患成立：自動開啟收治上限（依醫院參考量能，避免集中送同一家），後送官可再關閉 */
+  const mciActivated = () => {
+    if (get().incident.settings.useCapacity) return;
+    set((s) => ({ incident: { ...s.incident, settings: { ...s.incident.settings, useCapacity: true } } }));
+    log('大量傷病患：自動開啟收治上限（可在事件設定關閉）');
+  };
 
   /** R5：記下剛出發病人的預估抵院時間來源 */
   const markEtaSource = (ids: string[], hid: string) => {
@@ -540,6 +553,12 @@ export const useStore = create<Store>((set, get) => {
       };
       set({ patients: [...s.patients, p], counters: { ...s.counters, [c]: s.counters[c] + 1 }, seq: s.seq + 1 });
       log(`新增傷患 ${label}`);
+      // 達法定人數：大量傷病患成立
+      if (!get().incident.mci && get().patients.length >= MCI_LEGAL_COUNT) {
+        set((st) => ({ incident: { ...st.incident, mci: { at: Date.now(), by: 'count' } } }));
+        log(`大量傷病患成立：${MCI_BY_NAME.count}（緊急醫療救護法施行細則第 2 條）`);
+        mciActivated();
+      }
     },
 
     removeLastPatient: (c) => {
@@ -774,6 +793,20 @@ export const useStore = create<Store>((set, get) => {
       log(`${v.name} 解除留守，可重新派車`);
     },
     logNote: (text) => log(text),
+    declareMci: (by, approver) => {
+      if (get().incident.mci) return;
+      const name = approver.trim();
+      if (by === 'special' && !name) return;
+      set((s) => ({ incident: { ...s.incident, mci: { at: Date.now(), by, approver: name || undefined } } }));
+      log(`大量傷病患成立：${MCI_BY_NAME[by]}${name ? `（同意：${name}）` : ''}`);
+      mciActivated();
+    },
+    cancelMci: () => {
+      const m = get().incident.mci;
+      if (!m || m.by === 'count') return;
+      set((s) => ({ incident: { ...s.incident, mci: undefined } }));
+      log('取消大量傷病患宣告');
+    },
     setNotice: (id, title, done) => {
       const cur = get().incident.notices ?? {};
       if (!!cur[id] === done) return;
@@ -1098,7 +1131,7 @@ export function noteRemote(
     const runtime = { ...snap.runtime };
     for (const hid of Object.keys(next.runtime)) if (prev.runtime[hid] !== next.runtime[hid]) runtime[hid] = next.runtime[hid];
     const incident = { ...snap.incident };
-    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices'] as const) {
+    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci'] as const) {
       if (prev.incident[f] !== next.incident[f]) (incident as unknown as Record<string, unknown>)[f] = next.incident[f];
     }
     incident.log = [...snap.incident.log, ...newLog].sort((a, b) => a.at - b.at);

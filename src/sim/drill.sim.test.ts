@@ -76,6 +76,8 @@ function run(sc: Scenario): Result {
   const stalls: string[] = [];
   // 病人一次全部檢傷登錄（第 0–2 分）
   for (const [c, cls] of sc.patients) st().addPatient(c, cls);
+  // 達 15 人會自動開啟收治上限；比較「關閉」情境時模擬後送官再關掉
+  if (!sc.capacity) st().updateSettings({ useCapacity: false });
   const trapAt = new Map<string, number>();
   st().patients.forEach((p, i) => {
     const t = sc.patients[i]?.[2];
@@ -326,7 +328,7 @@ describe('全縣演練模擬', () => {
       const nd = r.noticeDue;
       const nt = [`衛生局 ${nd.health ?? '—'}`, `EOC ${nd.eoc ?? '—'}`, `外縣市醫院 ${nd.outbeds ?? '—'}`, `外縣市救護車 ${nd.outambulance ?? '—'}`].join('、');
       report.push(
-        `| ${n} 人${heavy ? '（紅 30）' : ''} | ${cap ? '啟用' : '關閉（預設）'} | ${r.vehicles}／${r.trips} | ${r.clearMin ?? '未清空'} | ${r.lastRedMin} | ${r.maxRedGo} | ${r.outCountyByColor.R}/${r.outCountyByColor.Y}/${r.outCountyByColor.G} | ${r.overCap.length ? r.overCap.join('、') : '無'} | ${nt} |`,
+        `| ${n} 人${heavy ? '（紅 30）' : ''} | ${cap ? '啟用（大量傷病患成立自動開啟）' : '手動關閉（對照）'} | ${r.vehicles}／${r.trips} | ${r.clearMin ?? '未清空'} | ${r.lastRedMin} | ${r.maxRedGo} | ${r.outCountyByColor.R}/${r.outCountyByColor.Y}/${r.outCountyByColor.G} | ${r.overCap.length ? r.overCap.join('、') : '無'} | ${nt} |`,
       );
     }
     report.push('');
@@ -338,7 +340,8 @@ describe('全縣演練模擬', () => {
       '- 100 人（紅 30）：同上但重傷更多（紅 30、黃 30、綠 35、黑 5），超過新竹縣市紅傷參考量能（約 21 床）。',
       '- 「通報達門檻（分）」：0 表示檢傷登錄完成當下就提醒；「—」表示這個情境沒有達到該項門檻。模擬中後送官一出現提醒就按「已通報」。',
       '- 新竹縣市醫院參考量能合計：紅 21、黃 55、綠 131（外縣市另有紅 40、黃 92、綠 195）。',
-      '- **收治上限預設關閉**：關閉時系統只靠「分散送醫」避免集中，100 人時仍有醫院超過參考量能（見表）；啟用後不會超量，量能不足時自動改送外縣市並提醒通報 REMOC 協調。大型事件建議在事件頁設定開啟「收治上限」。',
+      '- **收治上限**：大量傷病患成立（達 15 人，或預判／特殊重大事件經長官同意宣告）時自動開啟。對照組「手動關閉」顯示若後送官關掉，系統只靠分散送醫，100 人時會有醫院超過參考量能；開啟時不會超量，量能不足時自動改送外縣市並提醒通報 REMOC 協調。',
+      '- 「衛生局」依緊急醫療救護法施行細則第 2 條：達 15 人自動成立；未達 15 人可依「預判可能達 15 人以上」或「特殊重大事件經長官同意（須填同意長官）」宣告。',
       '',
     );
     for (const { n, cap, r, heavy } of bigResults) report.push(`- **${n} 人${heavy ? '紅 30' : ''}（收治上限${cap ? '啟用' : '關閉'}）醫院分配：** ${fmtHosp(r)}${r.stalls.length ? `｜卡住：${r.stalls.slice(0, 3).join('；')}` : ''}`);

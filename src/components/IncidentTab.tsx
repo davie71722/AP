@@ -197,9 +197,6 @@ export function IncidentTab() {
             </button>
           </div>
         </SetRow>
-        <SetRow label="通報衛生局（人數達）">
-          <Stepper value={st.noticeHealthAt} min={5} max={100} step={1} onChange={(v) => update({ noticeHealthAt: v })} format={(v) => `${v}人`} />
-        </SetRow>
         <SetRow label="通報 EOC（人數達）">
           <Stepper value={st.noticeEocAt} min={10} max={200} step={5} onChange={(v) => update({ noticeEocAt: v })} format={(v) => `${v}人`} />
         </SetRow>

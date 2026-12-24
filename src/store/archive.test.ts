@@ -202,3 +202,28 @@ describe('大隊抵達時間可修改', () => {
     expect(useStore.getState().incident.milestones!['大隊抵達']).toBe(at);
   });
 });
+
+describe('大量傷病患成立（緊急醫療救護法施行細則第 2 條）', () => {
+  it('達 15 人自動成立並開啟收治上限；未達時可宣告，特殊重大事件須填同意長官', async () => {
+    const { useStore } = await import('./store');
+    const st = () => useStore.getState();
+    st().clearIncident();
+    st().setCaseInfo({ name: '測試', date: '2026-12-24', drill: true });
+    st().updateSettings({ useCapacity: false });
+    for (let i = 0; i < 14; i++) st().addPatient('G');
+    expect(st().patients).toHaveLength(14);
+    expect(st().incident.mci).toBeUndefined();
+    st().declareMci('special', ' ');
+    expect(st().incident.mci).toBeUndefined();
+    st().declareMci('special', '大隊長 王大明');
+    expect(st().incident.mci).toMatchObject({ by: 'special', approver: '大隊長 王大明' });
+    expect(st().incident.settings.useCapacity).toBe(true);
+    st().cancelMci();
+    expect(st().incident.mci).toBeUndefined();
+    st().addPatient('R');
+    expect(st().incident.mci?.by).toBe('count');
+    st().cancelMci();
+    expect(st().incident.mci?.by).toBe('count');
+    expect(st().incident.log.map((l) => l.text).some((t) => t.includes('緊急醫療救護法施行細則第 2 條'))).toBe(true);
+  });
+});

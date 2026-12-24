@@ -268,8 +268,6 @@ export interface Settings {
   defaultEmtp: number;
   /** 按「出發」時直接開分享選單（文字＋合成照片） */
   autoShare: boolean;
-  /** 通報衛生局（請責任醫院啟動大量傷病患機制）的傷患人數門檻 */
-  noticeHealthAt: number;
   /** 通報縣府災害應變中心（EOC）的傷患人數門檻 */
   noticeEocAt: number;
   /** 照片保存天數：案件結束後超過即自動刪除照片與合成照片（D15） */
@@ -305,6 +303,11 @@ export interface Incident {
   date?: string;
   /** 黑牌暫置區：位置與看守人員 */
   morgue?: { location?: string; guard?: string };
+  /**
+   * 大量傷病患成立（緊急醫療救護法施行細則第 2 條：達 15 人以上，或預判可能達 15 人以上）。
+   * count＝人數達 15 自動成立；predicted＝預判可能達 15 人以上；special＝特殊重大事件經長官同意。
+   */
+  mci?: { at: number; by: 'count' | 'predicted' | 'special'; approver?: string };
   /** 通報與啟動：衛生局、EOC 等已通報時間與操作者 */
   notices?: Record<string, { at: number; by?: string }>;
 }
@@ -352,7 +355,6 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultEmtp: 0,
   autoShare: true,
   photoKeepDays: 30,
-  noticeHealthAt: 15,
   noticeEocAt: 30,
   reassessOn: false,
   reassessMin: { R: 15, Y: 30, G: 60 },
@@ -454,3 +456,11 @@ export function etaSourceOf(entry: { source?: string } | undefined, adjustMin = 
   if (adjustMin) return 'manual';
   return entry?.source === 'online' ? 'online' : 'offline';
 }
+
+/** 大量傷病患法定人數（緊急醫療救護法施行細則第 2 條第 3 款） */
+export const MCI_LEGAL_COUNT = 15;
+export const MCI_BY_NAME: Record<'count' | 'predicted' | 'special', string> = {
+  count: `傷病患達 ${MCI_LEGAL_COUNT} 人`,
+  predicted: `預判可能達 ${MCI_LEGAL_COUNT} 人以上`,
+  special: '特殊重大事件（長官同意）',
+};

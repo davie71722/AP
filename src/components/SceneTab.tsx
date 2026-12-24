@@ -15,7 +15,7 @@ import { traumaWarnings } from '../data/traumaRules';
 import { DoubleTapButton, PhotoActions, SentCounts, ShareButtons, Sheet, systemShare } from './common';
 import { fmtClock } from '../engine/actions';
 import { PatientChip, PatientSheet, TriagePad, VehicleSheet } from './InputTab';
-import { NoticeBar } from './NoticePanel';
+import { MciDeclare, NoticeBar } from './NoticePanel';
 import { usePreparedComposites, useStoredComposites } from './Photos';
 
 export function SceneTab() {
@@ -110,6 +110,7 @@ function SceneMain() {
       )}
       <MorgueSection />
       <Milestones />
+      <MciDeclare />
       {rules.alerts.length > 0 && (
         <button className="alert alert-bottom" onClick={() => setAlertsOpen(!alertsOpen)}>
           事件提醒 {alertsOpen ? '▲' : `▼ ${rules.alerts.length}`}
