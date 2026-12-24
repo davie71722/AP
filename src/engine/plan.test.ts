@@ -460,3 +460,12 @@ describe('特殊族群', () => {
     expect(specialBonus(peds, 'Y', ['peds'], combineRules(['medical']))).toBeGreaterThan(specialBonus(other, 'Y', ['peds'], combineRules(['medical'])));
   });
 });
+
+describe('新竹縣市醫院優先出現', () => {
+  it('外縣市醫院排在後面；轄區常送的外縣市醫院（關西→桃園國軍）視同在地', async () => {
+    const { localFirst } = await import('./plan');
+    const list = [{ hospitalId: 'af-ty' }, { hospitalId: 'weigong' }, { hospitalId: 'tungyuan' }, { hospitalId: 'mackay-hc' }];
+    expect(localFirst(list, HOSPITALS, '湖口').map((x) => x.hospitalId)).toEqual(['tungyuan', 'mackay-hc', 'af-ty', 'weigong']);
+    expect(localFirst(list, HOSPITALS, '關西').map((x) => x.hospitalId)).toEqual(['af-ty', 'tungyuan', 'mackay-hc', 'weigong']);
+  });
+});

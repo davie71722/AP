@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
-import { computePlan } from '../engine/plan';
+import { computePlan, localFirst } from '../engine/plan';
 import { manualFactor, sourceEtaMin, useStore } from '../store/store';
 import { useRules, useTriage } from '../store/usePlan';
 import { useSync } from '../sync/client';
@@ -469,10 +469,15 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   const [edit, setEdit] = useState<string | null>(null);
 
   const chosen = patients.filter((p) => ids.includes(p.id));
+  // 新竹縣市醫院優先出現（轄區在地常送的外縣市醫院視同在地）
   const ranking = useMemo(
     () =>
-      computePlan({ now, patients, vehicles, hospitals: HOSPITALS, runtime, travel, settings, rules, area: loc?.area ?? loc?.township, rankFor: ids })
-        .ranking ?? [],
+      localFirst(
+        computePlan({ now, patients, vehicles, hospitals: HOSPITALS, runtime, travel, settings, rules, area: loc?.area ?? loc?.township, rankFor: ids })
+          .ranking ?? [],
+        HOSPITALS,
+        loc?.area ?? loc?.township,
+      ),
     // 時鐘每秒更新不需重算
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [patients, vehicles, runtime, travel, settings, rules, loc, ids.join(',')],
@@ -520,8 +525,8 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   const crossCounty = !!hosp && hosp.county !== '新竹縣' && hosp.county !== '新竹市';
   const shareText = predicted.length ? dispatchShareText(predicted, vehicles, incident) : '';
   const top = ranking.slice(0, 3);
-  // 其他醫院：依當下預估車程由短至長
-  const rest = ranking.slice(3).sort((a, b) => a.goMin - b.goMin);
+  // 其他醫院：新竹縣市在前，各組內依當下預估車程由短至長
+  const rest = localFirst(ranking.slice(3).sort((a, b) => a.goMin - b.goMin), HOSPITALS, loc?.area ?? loc?.township);
 
   const hospBtn = (r: (typeof ranking)[number]) => {
     const h = HOSPITAL_BY_ID[r.hospitalId];

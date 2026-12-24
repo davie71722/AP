@@ -559,3 +559,17 @@ export function computePlan(input: PlanInput): Plan {
     simulatedUse: simUsed,
   };
 }
+
+/**
+ * 醫院顯示順序：新竹縣市醫院（及該轄區在地常送的外縣市醫院，如關西→桃園國軍）優先，
+ * 其餘外縣市醫院排在後面；同一組內維持原本建議順序。
+ */
+export function localFirst<T extends { hospitalId: string }>(list: T[], hospitals: Hospital[], area?: string): T[] {
+  const byId = new Map(hospitals.map((h) => [h.id, h]));
+  const preferred = new Set(((area && WEIGHTS.areaPreferred[area]) || []).flatMap((r) => r.hospitals));
+  const local = (x: T) => {
+    const h = byId.get(x.hospitalId);
+    return !!h && (WEIGHTS.localCounties.includes(h.county) || preferred.has(h.id));
+  };
+  return [...list.filter(local), ...list.filter((x) => !local(x))];
+}

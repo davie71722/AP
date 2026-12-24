@@ -40,8 +40,11 @@ export function ProgressTab() {
 
   const go = (h: Hospital) => effectiveTravel(travel.byHospital[h.id], runtime[h.id], settings)?.go;
   const byGo = (a: Hospital, b: Hospital) => (go(a) ?? 999) - (go(b) ?? 999);
-  const featured = HOSPITALS.filter((h) => h.featured).sort(byGo);
-  const others = HOSPITALS.filter((h) => !h.featured).sort(byGo);
+  // 新竹縣市醫院優先，其次外縣市；各組依車程
+  const local = (h: Hospital) => h.county === '新竹縣' || h.county === '新竹市';
+  const byLocalGo = (a: Hospital, b: Hospital) => Number(local(b)) - Number(local(a)) || byGo(a, b);
+  const featured = HOSPITALS.filter((h) => h.featured).sort(byLocalGo);
+  const others = HOSPITALS.filter((h) => !h.featured).sort(byLocalGo);
 
   // 已出發：依車輛與出發時間分組
   const trips = new Map<string, Patient[]>();
