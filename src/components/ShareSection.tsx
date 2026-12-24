@@ -64,7 +64,7 @@ export function ShareSection() {
       <h2>
         交接 QR Code
         {room && (
-          <span className={`chip ${error ? 'R' : 'G'}`} style={{ marginLeft: 8, fontSize: 13 }}>
+          <span className={`chip ${error ? 'R' : 'G'}`} style={{ marginLeft: 8, fontSize: '0.8125rem' }}>
             {error ? '同步異常' : `同步中${ago !== null ? `・${ago} 秒前` : ''}`}
           </span>
         )}

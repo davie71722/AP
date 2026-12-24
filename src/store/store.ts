@@ -60,6 +60,23 @@ export type Tab = 'incident' | 'scene' | 'progress' | 'report';
 export type Theme = 'day' | 'night';
 
 const THEME_KEY = 'zhuxian-mci-theme';
+const SIZE_KEY = 'zhuxian-mci-textsize';
+/** 文字大小：標準、大（125%）、特大（145%）——老花眼放大模式 */
+export type TextSize = 'normal' | 'large' | 'xl';
+export const TEXT_SIZE_NAME: Record<TextSize, string> = { normal: '標準', large: '大字', xl: '特大' };
+function loadTextSize(): TextSize {
+  try {
+    const t = localStorage.getItem(SIZE_KEY);
+    if (t === 'large' || t === 'xl') return t;
+  } catch {
+    /* 忽略 */
+  }
+  return 'normal';
+}
+/** 套用到整頁（html data-size），所有以 rem 設定的文字與按鈕一起放大 */
+export function applyTextSize(size: TextSize) {
+  if (typeof document !== 'undefined') document.documentElement.dataset.size = size;
+}
 function loadTheme(): Theme {
   try {
     const t = localStorage.getItem(THEME_KEY);
@@ -85,6 +102,8 @@ interface Store extends Persisted {
   hydrated: boolean;
   theme: Theme;
   setTheme(t: Theme): void;
+  textSize: TextSize;
+  setTextSize(t: TextSize): void;
   adjustCrew(id: string, kind: 'emt2' | 'emtp', delta: number): void;
   tab: Tab;
   now: number;
@@ -340,6 +359,16 @@ export const useStore = create<Store>((set, get) => {
     ...freshPersisted(),
     hydrated: false,
     theme: typeof localStorage === 'undefined' ? 'night' : loadTheme(),
+    textSize: typeof localStorage === 'undefined' ? 'normal' : loadTextSize(),
+    setTextSize: (textSize) => {
+      try {
+        localStorage.setItem(SIZE_KEY, textSize);
+      } catch {
+        /* 忽略 */
+      }
+      applyTextSize(textSize);
+      set({ textSize });
+    },
     setTheme: (theme) => {
       try {
         localStorage.setItem(THEME_KEY, theme);
@@ -1057,7 +1086,7 @@ useStore.subscribe((s, prev) => {
 });
 
 // ---------- 唯讀（交接檢視模式） ----------
-const READ_SAFE = new Set(['setTheme', 'setTab', 'tick', 'hydrate', 'refreshTravel', 'archiveCurrent', 'bumpArchives', 'bumpPhotos', 'bumpComposites']);
+const READ_SAFE = new Set(['setTheme', 'setTextSize', 'setTab', 'tick', 'hydrate', 'refreshTravel', 'archiveCurrent', 'bumpArchives', 'bumpPhotos', 'bumpComposites']);
 let readOnly = false;
 export function setReadOnly(v: boolean) {
   readOnly = v;
@@ -1146,3 +1175,6 @@ export function noteRemote(
     });
   }
 }
+
+// 開啟時就套用文字大小（同意聲明畫面也一樣大）
+if (typeof localStorage !== 'undefined') applyTextSize(loadTextSize());

@@ -7,6 +7,7 @@ import { useStoredComposites } from './Photos';
 import { fmtClock } from '../engine/actions';
 import { useStore } from '../store/store';
 import { ShareSection } from './ShareSection';
+import { ArchiveList, SettingsSection } from './IncidentTab';
 import { NoticeSection } from './NoticePanel';
 
 export function ReportTab() {
@@ -69,6 +70,9 @@ export function ReportTab() {
           </button>
         </div>
       </section>
+      {/* 設定與歷史資料放最下方，避免干擾操作 */}
+      <SettingsSection />
+      <ArchiveList />
     </>
   );
 }

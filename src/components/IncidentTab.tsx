@@ -19,11 +19,8 @@ export function IncidentTab() {
   const toggleType = useStore((s) => s.toggleType);
   const setLocation = useStore((s) => s.setLocation);
   const start = useStore((s) => s.startIncident);
-  const update = useStore((s) => s.updateSettings);
   const clear = useStore((s) => s.clearIncident);
   const [showFreeway, setShowFreeway] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
-  const st = incident.settings;
   const loc = incident.location;
 
   const missing = caseMissing(incident);
@@ -95,150 +92,10 @@ export function IncidentTab() {
         ) : (
           <>
             {missing.length > 0 && <p className="warn-line">請先完成案件設定：{missing.join('、')}</p>}
-            <button className="btn go full" style={{ minHeight: 72, fontSize: 22 }} disabled={missing.length > 0} onClick={() => start()}>
+            <button className="btn go full" style={{ minHeight: '4.5rem', fontSize: '1.375rem' }} disabled={missing.length > 0} onClick={() => start()}>
               確認事件 ➔
             </button>
           </>
-        )}
-      </section>
-
-      <section className="section">
-        <button className={`btn sm full ${showSettings ? 'on' : ''}`} onClick={() => setShowSettings(!showSettings)}>
-          進階設定 {showSettings ? '▲' : '▼'}
-        </button>
-        {showSettings && (
-        <div style={{ marginTop: 8 }}>
-        <SetRow label="綠傷群送（巴士）">
-          <div className="seg">
-            <button className={`btn sm ${!st.groupTransport ? 'on' : ''}`} onClick={() => update({ groupTransport: false })}>
-              關
-            </button>
-            <button className={`btn sm ${st.groupTransport ? 'on' : ''}`} onClick={() => update({ groupTransport: true })}>
-              開
-            </button>
-          </div>
-        </SetRow>
-        <SetRow label="第 1 輛到場車留守">
-          <div className="seg">
-            <button className={`btn sm ${!st.firstVehicleHold ? 'on' : ''}`} onClick={() => update({ firstVehicleHold: false })}>
-              否
-            </button>
-            <button className={`btn sm ${st.firstVehicleHold ? 'on' : ''}`} onClick={() => update({ firstVehicleHold: true })}>
-              是
-            </button>
-          </div>
-        </SetRow>
-        <SetRow label="檢傷系統">
-          <div className="seg">
-            <button className={`btn sm ${st.triageSystem === 'START' ? 'on' : ''}`} onClick={() => update({ triageSystem: 'START' })}>
-              START
-            </button>
-            <button className={`btn sm ${st.triageSystem === 'TST' ? 'on' : ''}`} onClick={() => update({ triageSystem: 'TST' })}>
-              TST
-            </button>
-          </div>
-        </SetRow>
-        <SetRow label="裝載時間">
-          <Stepper value={st.loadMin} min={0} onChange={(v) => update({ loadMin: v })} format={(v) => `${v}分`} />
-        </SetRow>
-        <SetRow label="交接時間">
-          <Stepper value={st.handoverMin} min={0} step={5} onChange={(v) => update({ handoverMin: v })} format={(v) => `${v}分`} />
-        </SetRow>
-        <SetRow label="長程門檻">
-          <Stepper value={st.longHaulMin} min={10} step={5} onChange={(v) => update({ longHaulMin: v })} format={(v) => `${v}分`} />
-        </SetRow>
-        <SetRow label="縣內保留車">
-          <Stepper value={st.reserveVehicles} min={0} onChange={(v) => update({ reserveVehicles: v })} format={(v) => `${v}台`} />
-        </SetRow>
-        <SetRow label="綠傷每車">
-          <div className="seg">
-            {([1, 2, 3] as const).map((n) => (
-              <button key={n} className={`btn sm ${st.greensPerVehicle === n ? 'on' : ''}`} onClick={() => update({ greensPerVehicle: n })}>
-                {n}人
-              </button>
-            ))}
-          </div>
-        </SetRow>
-        <SetRow label="黃傷併載綠傷">
-          <div className="seg">
-            <button className={`btn sm ${!st.yellowPlusGreen ? 'on' : ''}`} onClick={() => update({ yellowPlusGreen: false })}>
-              否
-            </button>
-            <button className={`btn sm ${st.yellowPlusGreen ? 'on' : ''}`} onClick={() => update({ yellowPlusGreen: true })}>
-              是
-            </button>
-          </div>
-        </SetRow>
-        <SetRow label="車程時段">
-          <div className="seg">
-            <button className={`btn sm ${st.trafficAuto ? 'on' : ''}`} onClick={() => update({ trafficAuto: true })}>
-              自動
-            </button>
-            {[1.0, 1.3, 1.6].map((f) => (
-              <button key={f} className={`btn sm ${!st.trafficAuto && st.trafficFactor === f ? 'on' : ''}`} onClick={() => update({ trafficAuto: false, trafficFactor: f })}>
-                ×{f.toFixed(1)}
-              </button>
-            ))}
-          </div>
-        </SetRow>
-        <SetRow label="新車預設 EMTP">
-          <Stepper value={st.defaultEmtp} min={0} max={4} onChange={(v) => update({ defaultEmtp: v })} format={(v) => `${v}人`} />
-        </SetRow>
-        <SetRow label="新車預設 EMT-2">
-          <Stepper value={st.defaultEmt2} min={0} max={4} onChange={(v) => update({ defaultEmt2: v })} format={(v) => `${v}人`} />
-        </SetRow>
-        <SetRow label="化災：車輛每趟需除污">
-          <div className="seg">
-            <button className={`btn sm ${!st.hazmatVehicleDecon ? 'on' : ''}`} onClick={() => update({ hazmatVehicleDecon: false })}>
-              否
-            </button>
-            <button className={`btn sm ${st.hazmatVehicleDecon ? 'on' : ''}`} onClick={() => update({ hazmatVehicleDecon: true })}>
-              是
-            </button>
-          </div>
-        </SetRow>
-        <SetRow label="通報 EOC（人數達）">
-          <Stepper value={st.noticeEocAt} min={10} max={200} step={5} onChange={(v) => update({ noticeEocAt: v })} format={(v) => `${v}人`} />
-        </SetRow>
-        <SetRow label="照片保存天數（結束後）">
-          <Stepper value={st.photoKeepDays} min={1} max={365} step={1} onChange={(v) => update({ photoKeepDays: v })} format={(v) => `${v}天`} />
-        </SetRow>
-        <SetRow label="再評估提醒">
-          <div className="seg">
-            <button className={`btn sm ${!st.reassessOn ? 'on' : ''}`} onClick={() => update({ reassessOn: false })}>
-              關
-            </button>
-            <button className={`btn sm ${st.reassessOn ? 'on' : ''}`} onClick={() => update({ reassessOn: true })}>
-              開
-            </button>
-          </div>
-        </SetRow>
-        {st.reassessOn && (['R', 'Y', 'G'] as const).map((c) => (
-          <SetRow key={c} label={`再評估間隔：${{ R: '紅', Y: '黃', G: '綠' }[c]}傷`}>
-            <Stepper
-              value={st.reassessMin[c]}
-              min={5}
-              max={120}
-              step={5}
-              onChange={(v) => update({ reassessMin: { ...st.reassessMin, [c]: v } })}
-              format={(v) => `${v}分`}
-            />
-          </SetRow>
-        ))}
-        <SetRow label="出發時直接開分享">
-          <div className="seg">
-            <button className={`btn sm ${!st.autoShare ? 'on' : ''}`} onClick={() => update({ autoShare: false })}>
-              否
-            </button>
-            <button className={`btn sm ${st.autoShare ? 'on' : ''}`} onClick={() => update({ autoShare: true })}>
-              是
-            </button>
-          </div>
-        </SetRow>
-        <SetRow label="畫面">
-          <ThemeToggle />
-        </SetRow>
-        </div>
         )}
       </section>
 
@@ -248,7 +105,6 @@ export function IncidentTab() {
         </DoubleTapButton>
       </section>
 
-      <ArchiveList />
     </>
   );
 }
@@ -259,7 +115,7 @@ function fmtDate(ts: number): string {
 }
 
 /** 歷史案件：看總結（可複製）、匯出 JSON、刪除、載入為目前案件 */
-function ArchiveList() {
+export function ArchiveList() {
   const rev = useStore((s) => s.archiveRev);
   const bump = useStore((s) => s.bumpArchives);
   const load = useStore((s) => s.loadArchive);
@@ -308,9 +164,9 @@ function ArchiveList() {
             <div key={r.id} className="archive">
               <button className="archive-head" onClick={() => setOpenId(expanded ? null : r.id)}>
                 <b>{fmtDate(r.startAt)}</b>
-                {r.startAt === currentStart && <span className="chip G" style={{ fontSize: 12 }}>目前</span>}
-                {!r.endAt && <span className="chip dim" style={{ fontSize: 12 }}>未結束</span>}
-                {isDrillArchive(r) && <span className="chip Y" style={{ fontSize: 12 }}>演練</span>}
+                {r.startAt === currentStart && <span className="chip G" style={{ fontSize: '0.75rem' }}>目前</span>}
+                {!r.endAt && <span className="chip dim" style={{ fontSize: '0.75rem' }}>未結束</span>}
+                {isDrillArchive(r) && <span className="chip Y" style={{ fontSize: '0.75rem' }}>演練</span>}
                 <span className="spacer" />
                 <span className="muted small">{r.total} 人 {expanded ? '▲' : '▼'}</span>
                 <span className="muted small archive-title">{r.title}</span>
@@ -549,5 +405,154 @@ function CaseSetup() {
         <input type="date" value={incident.date ?? ''} onChange={(e) => setCase({ date: e.target.value })} />
       </label>
     </section>
+  );
+}
+
+/** 進階設定（放在「回報」最下方，避免干擾操作） */
+export function SettingsSection() {
+  const incident = useStore((s) => s.incident);
+  const update = useStore((s) => s.updateSettings);
+  const [showSettings, setShowSettings] = useState(false);
+  const st = incident.settings;
+  return (
+      <section className="section">
+        <button className={`btn sm full ${showSettings ? 'on' : ''}`} onClick={() => setShowSettings(!showSettings)}>
+          進階設定 {showSettings ? '▲' : '▼'}
+        </button>
+        {showSettings && (
+        <div style={{ marginTop: 8 }}>
+        <SetRow label="綠傷群送（巴士）">
+          <div className="seg">
+            <button className={`btn sm ${!st.groupTransport ? 'on' : ''}`} onClick={() => update({ groupTransport: false })}>
+              關
+            </button>
+            <button className={`btn sm ${st.groupTransport ? 'on' : ''}`} onClick={() => update({ groupTransport: true })}>
+              開
+            </button>
+          </div>
+        </SetRow>
+        <SetRow label="第 1 輛到場車留守">
+          <div className="seg">
+            <button className={`btn sm ${!st.firstVehicleHold ? 'on' : ''}`} onClick={() => update({ firstVehicleHold: false })}>
+              否
+            </button>
+            <button className={`btn sm ${st.firstVehicleHold ? 'on' : ''}`} onClick={() => update({ firstVehicleHold: true })}>
+              是
+            </button>
+          </div>
+        </SetRow>
+        <SetRow label="檢傷系統">
+          <div className="seg">
+            <button className={`btn sm ${st.triageSystem === 'START' ? 'on' : ''}`} onClick={() => update({ triageSystem: 'START' })}>
+              START
+            </button>
+            <button className={`btn sm ${st.triageSystem === 'TST' ? 'on' : ''}`} onClick={() => update({ triageSystem: 'TST' })}>
+              TST
+            </button>
+          </div>
+        </SetRow>
+        <SetRow label="裝載時間">
+          <Stepper value={st.loadMin} min={0} onChange={(v) => update({ loadMin: v })} format={(v) => `${v}分`} />
+        </SetRow>
+        <SetRow label="交接時間">
+          <Stepper value={st.handoverMin} min={0} step={5} onChange={(v) => update({ handoverMin: v })} format={(v) => `${v}分`} />
+        </SetRow>
+        <SetRow label="長程門檻">
+          <Stepper value={st.longHaulMin} min={10} step={5} onChange={(v) => update({ longHaulMin: v })} format={(v) => `${v}分`} />
+        </SetRow>
+        <SetRow label="縣內保留車">
+          <Stepper value={st.reserveVehicles} min={0} onChange={(v) => update({ reserveVehicles: v })} format={(v) => `${v}台`} />
+        </SetRow>
+        <SetRow label="綠傷每車">
+          <div className="seg">
+            {([1, 2, 3] as const).map((n) => (
+              <button key={n} className={`btn sm ${st.greensPerVehicle === n ? 'on' : ''}`} onClick={() => update({ greensPerVehicle: n })}>
+                {n}人
+              </button>
+            ))}
+          </div>
+        </SetRow>
+        <SetRow label="黃傷併載綠傷">
+          <div className="seg">
+            <button className={`btn sm ${!st.yellowPlusGreen ? 'on' : ''}`} onClick={() => update({ yellowPlusGreen: false })}>
+              否
+            </button>
+            <button className={`btn sm ${st.yellowPlusGreen ? 'on' : ''}`} onClick={() => update({ yellowPlusGreen: true })}>
+              是
+            </button>
+          </div>
+        </SetRow>
+        <SetRow label="車程時段">
+          <div className="seg">
+            <button className={`btn sm ${st.trafficAuto ? 'on' : ''}`} onClick={() => update({ trafficAuto: true })}>
+              自動
+            </button>
+            {[1.0, 1.3, 1.6].map((f) => (
+              <button key={f} className={`btn sm ${!st.trafficAuto && st.trafficFactor === f ? 'on' : ''}`} onClick={() => update({ trafficAuto: false, trafficFactor: f })}>
+                ×{f.toFixed(1)}
+              </button>
+            ))}
+          </div>
+        </SetRow>
+        <SetRow label="新車預設 EMTP">
+          <Stepper value={st.defaultEmtp} min={0} max={4} onChange={(v) => update({ defaultEmtp: v })} format={(v) => `${v}人`} />
+        </SetRow>
+        <SetRow label="新車預設 EMT-2">
+          <Stepper value={st.defaultEmt2} min={0} max={4} onChange={(v) => update({ defaultEmt2: v })} format={(v) => `${v}人`} />
+        </SetRow>
+        <SetRow label="化災：車輛每趟需除污">
+          <div className="seg">
+            <button className={`btn sm ${!st.hazmatVehicleDecon ? 'on' : ''}`} onClick={() => update({ hazmatVehicleDecon: false })}>
+              否
+            </button>
+            <button className={`btn sm ${st.hazmatVehicleDecon ? 'on' : ''}`} onClick={() => update({ hazmatVehicleDecon: true })}>
+              是
+            </button>
+          </div>
+        </SetRow>
+        <SetRow label="通報 EOC（人數達）">
+          <Stepper value={st.noticeEocAt} min={10} max={200} step={5} onChange={(v) => update({ noticeEocAt: v })} format={(v) => `${v}人`} />
+        </SetRow>
+        <SetRow label="照片保存天數（結束後）">
+          <Stepper value={st.photoKeepDays} min={1} max={365} step={1} onChange={(v) => update({ photoKeepDays: v })} format={(v) => `${v}天`} />
+        </SetRow>
+        <SetRow label="再評估提醒">
+          <div className="seg">
+            <button className={`btn sm ${!st.reassessOn ? 'on' : ''}`} onClick={() => update({ reassessOn: false })}>
+              關
+            </button>
+            <button className={`btn sm ${st.reassessOn ? 'on' : ''}`} onClick={() => update({ reassessOn: true })}>
+              開
+            </button>
+          </div>
+        </SetRow>
+        {st.reassessOn && (['R', 'Y', 'G'] as const).map((c) => (
+          <SetRow key={c} label={`再評估間隔：${{ R: '紅', Y: '黃', G: '綠' }[c]}傷`}>
+            <Stepper
+              value={st.reassessMin[c]}
+              min={5}
+              max={120}
+              step={5}
+              onChange={(v) => update({ reassessMin: { ...st.reassessMin, [c]: v } })}
+              format={(v) => `${v}分`}
+            />
+          </SetRow>
+        ))}
+        <SetRow label="出發時直接開分享">
+          <div className="seg">
+            <button className={`btn sm ${!st.autoShare ? 'on' : ''}`} onClick={() => update({ autoShare: false })}>
+              否
+            </button>
+            <button className={`btn sm ${st.autoShare ? 'on' : ''}`} onClick={() => update({ autoShare: true })}>
+              是
+            </button>
+          </div>
+        </SetRow>
+        <SetRow label="畫面">
+          <ThemeToggle />
+        </SetRow>
+        </div>
+        )}
+      </section>
   );
 }

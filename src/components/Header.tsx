@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { INCIDENT_TYPE_BY_ID } from '../data/incidentTypes';
-import { useStore } from '../store/store';
+import { TEXT_SIZE_NAME, useStore, type TextSize } from '../store/store';
 import { SyncBadge } from './ShareSection';
 import { useTriage } from '../store/usePlan';
 import type { Color } from '../types';
@@ -46,6 +46,7 @@ export function Header() {
         <button className="theme-btn" aria-label="切換日間／夜間模式" onClick={() => setTheme(theme === 'day' ? 'night' : 'day')}>
           {theme === 'day' ? '☾' : '☀'}
         </button>
+        <TextSizeButton />
         <EnvBadge />
         <SyncBadge />
         <span className="online">
@@ -84,6 +85,23 @@ function EnvBadge() {
       onClick={() => (armed ? (setDrill(!drill), setArmed(false)) : setArmed(true))}
     >
       {armed ? `改為${drill ? '正式' : '演練'}？` : drill ? '演練' : '正式'}
+    </button>
+  );
+}
+
+/** 老花眼放大模式：標準 → 大字 → 特大 → 標準 */
+export function TextSizeButton({ label = false }: { label?: boolean }) {
+  const size = useStore((s) => s.textSize);
+  const set = useStore((s) => s.setTextSize);
+  const next: Record<TextSize, TextSize> = { normal: 'large', large: 'xl', xl: 'normal' };
+  return (
+    <button
+      className={`theme-btn size-btn ${size !== 'normal' ? 'on' : ''}`}
+      aria-label={`文字大小：${TEXT_SIZE_NAME[size]}（點一下切換）`}
+      onClick={() => set(next[size])}
+    >
+      {size === 'normal' ? 'A+' : size === 'large' ? 'A++' : 'A'}
+      {label && <span className="size-label">{TEXT_SIZE_NAME[size]}</span>}
     </button>
   );
 }

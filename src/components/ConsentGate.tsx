@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { lastName, useConsent, validName } from '../security/consent';
 import { useStore } from '../store/store';
+import { TextSizeButton } from './Header';
 
 const LEAVE_URL = 'https://www.hcfd.gov.tw/';
 
@@ -32,6 +33,7 @@ function ConsentModal() {
   return (
     <div className="consent-bg">
       <div className="consent">
+        <div className="consent-size"><TextSizeButton label /></div>
         <h1>新竹縣政府消防局大量傷病患資訊系統 — 保密暨資通安全使用聲明</h1>
         <div className="consent-body">
           <p>歡迎使用本系統。為嚴格保護傷病患隱私權益、落實緊急醫療救護倫理，並符合國家資通安全與公務保密規範，於進入及操作本系統前，請詳閱並同意以下事項：</p>

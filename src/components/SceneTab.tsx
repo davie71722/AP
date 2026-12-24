@@ -538,11 +538,11 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
       <button key={h.id} className={`btn hit ${hid === h.id ? 'on' : ''}`} disabled={!r.fits} onClick={() => setHospitalId(h.id)}>
         <b>
           {h.short} <span className="muted">{Math.round(r.goMin)}′</span>
-          {r.hospitalId === best && <span className="chip G" style={{ marginLeft: 6, fontSize: 12 }}>建議</span>}
+          {r.hospitalId === best && <span className="chip G" style={{ marginLeft: 6, fontSize: '0.75rem' }}>建議</span>}
         </b>
         <span className="small">
           <SentCounts rt={rt} names={names} />
-          {(rt.strain ?? 0) > 0 && <span className="chip R" style={{ marginLeft: 6, fontSize: 12 }}>{rt.strain === 2 ? '滿載' : '吃緊'}</span>}
+          {(rt.strain ?? 0) > 0 && <span className="chip R" style={{ marginLeft: 6, fontSize: '0.75rem' }}>{rt.strain === 2 ? '滿載' : '吃緊'}</span>}
         </span>
         {r.reasons.length > 0 && (
           <span className="hosp-reasons">{r.reasons.filter((x) => x !== '滿載' && x !== '吃緊').join('・')}</span>
@@ -663,7 +663,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
       )}
       <button
         className="btn go full"
-        style={{ marginTop: 12, minHeight: 64 }}
+        style={{ marginTop: 12, minHeight: '4rem' }}
         disabled={(!otherKind && !vid) || !hid || trappedSel.length > 0 || (!!otherKind && !fitOk)}
         onClick={() => {
           if (otherKind) otherTransport(ids, hid!, otherKind);

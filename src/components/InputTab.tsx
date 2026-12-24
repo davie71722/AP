@@ -230,7 +230,7 @@ export function PatientSheet({ id, onClose }: { id: string; onClose: () => void 
   return (
     <Sheet onClose={onClose}>
       <h2>
-        <span className={`chip ${p.color}`} style={{ fontSize: 22 }}>
+        <span className={`chip ${p.color}`} style={{ fontSize: '1.375rem' }}>
           {p.label}
         </span>
         {p.prevLabels.length > 0 && <span className="muted small">原：{p.prevLabels.join('→')}</span>}
