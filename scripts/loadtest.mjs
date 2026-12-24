@@ -86,6 +86,18 @@ async function editor(i, periodMs) {
     }
     await sleep(periodMs);
   }
+  // 比照 App：結束前把還沒送成功的修改補送完（App 會在下一輪自動補送）
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const r = await call({ sync: 'put', room, key: editKey, rev, state });
+    if (r.err || r.j?.error) break;
+    if (r.j.conflict) {
+      conflicts++;
+      state = { ...r.j.state, log: { ...(r.j.state.log ?? {}), ...state.log } };
+      rev = r.j.rev;
+      continue;
+    }
+    break;
+  }
 }
 
 async function viewer(i, key, kind) {

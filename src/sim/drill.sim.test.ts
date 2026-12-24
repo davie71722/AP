@@ -1,7 +1,7 @@
 // 全縣演練模擬：各分隊轄區 10 人、竹北體育場 30 人場館倒塌（全縣出動）。
 // 以 App 真正的狀態與派車邏輯逐分鐘模擬；後送官每次採用畫面上的預設選擇
 // （系統建議的病人組合 → 待命最久的車 → 醫院排序第一，新竹縣市優先）。
-// 結果寫入 docs/SIMULATION.md。執行：npx vitest run src/sim
+// 結果寫入 docs/SIMULATION.md。執行：SIM_REPORT=1 npx vitest run src/sim
 import { writeFileSync } from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { HOSPITALS, HOSPITAL_BY_ID } from '../data/hospitals';
@@ -264,7 +264,8 @@ describe('全縣演練模擬', () => {
       '',
       ...report,
     ].join('\n');
-    writeFileSync(new URL('../../docs/SIMULATION.md', import.meta.url), body + '\n');
+    // 只在要求時更新報告（SIM_REPORT=1），一般測試不改檔案
+    if (process.env.SIM_REPORT) writeFileSync(new URL('../../docs/SIMULATION.md', import.meta.url), body + '\n');
   });
 });
 
