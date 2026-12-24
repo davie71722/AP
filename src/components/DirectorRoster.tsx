@@ -47,7 +47,7 @@ function RosterSheet({ onClose }: { onClose: () => void }) {
 
   if (!cache) {
     return (
-      <Sheet onClose={onClose}>
+      <Sheet plain onClose={onClose}>
         <h2>🩺 指導醫師名冊</h2>
         <p className="muted small" style={{ marginTop: 0 }}>名冊含個人電話，第一次使用請輸入名冊密碼（由業務單位提供）；之後會存在這支手機，離線也能用。</p>
         <input className="roster-code" value={code} placeholder="名冊密碼" autoCapitalize="none" autoComplete="off" onChange={(e) => setCode(e.target.value)} />
@@ -60,7 +60,7 @@ function RosterSheet({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Sheet onClose={onClose}>
+    <Sheet plain onClose={onClose}>
       <h2>
         🩺 指導醫師名冊 <span className="muted small">更新 {new Date(cache.at).toLocaleDateString('zh-TW')} {fmtClock(cache.at)}</span>
       </h2>

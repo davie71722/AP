@@ -1022,3 +1022,10 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 .call-btn { background: var(--green-d); border-color: var(--green); color: var(--green-t); }
 :root[data-theme='day'] .call-btn { color: var(--text); }
 .roster-nophone { grid-column: span 2; text-align: right; }
+.sheet-actions.single { grid-template-columns: 1fr; }
+.roster-who b { word-break: keep-all; }
+/* 名冊：手機放大字時姓名一列、撥打／簡訊在下一列 */
+@media (max-width: 699px) {
+  html[data-size='large'] .roster-row, html[data-size='xl'] .roster-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  html[data-size='large'] .roster-who, html[data-size='xl'] .roster-who { grid-column: 1 / -1; }
+}
