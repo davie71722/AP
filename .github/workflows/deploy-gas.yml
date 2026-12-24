@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write # 發布網頁到 gh-pages 分支
+  pages: write # 要求 GitHub 重建 Pages 網站
 
 concurrency:
   group: deploy-gas
@@ -110,12 +111,21 @@ jobs:
           git commit -m "發布大傷後送小幫手 ${GITHUB_SHA::7}"
           git push origin HEAD:gh-pages
 
+      # 用內建權杖推送不會自動觸發 Pages 重建，這裡明確要求重建
+      - name: 要求重建 GitHub Pages
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || echo "::warning::無法要求重建 Pages"
+
       - name: 確認網頁上線
         if: steps.cfg.outputs.ready == 'true'
         run: |
           for i in $(seq 1 30); do
             code=$(curl -s -o /tmp/p.html -w "%{http_code}" "https://davie71722.github.io/AP/mci/?v=${GITHUB_SHA::7}")
             if [ "$code" = "200" ] && grep -q "大傷" /tmp/p.html; then echo "網頁已上線"; exit 0; fi
+            echo "第 $i 次：HTTP $code"
             sleep 10
           done
           echo "::warning::GitHub Pages 尚未回應 200（可能還在發布中）"
