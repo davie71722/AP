@@ -767,7 +767,9 @@ a.btn { color: inherit; text-decoration: none; }
 
 /* 照片 */
 .photos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.photo { display: grid; gap: 4px; }
+.photo { display: grid; grid-template-rows: auto auto; align-content: start; gap: 6px; min-width: 0; }
+.photo .grid { grid-template-rows: 1fr; }
+.photo .btn { min-height: 52px; }
 .photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
 .photo-add { min-height: 96px; cursor: pointer; }
 
@@ -783,16 +785,16 @@ a.btn { color: inherit; text-decoration: none; }
 .photo-view img { max-width: 100%; max-height: 88vh; object-fit: contain; border-radius: 8px; }
 .photo-view span { color: #ccc; font-size: 14px; }
 .photo img.annotated { aspect-ratio: auto; object-fit: contain; }
-.photo-empty { display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: 10px; border: 2px dashed var(--line); color: var(--muted); font-weight: 700; }
+.photo-empty { display: grid; place-items: center; aspect-ratio: 4 / 3; padding: 4px; text-align: center; border-radius: 10px; border: 2px dashed var(--line); color: var(--muted); font-weight: 700; }
 img.composite { display: block; width: 100%; border-radius: 10px; border: 1px solid var(--line); cursor: zoom-in; }
 .composites { display: grid; gap: 8px; margin-top: 8px; }
 .photo-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 6px; }
 .photo-actions > p { grid-column: 1 / -1; }
 .thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
-.btn.next-shot { min-height: 64px; font-size: 18px; background: var(--orange); border-color: var(--orange); color: #000; animation: pulse-shot 1.2s ease-in-out infinite; }
+.btn.next-shot { min-height: 52px; font-size: 16px; background: var(--orange); border-color: var(--orange); color: #000; animation: pulse-shot 1.2s ease-in-out infinite; }
 @keyframes pulse-shot { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 159, 26, 0.7); } 50% { box-shadow: 0 0 0 8px rgba(255, 159, 26, 0); } }
-.photo-note { min-height: 40px; min-width: 0; padding: 0 8px; border-radius: 8px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 14px; }
+.photo-note { display: block; width: 100%; margin-top: 8px; min-height: 44px; min-width: 0; padding: 0 8px; border-radius: 8px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 14px; }
 
 /* 保密暨資通安全使用聲明 */
 .consent-bg { position: fixed; inset: 0; z-index: 10000; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }

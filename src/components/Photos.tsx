@@ -14,6 +14,7 @@ import {
 } from '../store/db';
 import { useStore } from '../store/store';
 import { photoPanel, type PhotoPanel } from '../report/report';
+import { useConsent } from '../security/consent';
 import type { Patient, Vehicle } from '../types';
 import { DoubleTapButton, PhotoActions } from './common';
 
@@ -66,8 +67,44 @@ function loadImg(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** 照片一、照片二並排（同高）合成一張，下方加病人資訊欄 */
-export async function composePhotos(urls: string[], panel: PhotoPanel): Promise<string> {
+/** 合成照片浮水印文字：與畫面浮水印相同（案件＋操作者＋合成時間） */
+export function photoWatermark(operator: string, incident: { name?: string; drill?: boolean }, at = Date.now()): string {
+  const d = new Date(at);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const t = `${d.getFullYear()}/${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  return `${incident.drill ? '【演練】' : ''}${incident.name?.trim() ? incident.name.trim() + ' ' : ''}${operator} ${t}`.trim();
+}
+
+/** 斜向重複浮水印（照片區），半透明白字加深色描邊，亮暗背景都看得到 */
+function drawWatermark(ctx: CanvasRenderingContext2D, text: string, W: number, H: number, font: number, family: string) {
+  if (!text) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.clip();
+  const size = Math.round(font * 0.85);
+  ctx.font = `700 ${size}px ${family}`;
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(text).width + size * 3;
+  const step = size * 5;
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(-Math.PI / 7);
+  const R = Math.hypot(W, H);
+  ctx.lineWidth = Math.max(1, size / 12);
+  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillStyle = 'rgba(255,255,255,0.30)';
+  let row = 0;
+  for (let y = -R / 2; y < R / 2; y += step, row++) {
+    for (let x = -R / 2 - (row % 2) * (tw / 2); x < R / 2; x += tw) {
+      ctx.strokeText(text, x, y);
+      ctx.fillText(text, x, y);
+    }
+  }
+  ctx.restore();
+}
+
+/** 照片一、照片二並排（同高）合成一張，下方加病人資訊欄；照片區加浮水印 */
+export async function composePhotos(urls: string[], panel: PhotoPanel, watermark = ''): Promise<string> {
   const imgs = await Promise.all(urls.map(loadImg));
   const H = Math.min(1600, Math.max(...imgs.map((i) => i.naturalHeight)));
   const gap = imgs.length > 1 ? Math.round(H / 80) : 0;
@@ -120,6 +157,7 @@ export async function composePhotos(urls: string[], panel: PhotoPanel): Promise<
     }
     x += ws[i] + gap;
   });
+  drawWatermark(ctx, watermark, W, H, font, family);
   // 資訊欄
   const y0 = H;
   ctx.fillStyle = '#111';
@@ -174,6 +212,7 @@ export function CompositeKeeper() {
   const name = useStore((s) => s.incident.name);
   const date = useStore((s) => s.incident.date);
   const drill = useStore((s) => s.incident.drill);
+  const operator = useConsent((s) => s.operator?.name ?? '');
   useEffect(() => {
     let alive = true;
     const t = setTimeout(async () => {
@@ -190,10 +229,10 @@ export function CompositeKeeper() {
           continue;
         }
         const panel = photoPanel(p, vehicles, { name, date, drill });
-        const key = rows.map((r) => `${r.id}@${r.at}`).join(',') + '|' + JSON.stringify(panel);
+        const key = rows.map((r) => `${r.id}@${r.at}`).join(',') + '|' + JSON.stringify(panel) + '|wm:' + operator;
         if (old?.key === key) continue;
         try {
-          const dataUrl = await composePhotos(rows.map((r) => r.dataUrl), panel);
+          const dataUrl = await composePhotos(rows.map((r) => r.dataUrl), panel, photoWatermark(operator, { name, drill }));
           await putComposite({ patientId: p.id, at: Date.now(), key, dataUrl });
           changed = true;
         } catch {
@@ -206,7 +245,7 @@ export function CompositeKeeper() {
       alive = false;
       clearTimeout(t);
     };
-  }, [patients, vehicles, photoRev, bump, name, date, drill]);
+  }, [patients, vehicles, photoRev, bump, name, date, drill, operator]);
   return null;
 }
 
@@ -219,9 +258,10 @@ export function usePreparedComposites(predicted: Patient[], vehicles: Vehicle[])
   const name = useStore((s) => s.incident.name);
   const date = useStore((s) => s.incident.date);
   const drill = useStore((s) => s.incident.drill);
+  const operator = useConsent((s) => s.operator?.name ?? '');
   const [files, setFiles] = useState<File[]>([]);
   const panels = predicted.map((p) => photoPanel(p, vehicles, { name, date, drill }));
-  const key = predicted.map((p) => p.id).join(',') + '|' + JSON.stringify(panels) + '|' + photoRev;
+  const key = predicted.map((p) => p.id).join(',') + '|' + JSON.stringify(panels) + '|' + photoRev + '|' + operator;
   useEffect(() => {
     let alive = true;
     const t = setTimeout(async () => {
@@ -230,7 +270,7 @@ export function usePreparedComposites(predicted: Patient[], vehicles: Vehicle[])
         const rows = await listPhotos(predicted[i].id);
         if (!rows.length) continue;
         try {
-          const url = await composePhotos(rows.map((r) => r.dataUrl), panels[i]);
+          const url = await composePhotos(rows.map((r) => r.dataUrl), panels[i], photoWatermark(operator, { name, drill }));
           out.push(dataUrlToFile(url, `${asciiName(predicted[i].label)}.jpg`));
         } catch {
           /* 略過 */
@@ -349,18 +389,18 @@ export function PhotoSection({ patientId, readOnly = false }: { patientId: strin
                   )}
                 </div>
               )}
-              {slot === 2 && !readOnly && (
-                <input
-                  className="photo-note"
-                  value={note}
-                  placeholder="照片二說明：可辨識細節（如左前臂刺青）"
-                  onChange={(e) => setPersonal(patientId, { photo2Note: e.target.value.slice(0, 40) })}
-                />
-              )}
             </div>
           );
         })}
       </div>
+      {!readOnly && (
+        <input
+          className="photo-note"
+          value={note}
+          placeholder="照片二說明：可辨識細節（如左前臂刺青）"
+          onChange={(e) => setPersonal(patientId, { photo2Note: e.target.value.slice(0, 40) })}
+        />
+      )}
       <p className="muted small" style={{ margin: '6px 0 0' }}>
         照片二可不拍；只拍照片一也會合成，版面較大。拍完自動合成。
       </p>
