@@ -94,7 +94,7 @@ export default function App() {
       <Header />
       <CompositeKeeper />
       <PrintManifest />
-      <main className="main">
+      <main className={`main tab-${tab}`}>
         {ended && tab !== 'report' && <div className="ended-bar">🏁 案件已結束｜總結在「回報」</div>}
         {role === 'view' && <div className="readonly-bar">👁 唯讀模式：即時觀看，無法操作</div>}
         <ConflictBanner />

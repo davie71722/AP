@@ -65,65 +65,86 @@ function SceneMain() {
     .sort((a, b) => a.due - b.due);
 
   // 後送官畫面：記錄（車輛、檢傷）與分配（待送、派車）優先；其他放最後
+  // 手機：單欄依 o-1…o-11 順序；平板橫向：左欄（車輛、檢傷、指揮）＋右欄（通報、待送、派車）
   return (
-    <>
-      <NoticeBar />
-      <VehicleBar />
-      {!viewOnly && <TriagePad />}
-      <section className="section">
-        <h2>
-          待送 <span className="muted small">點選病人派車</span>
-          <span className="spacer" />
-          {patients.length > 0 && <span className="muted small headcount">{headcountText(patients, blackName)}</span>}
-        </h2>
-        {trapped.length > 0 && <p className="warn-line trap">⛓ 受困中：{trapped.map((p) => p.label).join('、')}</p>}
-        {overdue.length > 0 && (
-          <p className="warn-line small-line">⏱ 紅傷待送逾 10 分：{overdue.map((x) => `${x.p.label} ${x.min}′`).join('、')}</p>
-        )}
-        <div className="ptags">
-          {waiting.map((p) => (
-            <SelectableChip key={p.id} p={p} on={sel.includes(p.id)} onClick={() => toggle(p.id)} />
-          ))}
+    <div className="scene-cols">
+      <div className="scene-col left">
+        <div className="o-2">
+          <VehicleBar />
         </div>
-      </section>
-      {sel.length > 0 && !viewOnly && (
-        <DispatchPanel
-          ids={sel}
-          onDone={(sent) => {
-            setSelected([]);
-            setJustSent(sent);
-          }}
-        />
-      )}
-      {justSent && <JustSent ids={justSent} onClose={() => setJustSent(null)} />}
-      {dueList.length > 0 && (
-        <div className="reassess">
-          <div className="reassess-title">🩺 待再評估（點一下記錄已評估）</div>
-          <div className="reassess-list">
-            {dueList.map(({ p, due }) => (
-              <button key={p.id} className={`btn sm chip-btn ${p.color}`} disabled={viewOnly} onClick={() => markReassessed(p.id)}>
-                {p.label} <span className="small">逾 {-due}′</span>
-              </button>
+        <div className="o-3">{!viewOnly && <TriagePad />}</div>
+        <div className="o-8">
+          <MorgueSection />
+        </div>
+        <div className="o-9">
+          <Milestones />
+        </div>
+        <div className="o-10">
+          <MciDeclare />
+        </div>
+        <div className="o-11">
+          {rules.alerts.length > 0 && (
+            <button className="alert alert-bottom" onClick={() => setAlertsOpen(!alertsOpen)}>
+              事件提醒 {alertsOpen ? '▲' : `▼ ${rules.alerts.length}`}
+              {alertsOpen && (
+                <ul>
+                  {rules.alerts.map((a) => (
+                    <li key={a}>{a}</li>
+                  ))}
+                </ul>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="scene-col right">
+        <div className="o-1">
+          <NoticeBar />
+        </div>
+        <section className="section o-4">
+          <h2>
+            待送 <span className="muted small">點選病人派車</span>
+            <span className="spacer" />
+            {patients.length > 0 && <span className="muted small headcount">{headcountText(patients, blackName)}</span>}
+          </h2>
+          {trapped.length > 0 && <p className="warn-line trap">⛓ 受困中：{trapped.map((p) => p.label).join('、')}</p>}
+          {overdue.length > 0 && (
+            <p className="warn-line small-line">⏱ 紅傷待送逾 10 分：{overdue.map((x) => `${x.p.label} ${x.min}′`).join('、')}</p>
+          )}
+          <div className="ptags">
+            {waiting.map((p) => (
+              <SelectableChip key={p.id} p={p} on={sel.includes(p.id)} onClick={() => toggle(p.id)} />
             ))}
           </div>
-        </div>
-      )}
-      <MorgueSection />
-      <Milestones />
-      <MciDeclare />
-      {rules.alerts.length > 0 && (
-        <button className="alert alert-bottom" onClick={() => setAlertsOpen(!alertsOpen)}>
-          事件提醒 {alertsOpen ? '▲' : `▼ ${rules.alerts.length}`}
-          {alertsOpen && (
-            <ul>
-              {rules.alerts.map((a) => (
-                <li key={a}>{a}</li>
-              ))}
-            </ul>
+        </section>
+        <div className="o-5">
+          {sel.length > 0 && !viewOnly && (
+            <DispatchPanel
+              ids={sel}
+              onDone={(sent) => {
+                setSelected([]);
+                setJustSent(sent);
+              }}
+            />
           )}
-        </button>
-      )}
-    </>
+        </div>
+        <div className="o-6">{justSent && <JustSent ids={justSent} onClose={() => setJustSent(null)} />}</div>
+        <div className="o-7">
+          {dueList.length > 0 && (
+            <div className="reassess">
+              <div className="reassess-title">🩺 待再評估（點一下記錄已評估）</div>
+              <div className="reassess-list">
+                {dueList.map(({ p, due }) => (
+                  <button key={p.id} className={`btn sm chip-btn ${p.color}`} disabled={viewOnly} onClick={() => markReassessed(p.id)}>
+                    {p.label} <span className="small">逾 {-due}′</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

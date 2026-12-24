@@ -270,7 +270,7 @@ button {
 .triage-undo:disabled { opacity: 0.3; }
 
 /* 傷患代碼 */
-.ptags { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.ptags { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: 6px; }
 .ptag {
   min-height: 3.5rem;
   padding: 4px 4px;
@@ -577,7 +577,7 @@ a.btn { color: inherit; text-decoration: none; }
 .stat-btn:disabled { opacity: 1; }
 
 /* 現場：救護車列、選取病人、派車 */
-.vchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.vchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 6px; }
 .vchip { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; min-height: 4rem; border-radius: 10px; border: 2px solid var(--line); border-left-width: 6px; background: var(--panel2); font-size: 0.8125rem; text-align: left; }
 .vchip b { font-size: 1.0625rem; }
 .vchip .st { font-weight: 800; }
@@ -973,3 +973,36 @@ html[data-size='large'] .note-row .btn, html[data-size='xl'] .note-row .btn { wo
 html[data-size='large'] .tabbar button { font-size: 0.8rem; }
 html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 .tabbar button { word-break: keep-all; }
+
+/* ===== 現場頁欄位：手機單欄（依 o-N 排序）；平板橫向兩欄 ===== */
+.scene-cols { display: flex; flex-direction: column; }
+.scene-col { display: contents; }
+.o-1 { order: 1; } .o-2 { order: 2; } .o-3 { order: 3; } .o-4 { order: 4; } .o-5 { order: 5; } .o-6 { order: 6; }
+.o-7 { order: 7; } .o-8 { order: 8; } .o-9 { order: 9; } .o-10 { order: 10; } .o-11 { order: 11; }
+
+/* ===== 平板（寬 700 以上）：版面放寬、整體字與按鈕放大約 12% ===== */
+@media (min-width: 700px) {
+  :root { --appw: 860px; }
+  html { font-size: 18px; }
+  html[data-size='large'] { font-size: 22px; }
+  html[data-size='xl'] { font-size: 26px; }
+  .sheet { max-width: 720px; }
+  .consent { max-width: 760px; }
+  /* 平板夠寬：特大時不需要減少每列按鈕、案件名稱照常顯示 */
+  html[data-size='xl'] .grid.g4:not(:has(> .abcd)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-size='xl'] .grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html[data-size='xl'] .topbar .meta { display: block; }
+  html[data-size='large'] .topbar .online, html[data-size='xl'] .topbar .online { font-size: 0.8125rem; gap: 4px; }
+  html[data-size='large'] .note-row, html[data-size='xl'] .note-row { grid-template-columns: auto 1fr auto auto; }
+}
+
+/* ===== 平板橫向（寬 1000 以上）：現場頁左右兩欄，其他頁置中單欄 ===== */
+@media (min-width: 1000px) and (orientation: landscape) {
+  :root { --appw: 1200px; }
+  .main:not(.tab-scene) > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+  .main:not(.tab-scene) > .btn { display: flex; width: 100%; }
+  .scene-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 0 12px; align-items: start; }
+  .scene-col { display: flex; flex-direction: column; min-width: 0; }
+}
+/* 病人代碼、車號不從中間斷行 */
+.ptag, .vchip b { word-break: keep-all; }
