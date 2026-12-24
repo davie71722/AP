@@ -185,3 +185,20 @@ describe('照片保存期限（D15）', () => {
     expect(await db.purgeOldPhotos(30, now)).toBe(0);
   });
 });
+
+describe('大隊抵達時間可修改', () => {
+  it('改成指定時間並記入案件經過；格式錯誤不改', async () => {
+    const { useStore } = await import('./store');
+    const st = useStore.getState();
+    st.markMilestone('大隊抵達');
+    const old = useStore.getState().incident.milestones!['大隊抵達'];
+    const d = new Date(old - 20 * 60000);
+    const hh = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    useStore.getState().setMilestoneTime('大隊抵達', hh);
+    const at = useStore.getState().incident.milestones!['大隊抵達'];
+    expect(Math.round((old - at) / 60000)).toBeGreaterThanOrEqual(19);
+    expect(useStore.getState().incident.log.at(-1)!.text).toContain('大隊抵達 時間修改');
+    useStore.getState().setMilestoneTime('大隊抵達', 'abc');
+    expect(useStore.getState().incident.milestones!['大隊抵達']).toBe(at);
+  });
+});

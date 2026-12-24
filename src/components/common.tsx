@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { HospitalRuntime } from '../types';
 import { beginEdit, cancelEdit, commitEdit, useStore } from '../store/store';
 import { audit } from '../security/consent';
@@ -92,7 +93,8 @@ export function Sheet({ onClose, children }: { onClose: () => void; children: Re
     token.current = null;
     onClose();
   };
-  return (
+  // 掛在 body 最外層：iPhone 上捲動區內的浮動面板會被裁切、被底部分頁蓋住
+  return createPortal(
     <div className="sheet-bg" onClick={confirm}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         {children}
@@ -105,7 +107,8 @@ export function Sheet({ onClose, children }: { onClose: () => void; children: Re
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

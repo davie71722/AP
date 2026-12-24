@@ -175,7 +175,6 @@ button {
 .main {
   flex: 1;
   overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
   padding: 10px;
   padding-bottom: calc(var(--tabbar) + 20px + env(safe-area-inset-bottom));
 }
@@ -476,7 +475,7 @@ button {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.7);
-  z-index: 20;
+  z-index: 100;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -903,3 +902,5 @@ img.composite { display: block; width: 100%; border-radius: 10px; border: 1px so
 .travel-bar { height: 6px; margin-top: 6px; border-radius: 3px; background: var(--well); overflow: hidden; }
 .travel-bar span { display: block; height: 100%; background: var(--blue, #3b82f6); transition: width 0.3s; }
 .travel-nearest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ms-edit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ms-edit input { min-height: 40px; padding: 0 8px; border-radius: 8px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-weight: 800; }

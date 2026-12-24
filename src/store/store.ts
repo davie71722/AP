@@ -90,6 +90,8 @@ interface Store extends Persisted {
   setTab(t: Tab): void;
   /** 指揮節點：大隊抵達等時間戳記 */
   markMilestone(name: string): void;
+  /** 修改指揮節點時間（HH:MM，記入案件經過） */
+  setMilestoneTime(name: string, hhmm: string): void;
   /** 案件結束／重新開啟 */
   endIncident(): void;
   reopenIncident(): void;
@@ -402,6 +404,19 @@ export const useStore = create<Store>((set, get) => {
       const at = Date.now();
       set((s) => ({ incident: { ...s.incident, milestones: { ...(s.incident.milestones ?? {}), [name]: at } } }));
       log(`${name} ${fmtClock(at)}`);
+    },
+    setMilestoneTime: (name, hhmm) => {
+      const m = hhmm.match(/^(\d{1,2}):(\d{2})$/);
+      const old = get().incident.milestones?.[name];
+      if (!m || !old) return;
+      const d = new Date(old);
+      d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+      let at = d.getTime();
+      // 跨午夜：改成比現在晚很多的時間時視為前一天
+      if (at > Date.now() + 5 * 60000) at -= 24 * 3600000;
+      if (at === old) return;
+      set((s) => ({ incident: { ...s.incident, milestones: { ...(s.incident.milestones ?? {}), [name]: at } } }));
+      log(`${name} 時間修改：${fmtClock(old)} → ${fmtClock(at)}`);
     },
     tick: () => set({ now: Date.now(), online: typeof navigator === 'undefined' ? true : navigator.onLine }),
 

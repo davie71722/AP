@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 // 個案照片：拍照後以原始大小存在本機（IndexedDB，不同步），上限 2 張；可連同送醫資訊以系統分享傳出
 import { useEffect, useState } from 'react';
 import {
@@ -371,12 +372,14 @@ export function PhotoSection({ patientId, readOnly = false }: { patientId: strin
         </>
       )}
       {msg && <p className="small" style={{ color: 'var(--orange)', margin: '4px 0 0' }}>{msg}</p>}
-      {view && (
-        <div className="photo-view" onClick={(e) => (e.stopPropagation(), setView(null))}>
-          <img src={view} alt="照片（原始大小）" />
-          <span>點一下關閉｜可雙指放大</span>
-        </div>
-      )}
+      {view &&
+        createPortal(
+          <div className="photo-view" onClick={(e) => (e.stopPropagation(), setView(null))}>
+            <img src={view} alt="照片（原始大小）" />
+            <span>點一下關閉｜可雙指放大</span>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

@@ -128,6 +128,7 @@ function SceneMain() {
 function Milestones() {
   const ms = useStore((s) => s.incident.milestones ?? {});
   const mark = useStore((s) => s.markMilestone);
+  const setTime = useStore((s) => s.setMilestoneTime);
   const at = ms['大隊抵達'];
   const viewOnly = useSync((s) => s.role === 'view');
   if (viewOnly) return at ? <div className="milestones"><span className="ms-done">🚒 大隊抵達 {fmtClock(at)}</span></div> : null;
@@ -135,8 +136,17 @@ function Milestones() {
     <div className="milestones">
       {at ? (
         <>
-          <span className="ms-done">🚒 大隊抵達 {fmtClock(at)}</span>
-          <DoubleTapButton className="sm" armedText="再按一次更新時間" onConfirm={() => mark('大隊抵達')}>
+          <label className="ms-done ms-edit">
+            🚒 大隊抵達
+            <input
+              type="time"
+              value={fmtClock(at)}
+              onChange={(e) => e.target.value && setTime('大隊抵達', e.target.value)}
+              aria-label="修改大隊抵達時間"
+            />
+            <span className="muted small">✎ 點時間修改</span>
+          </label>
+          <DoubleTapButton className="sm" armedText="再按一次改成現在" onConfirm={() => mark('大隊抵達')}>
             重記
           </DoubleTapButton>
         </>
