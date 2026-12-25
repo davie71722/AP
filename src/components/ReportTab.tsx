@@ -48,6 +48,17 @@ export function ReportTab() {
       </>
     );
 
+  // 還沒建立案件：不顯示空白回報與分享鈕，只留名冊、設定與歷史案件
+  if (!incident.startAt)
+    return (
+      <>
+        <NotStartedHint />
+        <DirectorRosterSection />
+        <SettingsSection />
+        <ArchiveList />
+      </>
+    );
+
   return (
     <>
       <section className="section">
@@ -103,6 +114,22 @@ export function ReportTab() {
       <SettingsSection />
       <ArchiveList />
     </>
+  );
+}
+
+/** 尚未建立案件的提示（回報、送醫進度共用） */
+export function NotStartedHint() {
+  const setTab = useStore((s) => s.setTab);
+  return (
+    <section className="section">
+      <h2>尚未建立案件</h2>
+      <p className="small" style={{ marginTop: 0 }}>
+        請先到「事件」設定案件名稱、真實事件／演練與事發地點，按「確認事件」後才會有回報內容。
+      </p>
+      <button className="btn go full" onClick={() => setTab('incident')}>
+        前往案件設定 ➔
+      </button>
+    </section>
   );
 }
 

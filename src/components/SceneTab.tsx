@@ -43,6 +43,29 @@ function NotStarted() {
 }
 
 function SceneMain() {
+  const ended = useStore((s) => !!s.incident.endAt);
+  const setTab = useStore((s) => s.setTab);
+  if (ended)
+    return (
+      <>
+        <section className="section ended-lock">
+          <h2>🏁 案件已結束，現場已鎖定</h2>
+          <p className="small" style={{ marginTop: 0 }}>
+            結束後不能再登錄病人或派車，避免總結數字被改動。若還有病人或需要繼續，請到「回報」按「重新開啟」。
+          </p>
+          <button className="btn primary full" onClick={() => setTab('report')}>
+            前往回報（總結／重新開啟）
+          </button>
+        </section>
+        <fieldset disabled className="lockset">
+          <SceneBody />
+        </fieldset>
+      </>
+    );
+  return <SceneBody />;
+}
+
+function SceneBody() {
   const rules = useRules();
   const [selected, setSelected] = useState<string[]>([]);
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -128,6 +151,7 @@ function SceneMain() {
           {sel.length > 0 && !viewOnly && (
             <DispatchPanel
               ids={sel}
+              onClear={() => setSelected([])}
               onDone={(sent) => {
                 setSelected([]);
                 setJustSent(sent);
@@ -621,7 +645,7 @@ function JustSent({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   );
 }
 
-function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]) => void }) {
+function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent: string[]) => void; onClear: () => void }) {
   const incident = useStore((s) => s.incident);
   const patients = useStore((s) => s.patients);
   const vehicles = useStore((s) => s.vehicles);
@@ -755,7 +779,20 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
 
   return (
     <section className="section dispatch-panel">
-      <h2>派車</h2>
+      <h2>
+        派車 <span className="muted small">已選 {ids.length} 位</span>
+        <button className="btn sm clear-sel" onClick={onClear}>
+          ✕ 取消選取
+        </button>
+      </h2>
+      {!incident.location && (
+        <p className="warn-line">
+          ⚠ 尚未設定事發地點，無法計算醫院建議與車程：
+          <button className="btn sm" onClick={() => useStore.getState().setTab('incident')}>
+            前往設定地點
+          </button>
+        </p>
+      )}
       {allGreen && (
         <p className={`advice-line ${cap.greenAdvice}`}>
           {cap.greenAdvice === 'good' ? '🟢' : cap.greenAdvice === 'tight' ? '🟡' : '🔴'} {GREEN_ADVICE_TEXT[cap.greenAdvice]}

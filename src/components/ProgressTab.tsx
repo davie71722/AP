@@ -1,4 +1,5 @@
 // 送醫進度：上方醫院處置狀況（含現場到院車程），下方已出發車輛與經過時間
+import { NotStartedHint } from './ReportTab';
 import { useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { effectiveTravel } from '../engine/plan';
@@ -28,6 +29,7 @@ export function ProgressTab() {
   const [openV, setOpenV] = useState<string | null>(null);
   const [fixIds, setFixIds] = useState<string[] | null>(null);
   const viewOnly = useSync((s) => s.role === 'view');
+  const started = useStore((s) => !!s.incident.startAt);
   const runtime = useStore((s) => s.runtime);
   const travel = useStore((s) => s.travel);
   const settings = useStore((s) => s.incident.settings);
@@ -96,6 +98,7 @@ export function ProgressTab() {
     );
   };
 
+  if (!started) return <NotStartedHint />;
   return (
     <>
       <button className={`btn full load-btn ${showLoad ? 'on' : ''}`} onClick={() => setShowLoad(!showLoad)}>

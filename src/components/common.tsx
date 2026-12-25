@@ -1,3 +1,4 @@
+import { onBack } from './backGuard';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { HospitalRuntime } from '../types';
@@ -95,6 +96,10 @@ export function Sheet({ onClose, children, plain = false }: { onClose: () => voi
     token.current = null;
     onClose();
   };
+  // 手機返回鍵＝返回（不存檔）；查閱面板＝關閉
+  const backRef = useRef<() => void>(() => {});
+  backRef.current = plain ? onClose : cancel;
+  useEffect(() => onBack(() => backRef.current()), []);
   // 掛在 body 最外層：iPhone 上捲動區內的浮動面板會被裁切、被底部分頁蓋住
   return createPortal(
     <div className="sheet-bg" onClick={confirm}>

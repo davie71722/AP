@@ -56,7 +56,7 @@ import {
 } from '../types';
 import { keepForColor, type TraumaEntry } from '../data/trauma';
 import { audit, operatorName } from '../security/consent';
-import { deleteDrillArchives, deletePatientMedia, getArchive, loadSettingsPref, loadSnapshot, putArchive, saveSettingsPref, saveSnapshot, type ArchiveRow } from './db';
+import { deleteDrillArchives, deletePatientMedia, getArchive, loadLatestSnapshot, loadSettingsPref, putArchive, saveSettingsPref, saveSnapshot, saveSnapshotBackup, type ArchiveRow } from './db';
 
 export type Tab = 'incident' | 'scene' | 'progress' | 'report';
 export type Theme = 'day' | 'night';
@@ -501,7 +501,7 @@ export const useStore = create<Store>((set, get) => {
     tick: () => set({ now: Date.now(), online: typeof navigator === 'undefined' ? true : navigator.onLine }),
 
     hydrate: async () => {
-      const snap = await loadSnapshot<Persisted>();
+      const snap = await loadLatestSnapshot<Persisted>();
       if (snap && snap.incident) {
         // 新增醫院時補上預設 runtime
         const runtime = { ...initialRuntimes(), ...snap.runtime };
@@ -1137,12 +1137,27 @@ useStore.subscribe((s, prev) => {
   )
     return;
   if (timer) clearTimeout(timer);
-  timer = setTimeout(() => {
-    const st = useStore.getState();
-    const data: Persisted = { ...persistedOf(st), undoStack: st.undoStack };
-    void saveSnapshot(data);
-  }, 300);
+  timer = setTimeout(flushSave, 150);
 });
+
+/** 立刻存檔（切到其他 App、鎖螢幕、關閉或重新整理時，不等待） */
+export function flushSave() {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  const st = useStore.getState();
+  if (!st.hydrated) return;
+  const data: Persisted = { ...persistedOf(st), undoStack: st.undoStack };
+  void saveSnapshot(data);
+  // 同步備份：關閉或重新整理時 IndexedDB 可能來不及寫完
+  saveSnapshotBackup(data);
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushSave);
+  window.addEventListener('beforeunload', flushSave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushSave();
+  });
+}
 
 // ---------- 唯讀（交接檢視模式） ----------
 const READ_SAFE = new Set(['setTheme', 'setTextSize', 'setTab', 'tick', 'hydrate', 'refreshTravel', 'archiveCurrent', 'bumpArchives', 'bumpPhotos', 'bumpComposites']);

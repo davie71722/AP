@@ -14,6 +14,54 @@ import type { Persisted } from '../store/store';
 import { buildSummary, download } from '../report/report';
 import { fmtClock } from '../engine/actions';
 
+/** 第一次使用：四步驟說明（案件開始前顯示，可永久隱藏） */
+function FirstUseGuide() {
+  const KEY = 'zhuxian-mci-guide-hidden';
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  if (hidden) return null;
+  return (
+    <section className="section guide">
+      <h2>第一次使用？四個步驟</h2>
+      <ol className="guide-steps">
+        <li>
+          <b>事件</b>：填案件名稱、選真實事件／演練、選事發地點，按「確認事件」。
+        </li>
+        <li>
+          <b>現場</b>：救護車到場按「＋救護車」；每檢傷一位按一下紅（A／B／C／D）黃綠黑，按錯用「−1 撤銷」。
+        </li>
+        <li>
+          <b>派車</b>：點待送病人 → 選車 → 選醫院（系統會建議）→ 按「出發」。第一輛車留守，最後才走。
+        </li>
+        <li>
+          <b>回報</b>：回報文字、通報、交接 QR Code；結束時按「案件結束」。
+        </li>
+      </ol>
+      <p className="small muted" style={{ margin: '4px 0 8px' }}>
+        重要按鈕（清除、結束、刪除）都要按兩次才會執行；按錯可在「送醫進度」更正車趟。
+      </p>
+      <button
+        className="btn sm full"
+        onClick={() => {
+          try {
+            localStorage.setItem(KEY, '1');
+          } catch {
+            // 忽略
+          }
+          setHidden(true);
+        }}
+      >
+        我知道了，不再顯示
+      </button>
+    </section>
+  );
+}
+
 export function IncidentTab() {
   const incident = useStore((s) => s.incident);
   const toggleType = useStore((s) => s.toggleType);
@@ -23,9 +71,11 @@ export function IncidentTab() {
   const [showFreeway, setShowFreeway] = useState(false);
   const loc = incident.location;
 
-  const missing = caseMissing(incident);
+  // 事發地點：醫院建議與車程都依地點計算，沒有地點無法派車
+  const missing = [...caseMissing(incident), ...(incident.location ? [] : ['事發地點'])];
   return (
     <>
+      {!incident.startAt && <FirstUseGuide />}
       <CaseSetup />
       <section className="section">
         <h2>事發地點</h2>

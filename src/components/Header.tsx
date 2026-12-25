@@ -84,7 +84,7 @@ function EnvBadge() {
       title="連按兩下切換正式勤務／演練測試"
       onClick={() => (armed ? (setDrill(!drill), setArmed(false)) : setArmed(true))}
     >
-      {armed ? `改為${drill ? '正式' : '演練'}？` : drill ? '演練' : '正式'}
+      {armed ? `改為${drill ? '真實事件' : '演練'}？` : drill ? '演練' : '真實'}
     </button>
   );
 }

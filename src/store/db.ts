@@ -73,6 +73,36 @@ export async function loadSnapshot<T>(key = 'current'): Promise<T | null> {
   }
 }
 
+/** 同步備份：頁面關閉時 IndexedDB 可能來不及寫完，另存一份到 localStorage（同步寫入） */
+const BACKUP_KEY = 'zhuxian-mci-snap-backup';
+export function saveSnapshotBackup(data: unknown): void {
+  try {
+    localStorage.setItem(BACKUP_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+  } catch {
+    // 空間不足時略過（仍有 IndexedDB）
+  }
+}
+
+/** 讀取最新的案件資料：IndexedDB 與同步備份取較新者 */
+export async function loadLatestSnapshot<T>(): Promise<T | null> {
+  let idb: { savedAt: number; data: T } | null = null;
+  try {
+    const row = await getDb()?.snapshots.get('current');
+    if (row) idb = { savedAt: row.savedAt ?? 0, data: row.data as T };
+  } catch (e) {
+    console.warn('讀取 IndexedDB 失敗', e);
+  }
+  let bak: { savedAt: number; data: T } | null = null;
+  try {
+    const raw = localStorage.getItem(BACKUP_KEY);
+    if (raw) bak = JSON.parse(raw);
+  } catch {
+    bak = null;
+  }
+  if (bak && (!idb || bak.savedAt > idb.savedAt)) return bak.data;
+  return idb?.data ?? null;
+}
+
 export async function saveSnapshot(data: unknown, key = 'current'): Promise<void> {
   try {
     await getDb()?.snapshots.put({ key, savedAt: Date.now(), data });

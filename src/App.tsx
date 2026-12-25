@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Header } from "./components/Header";
 import { purgeOldPhotos } from "./store/db";
 import { APP_VERSION } from "./version";
+import { installBackGuard } from "./components/backGuard";
 import { warmUpMapService } from "./travel/routes";
 import { TRAVEL_AUTO_MIN } from "./components/TravelButton";
 import { audit } from "./security/consent";
@@ -107,6 +108,24 @@ export default function App() {
   }, []);
 
   if (!hydrated) return <div className="empty">載入中…</div>;
+  return <Shell role={role} tab={tab} ended={ended} enRoute={enRoute} setTab={setTab} />;
+}
+
+function Shell({ role, tab, ended, enRoute, setTab }: { role: string | null; tab: Tab; ended: boolean; enRoute: number; setTab: (t: Tab) => void }) {
+  const [toast, setToast] = useState('');
+  // 切換分頁時回到最上方：重要提示（案件已結束、尚未建立案件）都在最上面
+  useEffect(() => {
+    document.querySelector('.main')?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  }, [tab]);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    installBackGuard((m) => {
+      setToast(m);
+      if (t) clearTimeout(t);
+      t = setTimeout(() => setToast(''), 2000);
+    });
+  }, []);
 
   return (
     <div className={`app ${role === "view" ? "readonly" : ""}`}>
@@ -140,6 +159,7 @@ export default function App() {
           </>
         )}
       </main>
+      {toast && <div className="back-toast">{toast}</div>}
       {role !== "view" && (
         <nav className="tabbar">
           {TABS.map((t) => (
