@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Header } from './components/Header';
 import { purgeOldPhotos } from './store/db';
+import { APP_VERSION } from './version';
 import { warmUpMapService } from './travel/routes';
 import { TRAVEL_AUTO_MIN } from './components/TravelButton';
 import { audit } from './security/consent';
@@ -99,7 +100,7 @@ export default function App() {
         {role === 'view' && <div className="readonly-bar">👁 唯讀模式：即時觀看，無法操作</div>}
         <ConflictBanner />
         {/* D0：試辦提醒（機關審查完成前） */}
-        <div className="trial-bar">試辦版：系統建議僅供參考，最終決定以指揮體系與醫療指導為準</div>
+        <div className="trial-bar">試辦版 v{APP_VERSION}：系統建議僅供參考，最終決定以指揮體系與醫療指導為準</div>
         {tab === 'incident' && <IncidentTab />}
         {tab === 'scene' && <SceneTab />}
         {tab === 'progress' && <ProgressTab />}

@@ -1073,3 +1073,11 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 .helper-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .helper-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); font-size: 0.875rem; font-weight: 700; }
 .btn.warn { background: var(--warn-bg); border-color: var(--orange); }
+/* 小螢幕放大字：不讓內容超出右邊 */
+.morgue-inputs input { width: 100%; min-width: 0; box-sizing: border-box; }
+@media (max-width: 699px) {
+  html[data-size='large'] .section h2, html[data-size='xl'] .section h2 { flex-wrap: wrap; }
+  html[data-size='large'] .headcount, html[data-size='xl'] .headcount { white-space: normal; }
+  html[data-size='large'] .hosp-row, html[data-size='xl'] .hosp-row { grid-template-columns: auto auto minmax(0, 1fr); }
+  html[data-size='large'] .hosp-row .hbtns, html[data-size='xl'] .hosp-row .hbtns { grid-column: 1 / -1; justify-self: end; }
+}

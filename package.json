@@ -1,7 +1,7 @@
 {
   "name": "zhuxian-mci-helper",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "竹縣大傷後送小幫手 — 新竹縣重大多傷事件（MCI）醫療後送決策支援工具",
   "type": "module",
   "scripts": {
