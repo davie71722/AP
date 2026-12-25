@@ -41,9 +41,9 @@ describe('案件總結', () => {
     expect(s).toContain('• 自行離開：1（綠1）');
     expect(s).toContain('• 未後送：1（黃2）');
     expect(s).toContain('• 檢傷升級為紅傷：1 位（黃1 → 紅2-B）');
-    expect(s).toContain('• 各院收治：東元醫院 1紅（紅1-A）');
+    expect(s).toContain('• 各院收治：竹北東元 1紅（紅1-A）');
     expect(s).toContain('• 救護車：1 台、共 1 趟（竹北91 1趟）');
-    expect(s).toContain('紅1-A｜竹北91 14:20 ➔ 東元醫院｜不穩定骨盆骨折；處置予骨盆固定帶固定。');
+    expect(s).toContain('紅1-A｜竹北91 14:20 ➔ 竹北東元｜不穩定骨盆骨折；處置予骨盆固定帶固定。');
     expect(s).not.toContain('關閉醫院');
     expect(s).not.toContain('其他車輛');
   });
@@ -67,12 +67,12 @@ describe('人數核對、受困、通報醫院', () => {
     const s = buildSummary(incident, ps, [v], initialRuntimes(), T(14, 40));
     expect(s).toContain('• 受困：2（紅1-A 14:15 脫困、黃2 受困中）');
     expect(s).toContain('• 人數核對：4＝已送 1＋離開 1＋待送 1＋黑 1 ✔');
-    expect(s).toContain('紅1-A｜竹北91 14:20 ➔ 東元醫院｜受困，14:15 脫困。');
+    expect(s).toContain('紅1-A｜竹北91 14:20 ➔ 竹北東元｜受困，14:15 脫困。');
   });
   it('每趟通報醫院文字', () => {
     const t = hospitalNotice([ps[0]], v, incident);
     expect(t).toBe(
-      ['【MCI 後送通報｜東元醫院】', '• 車號：竹北91', '• 事件類型：車禍', '• 出發：14:20', '• 預估抵院：14:32', '• 人數：1（紅1）', '• 紅1-A：受困，14:15 脫困。'].join('\n'),
+      ['【MCI 後送通報｜竹北東元】', '• 車號：竹北91', '• 事件類型：車禍', '• 出發：14:20', '• 預估抵院：14:32', '• 人數：1（紅1）', '• 紅1-A：受困，14:15 脫困。'].join('\n'),
     );
   });
 });
@@ -86,7 +86,7 @@ describe('後送病患傷情初步報告', () => {
       P('c', 'Y', 2),
     ];
     expect(buildTransportReport(ps, [v])).toBe(
-      ['【後送病患傷情初步報告】', '• 紅1-A｜東元醫院｜14:20 竹北91後送｜不穩定骨盆骨折；處置予骨盆固定帶固定。', '• 綠1｜未定醫院｜14:30 勤務車後送'].join('\n'),
+      ['【後送病患傷情初步報告】', '• 紅1-A｜竹北東元｜14:20 竹北91後送｜不穩定骨盆骨折；處置予骨盆固定帶固定。', '• 綠1｜未定醫院｜14:30 勤務車後送'].join('\n'),
     );
     expect(buildTransportReport([ps[2]], [v])).toBe('');
   });
@@ -100,7 +100,7 @@ describe('發車分享與黑牌區', () => {
       trauma: [{ id: 'r-amp', name: '創傷性截肢', sides: ['右下肢'], acts: ['已上止血帶(14:10)', '已打雙線IV'] }],
     });
     expect(briefInjury(p)).toBe('創傷性截肢(右下肢)；止血帶 右下肢 14:10');
-    expect(dispatchShareText([p], [v])).toBe('【發車】竹北91 ➔ 東元醫院｜ETA 14:32（14:20 出發）\n• 紅1-A：創傷性截肢(右下肢)；止血帶 右下肢 14:10');
+    expect(dispatchShareText([p], [v])).toBe('【發車】竹北91 ➔ 竹北東元｜ETA 14:32（14:20 出發）\n• 紅1-A：創傷性截肢(右下肢)；止血帶 右下肢 14:10');
   });
   it('黑牌區：待移交／已移交、暫置區、看守', () => {
     const inc: Incident = { types: [], location: null, startAt: T(14, 0), settings: DEFAULT_SETTINGS, log: [], morgue: { location: '收費站南側' } };
@@ -149,7 +149,7 @@ describe('合成照片資訊欄', () => {
       side: '男｜35 歲',
       rows: [
         ['拍拍尺', 'PP-0778'],
-        ['醫院', '東元醫院'],
+        ['醫院', '竹北東元'],
         ['送醫時間', '出發 14:20｜ETA 14:32'],
         ['車輛', '竹北91'],
         ['傷勢', '創傷性截肢(右下肢)；止血帶 右下肢 14:10。酒味'],
@@ -165,12 +165,12 @@ describe('案件名稱與演練標示', () => {
     const inc: Incident = { types: [], location: null, startAt: T(14, 0), settings: DEFAULT_SETTINGS, log: [], name: '國1竹北段追撞', date: '2026-11-23', drill: true };
     const v = { id: 'v1', name: '竹北91' } as Vehicle;
     const p = P('a', 'R', 1, { status: 'sent', hospitalId: 'tungyuan', vehicleId: 'v1', sentAt: T(14, 20), arriveAt: T(14, 32) });
-    expect(dispatchShareText([p], [v], inc).split('\n')[0]).toBe('【演練】【發車】國1竹北段追撞｜竹北91 ➔ 東元醫院｜ETA 14:32（14:20 出發）');
+    expect(dispatchShareText([p], [v], inc).split('\n')[0]).toBe('【演練】【發車】國1竹北段追撞｜竹北91 ➔ 竹北東元｜ETA 14:32（14:20 出發）');
     const panel = photoPanel(p, [v], inc);
     expect(panel.badge).toBe('演練｜紅牌 紅1');
     expect(panel.rows[0]).toEqual(['案件', '【演練】國1竹北段追撞（2026/11/23）']);
     expect(buildReport(inc, [p], [v], initialRuntimes(), T(14, 40))).toContain('• 案件：【演練】國1竹北段追撞（2026/11/23）');
-    expect(hospitalNotice([p], v, inc).split('\n')[0]).toBe('【演練】【MCI 後送通報｜東元醫院】');
+    expect(hospitalNotice([p], v, inc).split('\n')[0]).toBe('【演練】【MCI 後送通報｜竹北東元】');
   });
 });
 

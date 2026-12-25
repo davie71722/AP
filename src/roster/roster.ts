@@ -68,6 +68,18 @@ export async function fetchRoster(code: string): Promise<RosterCache> {
 }
 
 /** 區域：試算表有填用填的；沒填依醫院所在縣市；新竹縣政府單位歸竹縣 */
+/** 名冊醫院簡稱（業務單位指定）：順序即名冊顯示順序 */
+export const ROSTER_ORGS: { name: string; area: '竹縣' | '竹市' }[] = [
+  ...['竹北東元', '生醫台大', '新竹中國', '竹東台大', '新竹北榮', '湖口仁慈'].map((name) => ({ name, area: '竹縣' as const })),
+  ...['新竹台大', '新竹馬偕', '新竹兒醫', '新竹國泰', '新竹國軍', '新竹南門'].map((name) => ({ name, area: '竹市' as const })),
+];
+
+/** 名冊顯示順序：指定簡稱依清單順序，其他單位排在後面 */
+export function orgRank(org: string): number {
+  const i = ROSTER_ORGS.findIndex((x) => x.name === org.trim());
+  return i < 0 ? ROSTER_ORGS.length : i;
+}
+
 /** 醫院名稱比對用：臺→台，去掉「國立、醫學院附設、新竹、醫院、分院、院區」等字 */
 function normOrg(s: string): string {
   return s.replace(/臺/g, '台').replace(/國立|台灣大學|醫學院附設|新竹|醫院|分院|院區|財團法人|醫療財團法人|紀念/g, '').replace(/\s/g, '');
@@ -91,6 +103,8 @@ export function areaOf(it: RosterItem): '竹縣' | '竹市' | '' {
   if (a.includes('竹縣') || a.includes('新竹縣')) return '竹縣';
   const org = it.org.trim();
   if (!org) return '';
+  const fixed = ROSTER_ORGS.find((x) => x.name === org);
+  if (fixed) return fixed.area;
   if (org.includes('新竹縣')) return '竹縣';
   if (org.includes('新竹市')) return '竹市';
   const h = hospitalOfOrg(org);

@@ -170,7 +170,7 @@ function run(sc: Scenario): Result {
     const c = p.color as 'R' | 'Y' | 'G';
     perHospital[h.short] ??= { R: 0, Y: 0, G: 0 };
     perHospital[h.short][c]++;
-    // 紅傷送到「創傷分級也只有一般級」的醫院才算不當（竹東榮總為一般級但外傷中度，可收紅傷）
+    // 紅傷送到「創傷分級也只有一般級」的醫院才算不當（新竹北榮為一般級但外傷中度，可收紅傷）
     if (c === 'R' && fitClass(h, 'R', rules.trauma) === 'general') redGeneral++;
     if (h.county !== '新竹縣' && h.county !== '新竹市') {
       outCounty++;

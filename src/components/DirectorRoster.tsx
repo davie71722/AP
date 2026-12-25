@@ -1,6 +1,6 @@
 // 指導醫師名冊（回報分頁）：撥打電話、傳簡訊（自動帶入案件與病人摘要）、LINE 傳訊；可選竹縣區／竹縣市全區
 import { useMemo, useState } from 'react';
-import { areaOf, dialable, directorMessage, fetchRoster, forgetRoster, loadRoster, MSG_KIND_NAME, savedCode, smsUrl, type MsgKind, type RosterCache, type RosterItem } from '../roster/roster';
+import { areaOf, dialable, directorMessage, fetchRoster, forgetRoster, loadRoster, MSG_KIND_NAME, savedCode, smsUrl, type MsgKind, type RosterCache, type RosterItem, orgRank } from '../roster/roster';
 import { fmtClock } from '../engine/actions';
 import { audit, useConsent } from '../security/consent';
 import { useStore } from '../store/store';
@@ -181,7 +181,7 @@ function RosterList({ items, scope, cat, text }: { items: RosterItem[]; scope: '
     // 依醫院／單位分組；未填醫院排最後
     return items
       .filter((it) => isCat(it) && inScope(it))
-      .sort((a, b) => (a.org ? 0 : 1) - (b.org ? 0 : 1) || a.org.localeCompare(b.org, 'zh-Hant') || a.name.localeCompare(b.name, 'zh-Hant'));
+      .sort((a, b) => (a.org ? 0 : 1) - (b.org ? 0 : 1) || orgRank(a.org) - orgRank(b.org) || a.org.localeCompare(b.org, 'zh-Hant') || a.name.localeCompare(b.name, 'zh-Hant'));
   }, [items, scope, cat]);
   if (!list.length) return <p className="muted small">此區域沒有{cat}</p>;
   let lastOrg: string | null = null;

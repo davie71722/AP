@@ -64,17 +64,17 @@ describe('紅傷轉向順序', () => {
   // D3：紅傷就近送能輸血、基礎穩定的醫院（外傷能力中度以上），重度級多 10 分內優先；D5：不以縣市優先
   it('竹北：就近的外傷重度（中醫大 7′、東元 8′）優先，兩院輪流分散', () => {
     const hs = computePlan(input({ at: '竹北', patients: patients({ R: 4 }) })).suggestions.map((s) => short(s.hospitalId));
-    expect(['新竹中醫大', '東元醫院']).toContain(hs[0]);
-    expect(hs).toEqual(expect.arrayContaining(['新竹中醫大', '東元醫院']));
+    expect(['新竹中國', '竹北東元']).toContain(hs[0]);
+    expect(hs).toEqual(expect.arrayContaining(['新竹中國', '竹北東元']));
   });
 
   it('東元不可用時，送最近的中度以上醫院', () => {
     const runtime = initialRuntimes();
     runtime['tungyuan'].bypass = true;
-    expect(short(computePlan(input({ at: '竹北', patients: patients({ R: 1 }), runtime })).suggestions[0].hospitalId)).toBe('新竹中醫大');
-    // 竹東：最近的是竹東榮總（外傷中度，可輸血穩定）
-    expect(short(computePlan(input({ at: '竹東', patients: patients({ R: 1 }), runtime })).suggestions[0].hospitalId)).toBe('竹東榮總');
-    expect(['新竹馬偕', '新竹臺大']).toContain(short(computePlan(input({ at: '寶山', patients: patients({ R: 1 }), runtime })).suggestions[0].hospitalId));
+    expect(short(computePlan(input({ at: '竹北', patients: patients({ R: 1 }), runtime })).suggestions[0].hospitalId)).toBe('新竹中國');
+    // 竹東：最近的是新竹北榮（外傷中度，可輸血穩定）
+    expect(short(computePlan(input({ at: '竹東', patients: patients({ R: 1 }), runtime })).suggestions[0].hospitalId)).toBe('新竹北榮');
+    expect(['新竹馬偕', '新竹台大']).toContain(short(computePlan(input({ at: '寶山', patients: patients({ R: 1 }), runtime })).suggestions[0].hospitalId));
   });
 
   it('紅傷不送一般級：中度以上醫院量能用完前不會出現一般級', () => {
@@ -88,9 +88,9 @@ describe('紅傷轉向順序', () => {
     const runtime = initialRuntimes();
     runtime['tungyuan'].used.R = 4; // 東元已滿
     const hs = computePlan(input({ patients: patients({ R: 6 }), runtime })).suggestions.map((s) => short(s.hospitalId));
-    expect(hs[0]).toBe('新竹中醫大');
-    expect(hs).not.toContain('東元醫院');
-    expect(hs).toEqual(expect.arrayContaining(['新竹臺大']));
+    expect(hs[0]).toBe('新竹中國');
+    expect(hs).not.toContain('竹北東元');
+    expect(hs).toEqual(expect.arrayContaining(['新竹台大']));
   });
 
   it('中醫大新竹也滿時，下一位紅傷送新竹市重度級', () => {
@@ -98,11 +98,11 @@ describe('紅傷轉向順序', () => {
     runtime['tungyuan'].used.R = 4;
     runtime['cmuh-hc'].used.R = 3;
     const plan = computePlan(input({ patients: patients({ R: 1 }), runtime }));
-    expect(['新竹臺大', '新竹馬偕']).toContain(short(plan.suggestions[0].hospitalId));
+    expect(['新竹台大', '新竹馬偕']).toContain(short(plan.suggestions[0].hospitalId));
     expect(plan.suggestions[0].warnings.map((w) => w.kind)).not.toContain('crossCounty');
   });
 
-  it('竹北附近重度級都滿時，就近送中度級（臺大生醫）並標示「滿載轉向」', () => {
+  it('竹北附近重度級都滿時，就近送中度級（生醫台大）並標示「滿載轉向」', () => {
     const runtime = initialRuntimes();
     runtime['tungyuan'].used.R = 4;
     runtime['cmuh-hc'].used.R = 3;
@@ -110,7 +110,7 @@ describe('紅傷轉向順序', () => {
     runtime['mackay-hc'].used.R = 4;
     const plan = computePlan(input({ patients: patients({ R: 1 }), runtime }));
     const s = plan.suggestions[0];
-    expect(short(s.hospitalId)).toBe('臺大生醫');
+    expect(short(s.hospitalId)).toBe('生醫台大');
     expect(s.idealHospitalId).not.toBe(s.hospitalId);
     expect(s.warnings.map((w) => w.kind)).toContain('diverted');
   });
@@ -130,7 +130,7 @@ describe('化災事件', () => {
     );
     const hs = plan.suggestions.map((s) => short(s.hospitalId));
     expect(hs).toHaveLength(4);
-    for (const h of hs) expect(['東元醫院', '湖口仁慈']).toContain(h);
+    for (const h of hs) expect(['竹北東元', '湖口仁慈']).toContain(h);
     expect(plan.suggestions[0].warnings.map((w) => w.kind)).toContain('hazmatHospital');
   });
 
@@ -268,7 +268,7 @@ describe('分散送醫（發牌）', () => {
     const plan = computePlan(input({ patients: patients({ R: 8 }), vehicles: vehicles(4), area: '' }));
     const hs = plan.suggestions.map((s) => short(s.hospitalId));
     expect(new Set(hs.slice(0, 4)).size).toBe(4);
-    expect(hs.slice(4)).toContain('東元醫院');
+    expect(hs.slice(4)).toContain('竹北東元');
   });
 
   it('分散只是避免集中，不會因此把綠傷送重度級', () => {
@@ -341,7 +341,7 @@ describe('後送官自選病人：建議醫院', () => {
   it('紅傷建議以重度級／外傷重度醫院在前，已收病人較多者往後', () => {
     const ps = patients({ R: 1 });
     const r1 = computePlan({ ...input({ patients: ps }), rankFor: [ps[0].id] }).ranking!;
-    expect(['東元醫院', '新竹中醫大']).toContain(short(r1[0].hospitalId));
+    expect(['竹北東元', '新竹中國']).toContain(short(r1[0].hospitalId));
     expect(r1[0].preferred && r1[0].fits).toBe(true);
     const runtime = initialRuntimes();
     runtime[r1[0].hospitalId].used.R = 2;
@@ -401,8 +401,8 @@ describe('各分隊常送醫院', () => {
     expect(first('湖口', 'Y')).toBe('湖口仁慈');
   });
   it('竹北、新埔送竹北的醫院', () => {
-    expect(['東元醫院', '新竹中醫大', '臺大生醫']).toContain(first('竹北', 'Y'));
-    expect(['東元醫院', '新竹中醫大', '臺大生醫']).toContain(first('新埔', 'Y'));
+    expect(['竹北東元', '新竹中國', '生醫台大']).toContain(first('竹北', 'Y'));
+    expect(['竹北東元', '新竹中國', '生醫台大']).toContain(first('新埔', 'Y'));
   });
   it('關西：桃園國軍優先，其次東元、台大生醫竹北', () => {
     for (const c of ['R', 'Y', 'G'] as Color[]) expect(first('關西', c)).toBe('桃園國軍');
@@ -410,12 +410,12 @@ describe('各分隊常送醫院', () => {
   it('關西第 2 位紅傷（桃園國軍已收）改送東元或台大生醫', () => {
     const plan = computePlan(input({ at: '關西', patients: patients({ R: 2 }) }));
     expect(short(plan.suggestions[0].hospitalId)).toBe('桃園國軍');
-    expect(['東元醫院', '臺大生醫']).toContain(short(plan.suggestions[1].hospitalId));
+    expect(['竹北東元', '生醫台大']).toContain(short(plan.suggestions[1].hospitalId));
   });
   it('竹東與山區：輕症送竹東兩院、重症送東元', () => {
     for (const at of ['竹東', '尖石', '五峰', '橫山']) {
-      expect(['竹東榮總', '竹東台大']).toContain(first(at, 'G'));
-      expect(first(at, 'R')).toBe('東元醫院');
+      expect(['新竹北榮', '竹東台大']).toContain(first(at, 'G'));
+      expect(first(at, 'R')).toBe('竹北東元');
     }
   });
 });

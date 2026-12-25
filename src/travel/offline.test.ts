@@ -46,7 +46,7 @@ describe('回報文字', () => {
     expect(txt).toContain('• 事件類型：化災＋火災');
     expect(txt).toContain('• 地點：湖口');
     expect(txt).toContain('• 事件經過：12 分');
-    expect(txt).toContain('• 各院收治：東元醫院 紅1');
+    expect(txt).toContain('• 各院收治：竹北東元 紅1');
     expect(txt).toContain('• 待後送：綠1');
     // 沒有的事情不寫
     expect(txt).not.toContain('黃0');

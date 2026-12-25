@@ -6,7 +6,7 @@ const it0 = (p: Partial<RosterItem>): RosterItem => ({ cat: '指導醫師', name
 
 describe('指導醫師名冊', () => {
   it('區域：有填用填的；沒填依醫院縣市；縣府單位歸竹縣', () => {
-    expect(areaOf(it0({ org: '東元醫院' }))).toBe('竹縣');
+    expect(areaOf(it0({ org: '竹北東元' }))).toBe('竹縣');
     expect(areaOf(it0({ org: '新竹馬偕' }))).toBe('竹市');
     expect(areaOf(it0({ org: '新竹縣政府衛生局' }))).toBe('竹縣');
     expect(areaOf(it0({ org: '新竹馬偕', area: '竹縣' }))).toBe('竹縣');
@@ -39,12 +39,20 @@ describe('名冊醫院名稱比對（台／臺、簡稱）', () => {
   const it2 = (org: string) => areaOf({ cat: '指導醫師', name: 'x', title: '', org, area: '', phone: '', note: '' });
   it.each([
     ['台大新竹生醫', '竹縣'],
-    ['臺大生醫', '竹縣'],
+    ['生醫台大', '竹縣'],
     ['竹東台大', '竹縣'],
     ['台大新竹分院', '竹市'],
-    ['新竹臺大', '竹市'],
-    ['東元醫院', '竹縣'],
+    ['新竹台大', '竹市'],
+    ['竹北東元', '竹縣'],
     ['新竹馬偕', '竹市'],
     ['新竹縣衛生局', '竹縣'],
   ])('%s → %s', (org, area) => expect(it2(org)).toBe(area));
+});
+
+describe('業務單位指定的醫院簡稱', () => {
+  const area = (org: string) => areaOf({ cat: '指導醫師', name: 'x', title: '', org, area: '', phone: '', note: '' });
+  it('竹縣 6 家、竹市 6 家都正確分區', () => {
+    for (const o of ['竹北東元', '生醫台大', '新竹中國', '竹東台大', '新竹北榮', '湖口仁慈']) expect(area(o)).toBe('竹縣');
+    for (const o of ['新竹台大', '新竹馬偕', '新竹兒醫', '新竹國泰', '新竹國軍', '新竹南門']) expect(area(o)).toBe('竹市');
+  });
 });

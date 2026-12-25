@@ -119,7 +119,7 @@ describe('更正車趟（R3）', () => {
     expect(d.vehicles.find((v) => v.id === 'b')).toMatchObject({ status: 'transport', trips: 1, returnAt: NOW + 60 * MIN });
     expect(d.runtime['tungyuan'].used.R).toBe(0);
     expect(d.runtime['mackay-hc'].used.R).toBe(1);
-    expect(d.log.at(-1)!.text).toBe('更正車趟：紅1-A 竹北91 ➔ 東元醫院 改為 竹北92 ➔ 新竹馬偕｜原因：登錄錯誤');
+    expect(d.log.at(-1)!.text).toBe('更正車趟：紅1-A 竹北91 ➔ 竹北東元 改為 竹北92 ➔ 新竹馬偕｜原因：登錄錯誤');
   });
 });
 
