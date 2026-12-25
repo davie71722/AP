@@ -112,6 +112,29 @@ export interface Patient {
   personal?: Personal;
 }
 
+export type PointKind = 'staging' | 'loading' | 'triage' | 'morgue';
+export interface ScenePoint {
+  lat: number;
+  lng: number;
+  /** 位置說明，如「收費站南側空地」 */
+  note?: string;
+  at: number;
+}
+export const POINT_KINDS: { id: PointKind; name: string; icon: string; hint: string }[] = [
+  { id: 'staging', name: '救護車集結區', icon: '🅿️', hint: '到場救護車先到這裡待命' },
+  { id: 'loading', name: '裝載區（後送出口）', icon: '🚑', hint: '病人在這裡上車' },
+  { id: 'triage', name: '檢傷區', icon: '🏷️', hint: '傷患集中檢傷處' },
+  { id: 'morgue', name: '黑牌暫置區', icon: '⚫', hint: '黑牌暫置與看守' },
+];
+
+/** 化學物質文字：「氯氣（UN 1017）」 */
+export function hazmatText(h?: { name?: string; un?: string }): string {
+  const n = h?.name?.trim();
+  const un = h?.un?.trim().replace(/^UN\s*/i, '');
+  if (!n && !un) return '';
+  return `${n ?? ''}${un ? `${n ? '（' : ''}UN ${un}${n ? '）' : ''}` : ''}`;
+}
+
 export interface Personal {
   name?: string;
   age?: string;
@@ -316,6 +339,12 @@ export interface Incident {
   mci?: { at: number; by: 'count' | 'predicted' | 'special'; approver?: string };
   /** 留在現場協助照顧的救護員（從救護車留下，不隨車離開） */
   helpers?: { id: string; fromId: string; fromName: string; kind: 'emt2' | 'emtp'; at: number }[];
+  /** 動線點位：救護車集結區、裝載區、檢傷區、黑牌暫置區 */
+  points?: Partial<Record<PointKind, ScenePoint>>;
+  /** 化災：化學物質名稱與 UN 編號（帶入通報醫院、發車分享） */
+  hazmat?: { name?: string; un?: string };
+  /** 後送官檢核表：手動勾選的項目與時間 */
+  checklist?: Record<string, number>;
   /** 預告：還有傷患將救出（第二波），全部救出後清除 */
   expected?: { n: number; R: number; Y: number; at: number; note?: string } | null;
   /** 通報與啟動：衛生局、EOC 等已通報時間與操作者 */

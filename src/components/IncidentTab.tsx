@@ -1,3 +1,4 @@
+import { useSync } from '../sync/client';
 import { useEffect, useState, type ReactNode } from 'react';
 import { TravelButton } from './TravelButton';
 import { leave } from '../sync/client';
@@ -5,7 +6,7 @@ import { INCIDENT_TYPES } from '../data/incidentTypes';
 import { googleMapsUrl, mapsShortLink, parseCoords, pinLocation, shareName } from '../data/geo';
 import { FREEWAY_SEGMENTS, TOWNSHIPS } from '../data/places';
 import { mapServiceConfigured, resolveShortLink, searchPlaces, type PlaceHit } from '../travel/routes';
-import { caseMissing, type IncidentLocation } from '../types';
+import { caseMissing, type IncidentLocation, hazmatText } from '../types';
 import { useStore } from '../store/store';
 import { CaseComposites, DoubleTapButton, ShareButtons, Stepper } from './common';
 import { useStoredComposites } from './Photos';
@@ -13,6 +14,37 @@ import { deleteArchive, isDrillArchive, listArchives, type ArchiveRow } from '..
 import type { Persisted } from '../store/store';
 import { buildSummary, download } from '../report/report';
 import { fmtClock } from '../engine/actions';
+
+/** 化災：化學物質名稱與 UN 編號（帶入通報醫院與發車分享，讓醫院先準備除污與解毒） */
+export function HazmatInput() {
+  const hz = useStore((s) => s.incident.hazmat);
+  const setHazmat = useStore((s) => s.setHazmat);
+  const logHazmat = useStore((s) => s.logHazmat);
+  const viewOnly = useSync((s) => s.role === 'view');
+  return (
+    <div className="hazmat-input">
+      <div className="tr-sub">☣️ 化學物質（會帶入通報醫院與發車分享）</div>
+      <div className="hazmat-row">
+        <input
+          value={hz?.name ?? ''}
+          placeholder="名稱（例：氯氣、氨）"
+          disabled={viewOnly}
+          onChange={(e) => setHazmat({ name: e.target.value.slice(0, 40) })}
+          onBlur={logHazmat}
+        />
+        <input
+          value={hz?.un ?? ''}
+          placeholder="UN 編號"
+          inputMode="numeric"
+          disabled={viewOnly}
+          onChange={(e) => setHazmat({ un: e.target.value.replace(/[^\dA-Za-z ]/g, '').slice(0, 8) })}
+          onBlur={logHazmat}
+        />
+      </div>
+      {!hazmatText(hz) && <p className="warn-line small-line">⚠ 尚未填寫：醫院需要知道物質才能準備除污與解毒劑</p>}
+    </div>
+  );
+}
 
 /** 第一次使用：四步驟說明（案件開始前顯示，可永久隱藏） */
 function FirstUseGuide() {
@@ -132,6 +164,7 @@ export function IncidentTab() {
             </button>
           ))}
         </div>
+        {incident.types.includes('hazmat') && <HazmatInput />}
       </section>
 
       <section className="section">

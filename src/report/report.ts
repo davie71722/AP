@@ -1,3 +1,4 @@
+import { googleMapsUrl } from '../data/geo';
 import { debriefLines, type TrackSample } from './debrief';
 import { computeNotices, noticeLine } from '../engine/notices';
 // 回報文字與匯出（規格書 9.5）
@@ -6,7 +7,7 @@ import { audit } from '../security/consent';
 import { entryName, keyFlags } from '../data/trauma';
 import { INCIDENT_TYPE_BY_ID } from '../data/incidentTypes';
 import { fmtClock } from '../engine/actions';
-import { caseTitle, COLOR_NAME, injuryText, otherVehicleName, RED_CLASSES, trapText, TRIAGE_NAMES, type HospitalRuntime, type Incident, type Patient, type Vehicle } from '../types';
+import { caseTitle, COLOR_NAME, injuryText, otherVehicleName, RED_CLASSES, trapText, TRIAGE_NAMES, type HospitalRuntime, type Incident, type Patient, type Vehicle, hazmatText, POINT_KINDS } from '../types';
 
 export function elapsedMin(incident: Incident, now: number): number {
   return incident.startAt ? Math.max(0, Math.floor((now - incident.startAt) / 60000)) : 0;
@@ -56,6 +57,27 @@ function trappedList(patients: Patient[]): Patient[] {
   return patients.filter((p) => p.trapped || p.extricatedAt);
 }
 
+/** 動線點位（回報用）：說明＋Google 地圖連結 */
+export function pointItems(incident: Pick<Incident, 'points'>): [string, string][] {
+  return POINT_KINDS.filter((k) => incident.points?.[k.id]).map((k) => {
+    const pt = incident.points![k.id]!;
+    return [k.name, `${pt.note?.trim() ? `${pt.note.trim()} ` : ''}${googleMapsUrl(pt.lat, pt.lng)}`];
+  });
+}
+
+/** 動線點位分享文字（傳給到場救護車、指揮群組） */
+export function pointsShareText(incident: Incident): string {
+  const items = pointItems(incident);
+  if (!items.length) return '';
+  return [
+    `${incident.drill ? '【演練】' : ''}【救護車動線】${caseTitle({ ...incident, drill: false })}${incident.location ? `｜${incident.location.label}` : ''}`,
+    ...POINT_KINDS.filter((k) => incident.points?.[k.id]).map((k) => {
+      const pt = incident.points![k.id]!;
+      return `${k.icon} ${k.name}${pt.note?.trim() ? `：${pt.note.trim()}` : ''}\n${googleMapsUrl(pt.lat, pt.lng)}`;
+    }),
+  ].join('\n');
+}
+
 /** 一趟車的「通報醫院」文字（每趟一鍵複製） */
 export function hospitalNotice(ps: Patient[], vehicle: Vehicle | undefined, incident: Incident): string {
   if (!ps.length) return '';
@@ -72,6 +94,7 @@ export function hospitalNotice(ps: Patient[], vehicle: Vehicle | undefined, inci
     ['案件', caseTitle(incident)],
     ['車號', vehicle?.name ?? (p0.byDuty ? otherVehicleName(p0) : '')],
     ['事件類型', types],
+    ['化學物質', hazmatText(incident.hazmat)],
     ['地點', incident.location?.label ?? ''],
     ['出發', p0.sentAt ? fmtClock(p0.sentAt) : ''],
     ['預估抵院', p0.arriveAt ? fmtClock(p0.arriveAt) : ''],
@@ -136,7 +159,9 @@ export function buildReport(
     ['回報時間', `${date} ${fmtClock(now)}`],
     ['事件經過', incident.startAt ? `${elapsedMin(incident, now)} 分（${fmtClock(incident.startAt)} 開始）` : ''],
     ['事件類型', types],
+    ['化學物質', hazmatText(incident.hazmat)],
     ['地點', incident.location?.label ?? ''],
+    ...pointItems(incident),
     ['大隊抵達', incident.milestones?.['大隊抵達'] ? fmtClock(incident.milestones['大隊抵達']) : ''],
     ['傷患總數', patients.length ? `${patients.length}（${colors(() => true)}）` : ''],
     ['人數核對', headcountText(patients, N.K)],
@@ -177,14 +202,15 @@ export function briefInjury(p: Patient): string {
 }
 
 /** 確認發車後分享（LINE）：車輛、醫院、ETA、每位傷患的檢傷與精簡傷勢 */
-export function dispatchShareText(ps: Patient[], vehicles: Vehicle[], incident?: Pick<Incident, 'name' | 'date' | 'drill'>): string {
+export function dispatchShareText(ps: Patient[], vehicles: Vehicle[], incident?: Pick<Incident, 'name' | 'date' | 'drill'> & Partial<Pick<Incident, 'hazmat'>>): string {
   if (!ps.length) return '';
   const p0 = ps[0];
   const v = p0.vehicleId ? vehicles.find((x) => x.id === p0.vehicleId)?.name : p0.byDuty ? otherVehicleName(p0) : '';
   const h = p0.hospitalId ? HOSPITAL_BY_ID[p0.hospitalId]?.short : '未定醫院';
   const name = incident?.name?.trim();
   const head = `${incident?.drill ? '【演練】' : ''}【發車】${name ? `${name}｜` : ''}${v ?? ''} ➔ ${h}${p0.arriveAt ? `｜ETA ${fmtClock(p0.arriveAt)}` : ''}${p0.sentAt ? `（${fmtClock(p0.sentAt)} 出發）` : ''}`;
-  return [head, ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`)].join('\n');
+  const hz = hazmatText(incident?.hazmat);
+  return [head, ...(hz ? [`• 化學物質：${hz}`] : []), ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`)].join('\n');
 }
 
 /** 合成照片下方的病人資訊 */
@@ -295,6 +321,7 @@ export function buildSummary(
     ['案件', caseTitle(incident)],
     [incident.endAt ? '結束時間' : '統計時間', `${date} ${fmtClock(end)}`],
     ['事件類型', incident.types.map((t) => INCIDENT_TYPE_BY_ID[t]?.name).join('＋')],
+    ['化學物質', hazmatText(incident.hazmat)],
     ['地點', incident.location?.label ?? ''],
     ['時間軸', `${timeline.join('、')}${mins ? `（歷時 ${mins} 分）` : ''}`],
     ['傷患總數', patients.length ? `${patients.length}（${colors(patients)}）` : ''],

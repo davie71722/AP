@@ -1090,3 +1090,36 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 .guide { border-color: var(--blue); }
 .guide-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
 .guide-steps li { line-height: 1.45; }
+/* 化災化學物質 */
+.hazmat-input { margin-top: 10px; }
+.hazmat-row { display: grid; grid-template-columns: 1fr 7.5rem; gap: 6px; }
+.hazmat-row input { min-height: 2.75rem; padding: 0 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; min-width: 0; }
+/* 救護車動線與地圖 */
+.points-sec h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.map-toggle { margin-left: auto; }
+.pick-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.pick-hint { margin: 0 0 6px; color: var(--blue); font-weight: 700; }
+.map-wrap { margin-bottom: 8px; }
+.map-box { height: min(20rem, 55vh); border-radius: 12px; border: 2px solid var(--line); overflow: hidden; z-index: 0; }
+.map-box.picking { border-color: var(--blue); cursor: crosshair; }
+.map-note { margin: 4px 0 0; }
+.map-pin { background: none; border: 0; }
+.map-pin .mp-ic { display: inline-block; font-size: 1.25rem; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.map-pin .mp-lb { display: inline-block; margin-left: 2px; padding: 1px 5px; border-radius: 6px; background: rgba(255,255,255,.92); color: #111; font-size: 0.75rem; font-weight: 800; white-space: nowrap; vertical-align: top; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.map-pin.mp-incident .mp-lb { background: #ffdddd; }
+.map-pin.mp-point .mp-lb { background: #dbeafe; }
+.map-pin.mp-closed { opacity: 0.5; }
+.point-list { display: grid; gap: 8px; }
+.point-row { border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--panel2); }
+.point-row.set { border-color: var(--blue); }
+.pt-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pt-set { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; margin-top: 6px; align-items: center; }
+.pt-set input { min-height: 2.5rem; padding: 0 8px; border-radius: 8px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; min-width: 0; }
+/* 後送官檢核表 */
+.checklist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.checklist li { display: flex; gap: 8px; align-items: flex-start; }
+.checklist li.ok .ck-text { color: var(--muted); }
+.ck-btn { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 8px; border: 2px solid var(--line); background: var(--panel2); color: var(--text); font-size: 1.125rem; font-weight: 900; }
+.checklist li.ok .ck-btn { border-color: var(--green); color: var(--green); }
+.ck-text { line-height: 1.4; padding-top: 0.45rem; }
+.ck-how { display: block; }

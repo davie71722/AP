@@ -52,8 +52,7 @@ import {
   type TravelState,
   type Vehicle,
   type VehicleStatus,
-  type Wound,
-} from '../types';
+  type Wound, POINT_KINDS, hazmatText, type PointKind, type ScenePoint } from '../types';
 import { keepForColor, type TraumaEntry } from '../data/trauma';
 import { audit, operatorName } from '../security/consent';
 import { deleteDrillArchives, deletePatientMedia, getArchive, loadLatestSnapshot, loadSettingsPref, putArchive, saveSettingsPref, saveSnapshot, saveSnapshotBackup, type ArchiveRow } from './db';
@@ -216,6 +215,16 @@ interface Store extends Persisted {
   setDeathConfirmed(id: string, confirmed: boolean): void;
   /** 黑牌暫置區位置、看守人員（輸入中不記錄） */
   setMorgue(p: { location?: string; guard?: string }): void;
+  /** 設定動線點位（GPS、地圖點選或同事發地點） */
+  setPoint(kind: PointKind, p: { lat: number; lng: number; note?: string }, how: string): void;
+  /** 修改點位說明（不記入案件經過，離開輸入框時再記） */
+  setPointNote(kind: PointKind, note: string): void;
+  logPointNote(kind: PointKind): void;
+  clearPoint(kind: PointKind): void;
+  setHazmat(p: { name?: string; un?: string }): void;
+  logHazmat(): void;
+  /** 後送官檢核表：手動勾選／取消 */
+  toggleCheck(id: string, label: string): void;
   /** 黑牌暫置區資料寫入案件經過（輸入完成時） */
   logMorgue(): void;
   dutyTransport(id: string, hid: string | undefined): void;
@@ -994,6 +1003,51 @@ export const useStore = create<Store>((set, get) => {
     markReassessed: (id) => applyDomain(markReassessedDomain(domain(), id, Date.now())),
     setPolice: (id, handed, to) => applyDomain(setPoliceDomain(domain(), id, handed, Date.now(), to)),
     setDeathConfirmed: (id, confirmed) => applyDomain(setDeathConfirmedDomain(domain(), id, confirmed, Date.now())),
+    setPoint: (kind, p, how) => {
+      const name = POINT_KINDS.find((k) => k.id === kind)?.name ?? kind;
+      const old = get().incident.points?.[kind];
+      const pt: ScenePoint = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6), note: p.note ?? old?.note, at: Date.now() };
+      set((s) => ({ incident: { ...s.incident, points: { ...(s.incident.points ?? {}), [kind]: pt } } }));
+      log(`${name}：${old ? '改設' : '設定'}（${how}）${pt.note ? `｜${pt.note}` : ''}`);
+    },
+    setPointNote: (kind, note) => {
+      const old = get().incident.points?.[kind];
+      if (!old) return;
+      set((s) => ({ incident: { ...s.incident, points: { ...(s.incident.points ?? {}), [kind]: { ...old, note: note.slice(0, 40) } } } }));
+    },
+    logPointNote: (kind) => {
+      const pt = get().incident.points?.[kind];
+      const name = POINT_KINDS.find((k) => k.id === kind)?.name ?? kind;
+      const text = `${name}說明：${pt?.note?.trim() ?? ''}`;
+      const last = [...get().incident.log].reverse().find((l) => l.text.startsWith(`${name}說明：`));
+      if (pt?.note?.trim() && last?.text !== text) log(text);
+    },
+    clearPoint: (kind) => {
+      const name = POINT_KINDS.find((k) => k.id === kind)?.name ?? kind;
+      if (!get().incident.points?.[kind]) return;
+      set((s) => {
+        const points = { ...(s.incident.points ?? {}) };
+        delete points[kind];
+        return { incident: { ...s.incident, points } };
+      });
+      log(`${name}：清除`);
+    },
+    setHazmat: (p) => set((s) => ({ incident: { ...s.incident, hazmat: { ...(s.incident.hazmat ?? {}), ...p } } })),
+    logHazmat: () => {
+      const t = hazmatText(get().incident.hazmat);
+      const last = [...get().incident.log].reverse().find((l) => l.text.startsWith('化學物質：'));
+      if (t && last?.text !== `化學物質：${t}`) log(`化學物質：${t}`);
+    },
+    toggleCheck: (id, label) => {
+      const on = !get().incident.checklist?.[id];
+      set((s) => {
+        const checklist = { ...(s.incident.checklist ?? {}) };
+        if (on) checklist[id] = Date.now();
+        else delete checklist[id];
+        return { incident: { ...s.incident, checklist } };
+      });
+      log(`${on ? '✔ 完成' : '↶ 取消'}：${label}`);
+    },
     setMorgue: (p) =>
       set((s) => ({ incident: { ...s.incident, morgue: { ...(s.incident.morgue ?? {}), ...p } } })),
     logMorgue: () => {
@@ -1236,7 +1290,7 @@ export function noteRemote(
     const runtime = { ...snap.runtime };
     for (const hid of Object.keys(next.runtime)) if (prev.runtime[hid] !== next.runtime[hid]) runtime[hid] = next.runtime[hid];
     const incident = { ...snap.incident };
-    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected', 'helpers'] as const) {
+    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected', 'helpers', 'points', 'hazmat', 'checklist'] as const) {
       if (prev.incident[f] !== next.incident[f]) (incident as unknown as Record<string, unknown>)[f] = next.incident[f];
     }
     incident.log = [...snap.incident.log, ...newLog].sort((a, b) => a.at - b.at);
