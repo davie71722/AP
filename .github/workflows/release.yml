@@ -1,0 +1,65 @@
+# 發布版本頁：package.json 的版本號改變時，自動建立 v<版本> 標籤與 GitHub 版本頁（Release）
+# 版本說明取自 docs/RELEASE-v<主版號.次版號>.md；附上單一檔案版網頁（可離線開啟）。
+name: Release
+
+on:
+  push:
+    branches: [claude/affectionate-faraday-a4qz97, main]
+    paths: ['package.json', 'docs/RELEASE-*.md', '.github/workflows/release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 讀取版本號
+        id: v
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "notes=docs/RELEASE-v${V%.*}.md" >> "$GITHUB_OUTPUT"
+
+      - name: 已有此版本就略過
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
+            echo "v${{ steps.v.outputs.version }} 已存在，略過"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.exists.outputs.skip == 'false'
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: 測試並建置單一檔案版
+        if: steps.exists.outputs.skip == 'false'
+        run: |
+          npm ci
+          npx tsc --noEmit -p . && npx vitest run
+          npm run build:gas
+          cp gas/index.html "mci-helper-v${{ steps.v.outputs.version }}.html"
+
+      - name: 建立標籤與版本頁
+        if: steps.exists.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          NOTES="${{ steps.v.outputs.notes }}"
+          [ -f "$NOTES" ] || NOTES=README.md
+          gh release create "v$V" "mci-helper-v$V.html" \
+            --target "$GITHUB_SHA" \
+            --title "竹縣大傷後送小幫手 v$V（試辦版）" \
+            --notes-file "$NOTES"
+          echo "已建立 v$V：$(gh release view "v$V" --json url -q .url)"
