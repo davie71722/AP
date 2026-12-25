@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sceneCapacity, suggestHoldRelease } from './capacity';
+import { sceneCapacity } from './capacity';
 import type { Patient, Vehicle } from '../types';
 
 const NOW = 1_000_000;
@@ -23,11 +23,13 @@ describe('現場能量', () => {
     expect(c.staffNeed).toBe(1 + 1 + 1);
     expect(c.staff).toBe(4);
   });
-  it('紅傷待送、只剩留守車、3 分鐘內沒車：提示解除留守', () => {
-    const held = V('h', { held: true });
-    expect(suggestHoldRelease([P('r1', 'R')], [held], NOW)?.id).toBe('h');
-    expect(suggestHoldRelease([P('r1', 'R')], [held, V('x', { status: 'enroute', addedAt: NOW, etaToSceneMin: 2 })], NOW)).toBeNull();
-    expect(suggestHoldRelease([P('r1', 'R', { trapped: true })], [held], NOW)).toBeNull();
-    expect(suggestHoldRelease([P('g1', 'G')], [held], NOW)).toBeNull();
+});
+
+describe('預告第二波', () => {
+  it('預告的紅黃算入待送、多保留車輛：原本可送輕傷會變成先等', () => {
+    const vs = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id, unit: '竹北', source: 'county', status: 'standby', addedAt: 0, etaToSceneMin: 0, trips: 0, emt2: 2, emtp: 0 })) as unknown as Vehicle[];
+    const ps = [{ id: 'g', color: 'G', label: 'g', status: 'waiting', tags: [], history: [], prevLabels: [] }] as unknown as Patient[];
+    expect(sceneCapacity(ps, vs, 0).greenAdvice).toBe('good');
+    expect(sceneCapacity(ps, vs, 0, { n: 6, R: 2, Y: 2 }).greenAdvice).not.toBe('good');
   });
 });

@@ -1,3 +1,4 @@
+import { debriefLines, type TrackSample } from './debrief';
 import { computeNotices, noticeLine } from '../engine/notices';
 // 回報文字與匯出（規格書 9.5）
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
@@ -139,6 +140,7 @@ export function buildReport(
     ['大隊抵達', incident.milestones?.['大隊抵達'] ? fmtClock(incident.milestones['大隊抵達']) : ''],
     ['傷患總數', patients.length ? `${patients.length}（${colors(() => true)}）` : ''],
     ['人數核對', headcountText(patients, N.K)],
+    ['預告傷患', incident.expected ? `還有 ${incident.expected.n} 名將救出${incident.expected.R || incident.expected.Y ? `（紅 ${incident.expected.R}、黃 ${incident.expected.Y}）` : ''}` : ''],
     ['通報', noticeLine(computeNotices(incident, patients, runtime, false), fmtClock)],
     ['黑牌區', morgueText(incident, patients, N.K)],
     ['受困中', join(patients.filter((p) => p.trapped).map((p) => p.label))],
@@ -146,7 +148,6 @@ export function buildReport(
     ['待後送', colors((p) => p.status === 'waiting', ['R', 'Y', 'G'])],
     [`待送${N.R}分類`, join(RED_CLASSES.map((rc) => { const n = redW.filter((p) => p.redClass === rc.id).length; return n ? `${rc.id}${n}` : ''; }), ' ')],
     ['檢傷升級為紅傷', upgraded.length ? `${upgraded.length} 位（${upgraded.join('、')}）` : ''],
-    ['紅傷現場等待', redWaitText(patients, now)],
     ['其他車輛', String(patients.filter((p) => p.byDuty).length || '')],
     ['自行離開', String(patients.filter((p) => p.status === 'left').length || '')],
     ['車輛', join([vs('standby', '現場待命'), held ? `留守 ${held}` : '', vs('transport', '運送中'), vs('enroute', '趕赴中'), vs('decon', '待除污')])],
@@ -246,6 +247,8 @@ export function buildSummary(
   vehicles: Vehicle[],
   runtime: Record<string, HospitalRuntime>,
   now: number,
+  /** 事後檢討時間軸取樣（有就附數據） */
+  track?: TrackSample[],
 ): string {
   const N = TRIAGE_NAMES[incident.settings.triageSystem ?? 'START'];
   const f = (name: string, n: number) => `${n}${/\d$/.test(name) ? ' ' : ''}${name}`;
@@ -304,7 +307,6 @@ export function buildSummary(
     [N.K, black.length ? `${black.length}（${black.map((p) => `${p.label}${p.policeAt ? ` ${fmtClock(p.policeAt)} 移交${p.handoverTo ?? '警方'}` : ' 待移交'}${p.deathConfirmed ? '・死亡已確認' : ''}`).join('、')}）` : ''],
     ['黑牌暫置區', black.length ? [incident.morgue?.location?.trim(), incident.morgue?.guard?.trim() && `看守 ${incident.morgue.guard.trim()}`].filter(Boolean).join('｜') : ''],
     ['檢傷升級為紅傷', upgraded.length ? `${upgraded.length} 位（${upgraded.join('、')}）` : ''],
-    ['紅傷現場等待', redWaitText(patients, end)],
     ['各院收治', perHospital.join('；')],
     ['救護車', trips.length ? `${trips.length} 台、共 ${vehicles.reduce((n, v) => n + v.trips, 0)} 趟（${trips.join('、')}）` : ''],
     ['滿載醫院', full.join('、')],
@@ -324,6 +326,8 @@ export function buildSummary(
       return `${p.label}｜${where}${inj ? `｜${inj}` : ''}`;
     });
   if (detail.length) lines.push('', '【傷患明細】', ...detail);
+  // 事後檢討數據：註明 AI 系統自動產生與計算，僅供參考，只列數據
+  lines.push('', ...debriefLines(track ?? [], patients, end));
   return lines.join('\n');
 }
 

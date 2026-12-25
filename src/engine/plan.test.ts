@@ -193,7 +193,7 @@ describe('化災事件', () => {
 describe('車輛折返', () => {
   it('3 台車、8 位傷患：產生第 2、3 趟折返', () => {
     const plan = computePlan(
-      input({ patients: patients({ R: 2, Y: 3, G: 3 }), vehicles: vehicles(3), settings: { greensPerVehicle: 1, yellowPlusGreen: false } }),
+      input({ patients: patients({ R: 2, Y: 3, G: 3 }), vehicles: vehicles(3), settings: { greensPerVehicle: 1, yellowPlusGreen: false, redPlusGreen: false } }),
     );
     expect(plan.suggestions).toHaveLength(8);
     const trips = plan.suggestions.map((s) => s.tripNo);
@@ -359,11 +359,13 @@ describe('後送官自選病人：建議醫院', () => {
 });
 
 describe('組車順序', () => {
-  it('先送紅傷，再來黃傷併載一位綠傷，其餘綠傷兩位一車', () => {
+  it('兩人一車：紅傷加 1 綠、黃傷加 1 綠，其餘綠傷最多 3 位一車（紅黃不同車）', () => {
     const ps = patients({ R: 1, Y: 2, G: 4 });
     const plan = computePlan(input({ patients: ps, vehicles: vehicles(10) }));
     const colorsOf = (ids: string[]) => ids.map((id) => ps.find((p) => p.id === id)!.color).join('');
-    expect(plan.suggestions.map((s) => colorsOf(s.patientIds))).toEqual(['R', 'YG', 'YG', 'GG']);
+    expect(plan.suggestions.map((s) => colorsOf(s.patientIds))).toEqual(['RG', 'YG', 'YG', 'G']);
+    const more = patients({ G: 7 });
+    expect(computePlan(input({ patients: more, vehicles: vehicles(10) })).suggestions.map((s) => s.patientIds.length)).toEqual([3, 3, 1]);
     // 同車黃＋綠分別計入該院黃、綠量能
     const yg = plan.suggestions[1];
     expect(plan.simulatedUse[yg.hospitalId].G).toBeGreaterThanOrEqual(1);
@@ -500,5 +502,21 @@ describe('通報與啟動', () => {
     expect(big.filter((n) => n.due).map((n) => n.id)).toEqual(['health', 'eoc', 'outbeds']);
     expect(big.find((n) => n.id === 'health')!.doneAt).toBe(5);
     expect(big.find((n) => n.id === 'outbeds')!.reason).toContain('紅傷待送 25');
+  });
+});
+
+describe('上車規則', () => {
+  it('一車最多 3 名、紅傷一車一名且不與黃同車、紅傷最多加 1 綠、黑牌不派車', async () => {
+    const { loadProblem } = await import('./loading');
+    const c = (s: string) => [...s].map((color) => ({ color }));
+    expect(loadProblem(c('RG'))).toBeNull();
+    expect(loadProblem(c('YG'))).toBeNull();
+    expect(loadProblem(c('GGG'))).toBeNull();
+    expect(loadProblem(c('YGG'))).toBeNull();
+    expect(loadProblem(c('GGGG'))).toContain('最多 3 名');
+    expect(loadProblem(c('RY'))).toBe('紅傷不能和黃傷同車');
+    expect(loadProblem(c('RR'))).toBe('紅傷一車一名');
+    expect(loadProblem(c('RGG'))).toBe('紅傷最多加 1 名綠傷');
+    expect(loadProblem(c('K'))).toBe('黑牌不派車');
   });
 });

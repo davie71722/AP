@@ -46,14 +46,14 @@ export function TraumaPicker({
   const shown = keepForColor(value, color);
   const others = only ? [] : shown.filter((t) => !list.some((d) => d.id === t.id));
   const has = (id: string) => value.find((t) => t.id === id);
-  const useCtx = (id: string) => !!ctxSide && SIDE_KIND[id] === 'limb';
+  const appliesCtx = (id: string) => !!ctxSide && SIDE_KIND[id] === 'limb';
 
   const tapTrauma = (id: string) => {
     const d = TRAUMA_BY_ID[id];
     const cur = has(id);
-    if (!cur) return onChange([...value, { id, name: d.name, acts: [], ...(useCtx(id) ? { sides: [ctxSide!] } : {}) }]);
+    if (!cur) return onChange([...value, { id, name: d.name, acts: [], ...(appliesCtx(id) ? { sides: [ctxSide!] } : {}) }]);
     // 人形圖帶入側別：已有此傷勢時切換該側
-    if (useCtx(id)) {
+    if (appliesCtx(id)) {
       const next = toggleSide(value, id, ctxSide!);
       const t = next.find((x) => x.id === id)!;
       if ((t.sides ?? []).length) return onChange(next);
@@ -110,7 +110,7 @@ export function TraumaPicker({
     const d = TRAUMA_BY_ID[id];
     const sel = has(id);
     const kind = SIDE_KIND[id];
-    const ctxOff = sel && useCtx(id) && !(sel.sides ?? []).includes(ctxSide!);
+    const ctxOff = sel && appliesCtx(id) && !(sel.sides ?? []).includes(ctxSide!);
     return (
       <div key={id} className={`tr-item ${sel ? 'on' : ''}`}>
         <button className={`btn sm tr-name ${sel ? 'on' : ''} ${armed === `t:${id}` ? 'armed' : ''}`} onClick={() => tapTrauma(id)}>

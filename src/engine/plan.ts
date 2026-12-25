@@ -11,6 +11,7 @@ import type {
   Vehicle,
 } from '../types';
 import { RED_CLASS_ORDER, holdUnlocked } from '../types';
+import { MAX_PATIENTS_PER_CAR } from './loading';
 import { timeFactor } from '../travel/traffic';
 import { bonusApplies, missingRequirements, type CombinedRules } from './rules';
 import { WEIGHTS, type FitClass } from './weights';
@@ -262,6 +263,8 @@ export function computePlan(input: PlanInput): Plan {
     .sort(
       (a, b) =>
         COLOR_ORDER[a.color] - COLOR_ORDER[b.color] ||
+        // 同色中，已回報「處置完成、可後送」者優先
+        Number(!a.readyAt) - Number(!b.readyAt) ||
         (a.color === 'R' ? (RED_CLASS_ORDER[a.redClass ?? ''] ?? 4) - (RED_CLASS_ORDER[b.redClass ?? ''] ?? 4) : 0) ||
         a.seq - b.seq,
     );
@@ -289,15 +292,19 @@ export function computePlan(input: PlanInput): Plan {
   // 3. 組車：紅傷單獨；黃傷併載一位綠傷；其餘綠傷依每車人數分組
   const jobs: Job[] = [];
   const greens = dispatchable.filter((p) => p.color === 'G');
+  // 兩人一車效率較高：紅傷可加 1 名綠傷、黃傷可加 1 名綠傷；紅黃不同車；一車最多 3 名
   for (const p of dispatchable) {
-    if (p.color === 'R') jobs.push(makeJob('R', [p]));
-    else if (p.color === 'Y') {
+    if (p.color === 'R') {
+      const g = settings.redPlusGreen ? greens.shift() : undefined;
+      jobs.push(makeJob('R', g ? [p, g] : [p]));
+    } else if (p.color === 'Y') {
       const g = settings.yellowPlusGreen ? greens.shift() : undefined;
       jobs.push(makeJob('Y', g ? [p, g] : [p]));
     }
   }
-  for (let i = 0; i < greens.length; i += settings.greensPerVehicle) {
-    jobs.push(makeJob('G', greens.slice(i, i + settings.greensPerVehicle)));
+  const perCar = Math.max(1, Math.min(MAX_PATIENTS_PER_CAR, settings.greensPerVehicle));
+  for (let i = 0; i < greens.length; i += perCar) {
+    jobs.push(makeJob('G', greens.slice(i, i + perCar)));
   }
 
   // 4. 車輛可用時間、保留車數

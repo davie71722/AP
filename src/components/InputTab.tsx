@@ -1,3 +1,4 @@
+import { FEATURES } from '../features';
 import { lazy, Suspense, useState } from 'react';
 
 const BodyMap = lazy(() => import('./BodyMap').then((m) => ({ default: m.BodyMap })));
@@ -205,6 +206,7 @@ export function PatientChip({ p, onClick }: { p: Patient; onClick: () => void })
       {flagged && <i className="kf-dot" />}
       {due !== null && due <= 0 && <i className="re-dot" title="待再評估" />}
       {p.label}
+      {FEATURES.readyMark && p.readyAt && p.status === 'waiting' && <i className="ready-dot" title="處置完成，可後送">🚑</i>}
       {tqMax >= 0 && <small className={`tq-badge ${tqMax >= TQ_ALERT_MIN ? 'alert' : tqMax >= TQ_WARN_MIN ? 'warn' : ''}`}>TQ {tqMax}′</small>}
       {sub && <small>{sub}</small>}
     </button>
@@ -224,6 +226,7 @@ export function PatientSheet({ id, onClose }: { id: string; onClose: () => void 
   const [showMap, setShowMap] = useState(false);
   const [showTrauma, setShowTrauma] = useState(false);
   const del = useStore((s) => s.deletePatient);
+  const setReady = useStore((s) => s.setReady);
   const now = useStore((s) => s.now);
   const rules = useRules();
   if (!p) return null;
@@ -236,6 +239,11 @@ export function PatientSheet({ id, onClose }: { id: string; onClose: () => void 
         {p.prevLabels.length > 0 && <span className="muted small">原：{p.prevLabels.join('→')}</span>}
         {p.status === 'sent' && <span className="muted small">已送出 ➔ {HOSPITAL_BY_ID[p.hospitalId ?? '']?.short}</span>}
       </h2>
+      {FEATURES.readyMark && p.status === 'waiting' && p.color !== 'K' && (
+        <button className={`btn full ready-btn ${p.readyAt ? 'on' : ''}`} style={{ marginBottom: 8 }} onClick={() => setReady(p.id, !p.readyAt)}>
+          {p.readyAt ? `🚑 處置完成，可後送（${fmtClock(p.readyAt)}）` : '處置中…（點一下：處置完成可後送）'}
+        </button>
+      )}
 
       {/* 後送官：記錄與分配優先（檢傷、拍拍尺、照片、註解），創傷處置與計時收在後面 */}
       {p.status === 'waiting' && p.color !== 'R' && (

@@ -8,6 +8,7 @@ import { fmtClock } from '../engine/actions';
 import { useStore } from '../store/store';
 import { ShareSection } from './ShareSection';
 import { ArchiveList, SettingsSection } from './IncidentTab';
+import { TimelineChart } from './TimelineChart';
 import { NoticeSection } from './NoticePanel';
 import { DirectorRosterSection } from './DirectorRoster';
 
@@ -88,6 +89,7 @@ function EndSection() {
   const now = useStore((s) => s.now);
   const end = useStore((s) => s.endIncident);
   const reopen = useStore((s) => s.reopenIncident);
+  const track = useStore((s) => s.track);
   if (!incident.startAt) return null;
   const waiting = patients.filter((p) => p.status === 'waiting' && p.color !== 'K').length;
   const enroute = vehicles.filter((v) => v.status === 'transport').length;
@@ -107,12 +109,13 @@ function EndSection() {
       </section>
     );
   }
-  const text = buildSummary(incident, patients, vehicles, runtime, now);
+  const text = buildSummary(incident, patients, vehicles, runtime, now, track);
   return (
     <section className="section end-sec">
       <h2>案件總結</h2>
       <div className="report">{text}</div>
       <ShareButtons className="mt8" copyLabel="📋 複製總結" text={text} />
+      <TimelineChart track={track ?? []} patients={patients} start={incident.startAt} end={incident.endAt} />
       <EndComposites />
       <div style={{ marginTop: 10, textAlign: 'right' }}>
         <DoubleTapButton className="sm del-sm" armedText="再按一次重新開啟" onConfirm={reopen}>

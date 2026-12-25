@@ -94,6 +94,8 @@ export interface Patient {
   extricatedAt?: number;
   /** 黑牌：移交時間（未設定＝待移交） */
   policeAt?: number;
+  /** 處置完成、可後送的時間（現場人員回報；未設定＝未回報） */
+  readyAt?: number;
   /** 預估抵院時間的來源（R5）：即時路況／離線估算／人工修正 */
   etaSource?: EtaSource;
   /** 受傷時間（D10-2）：已知／估計／未知；用於 Transamin 3 小時條件 */
@@ -248,6 +250,8 @@ export interface Settings {
   trafficAuto: boolean;
   trafficFactor: number;
   greensPerVehicle: 1 | 2 | 3;
+  /** 紅傷可加 1 名綠傷同車（兩人一車效率較高） */
+  redPlusGreen: boolean;
   /** 黃傷同車併載一位綠傷 */
   yellowPlusGreen: boolean;
   /** 第 1 輛到場的救護車留在現場協助檢傷與指揮，不先載送（大傷 SOP） */
@@ -308,6 +312,8 @@ export interface Incident {
    * count＝人數達 15 自動成立；predicted＝預判可能達 15 人以上；special＝特殊重大事件經長官同意。
    */
   mci?: { at: number; by: 'count' | 'predicted' | 'special'; approver?: string };
+  /** 預告：還有傷患將救出（第二波），全部救出後清除 */
+  expected?: { n: number; R: number; Y: number; at: number; note?: string } | null;
   /** 通報與啟動：衛生局、EOC 等已通報時間與操作者 */
   notices?: Record<string, { at: number; by?: string }>;
 }
@@ -341,7 +347,8 @@ export const DEFAULT_SETTINGS: Settings = {
   handoverMin: 15,
   trafficAuto: true,
   trafficFactor: 1.0,
-  greensPerVehicle: 2,
+  greensPerVehicle: 3,
+  redPlusGreen: true,
   yellowPlusGreen: true,
   firstVehicleHold: true,
   groupTransport: false,

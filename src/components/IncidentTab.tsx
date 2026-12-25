@@ -159,7 +159,7 @@ export function ArchiveList() {
         rows.map((r) => {
           const d = r.data as Persisted;
           const expanded = openId === r.id;
-          const summary = expanded ? buildSummary(d.incident, d.patients, d.vehicles, d.runtime, r.endAt ?? r.savedAt) : '';
+          const summary = expanded ? buildSummary(d.incident, d.patients, d.vehicles, d.runtime, r.endAt ?? r.savedAt, d.track) : '';
           return (
             <div key={r.id} className="archive">
               <button className="archive-head" onClick={() => setOpenId(expanded ? null : r.id)}>
@@ -470,6 +470,16 @@ export function SettingsSection() {
                 {n}人
               </button>
             ))}
+          </div>
+        </SetRow>
+        <SetRow label="紅傷併載綠傷">
+          <div className="seg">
+            <button className={`btn sm ${!st.redPlusGreen ? 'on' : ''}`} onClick={() => update({ redPlusGreen: false })}>
+              否
+            </button>
+            <button className={`btn sm ${st.redPlusGreen ? 'on' : ''}`} onClick={() => update({ redPlusGreen: true })}>
+              是
+            </button>
           </div>
         </SetRow>
         <SetRow label="黃傷併載綠傷">

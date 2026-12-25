@@ -141,7 +141,6 @@ function run(sc: Scenario): Result {
         }
         const before = st().patients.filter((p) => p.status === 'sent').length;
         const v = ready[0];
-        if (v.held) st().overrideHold(v.id, '剩最後病人');
         st().dispatchManual(ids, v.id, hid);
         if (st().patients.filter((p) => p.status === 'sent').length === before) {
           stalls.push(`${m}′ 派車未成功（${ids.length} 人 → ${HOSPITAL_BY_ID[hid].short}）`);

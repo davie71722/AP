@@ -1,3 +1,5 @@
+import { loadProblem } from '../engine/loading';
+import type { TrackSample } from '../report/debrief';
 import { create } from 'zustand';
 import { HOSPITAL_BY_ID, HOSPITALS, initialRuntimes } from '../data/hospitals';
 import { FIRE_UNITS, locate, SUPPORT_SOURCES, unitCoord } from '../data/places';
@@ -96,6 +98,8 @@ export interface Persisted {
   counters: Record<Color, number>;
   seq: number;
   undoStack: { label: string; state: DomainState }[];
+  /** 事後檢討時間軸取樣（只存本機，不同步） */
+  track?: TrackSample[];
 }
 
 interface Store extends Persisted {
@@ -172,6 +176,10 @@ interface Store extends Persisted {
   cancelMci(): void;
   /** 通報與啟動：標記已通報／取消 */
   setNotice(id: string, title: string, done: boolean): void;
+  /** 預告第二波傷患（null＝全部救出／清除） */
+  setExpected(e: { n: number; R: number; Y: number; note?: string } | null): void;
+  /** 處置完成、可後送（現場人員回報） */
+  setReady(id: string, ready: boolean): void;
   /** 已與醫院聯絡確認收治狀況（D6） */
   confirmHospital(hid: string): void;
   /** 受傷時間（已知／估計／未知） */
@@ -181,7 +189,6 @@ interface Store extends Persisted {
   /** 寫入一筆案件經過（同步衝突等系統訊息） */
   logNote(text: string): void;
   /** 留守車強制解鎖（D2）：未到最後 2 位也可，須記錄原因 */
-  overrideHold(id: string, reason: string): void;
   setHold(id: string, on: boolean): void;
   arriveAndConfirm(s: Suggestion): void;
   groupTransport(hid: string): void;
@@ -244,6 +251,7 @@ function freshPersisted(): Persisted {
     counters: { R: 0, Y: 0, G: 0, K: 0 },
     seq: 0,
     undoStack: [],
+    track: [],
   };
 }
 
@@ -285,6 +293,7 @@ function persistedOf(st: Persisted): Persisted {
     counters: st.counters,
     seq: st.seq,
     undoStack: [],
+    track: st.track ?? [],
   };
 }
 
@@ -710,6 +719,8 @@ export const useStore = create<Store>((set, get) => {
       const s = get();
       // 受困中不可派車（防呆）
       const ps = s.patients.filter((p) => patientIds.includes(p.id) && p.status === 'waiting' && !p.trapped);
+      // 上車規則：一車最多 3 名、紅傷不與黃傷同車、紅傷最多加 1 名綠傷
+      if (loadProblem(ps)) return;
       const v = s.vehicles.find((x) => x.id === vehicleId);
       if (!ps.length || !v) return;
       const tr = effectiveTravel(s.travel.byHospital[hospitalId], s.runtime[hospitalId], s.incident.settings);
@@ -845,6 +856,29 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({ incident: { ...s.incident, notices: next } }));
       log(done ? `已通報：${title}` : `取消通報紀錄：${title}`);
     },
+    setExpected: (e) => {
+      const cur = get().incident.expected;
+      if (!e) {
+        if (!cur) return;
+        set((s) => ({ incident: { ...s.incident, expected: null } }));
+        log('預告傷患：已全部救出（清除預告）');
+        return;
+      }
+      const n = Math.max(1, Math.round(e.n));
+      const v = { n, R: Math.min(n, Math.max(0, e.R)), Y: Math.min(n, Math.max(0, e.Y)), at: Date.now(), note: e.note?.trim() || undefined };
+      set((s) => ({ incident: { ...s.incident, expected: v } }));
+      log(`預告傷患：還有 ${n} 名將救出${v.R || v.Y ? `（紅 ${v.R}、黃 ${v.Y}）` : ''}${v.note ? `｜${v.note}` : ''}`);
+    },
+    setReady: (id, ready) => {
+      const p = get().patients.find((x) => x.id === id);
+      if (!p || !!p.readyAt === ready || p.status !== 'waiting') return;
+      const now = Date.now();
+      const text = ready ? '處置完成，可後送' : '改回處置中';
+      set((s) => ({
+        patients: s.patients.map((x) => (x.id === id ? { ...x, readyAt: ready ? now : undefined, history: [...x.history, { at: now, action: text }] } : x)),
+      }));
+      log(`${p.label} ${text}`);
+    },
     confirmHospital: (hid) => {
       patchRuntime(hid, (r) => ({ ...r, confirmedAt: Date.now() }));
       log(`${HOSPITAL_BY_ID[hid].short} 已聯絡確認收治狀況`);
@@ -861,12 +895,6 @@ export const useStore = create<Store>((set, get) => {
         if (tr) arriveAt = p0.sentAt + (s.incident.settings.loadMin + tr.go) * 60000;
       }
       applyDomain(correctTripDomain(domain(), patientIds, { ...change, arriveAt }, reason, Date.now()));
-    },
-    overrideHold: (id, reason) => {
-      const v = get().vehicles.find((x) => x.id === id);
-      if (!v?.held || !reason.trim()) return;
-      set((st) => ({ vehicles: st.vehicles.map((x) => (x.id === id ? { ...x, held: false } : x)) }));
-      log(`⚠ ${v.name} 留守強制解鎖：${reason.trim()}`);
     },
     setHold: (id, on) => {
       const v = get().vehicles.find((x) => x.id === id);
@@ -1074,7 +1102,8 @@ useStore.subscribe((s, prev) => {
     s.vehicles === prev.vehicles &&
     s.runtime === prev.runtime &&
     s.travel === prev.travel &&
-    s.undoStack === prev.undoStack
+    s.undoStack === prev.undoStack &&
+    s.track === prev.track
   )
     return;
   if (timer) clearTimeout(timer);
@@ -1160,7 +1189,7 @@ export function noteRemote(
     const runtime = { ...snap.runtime };
     for (const hid of Object.keys(next.runtime)) if (prev.runtime[hid] !== next.runtime[hid]) runtime[hid] = next.runtime[hid];
     const incident = { ...snap.incident };
-    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci'] as const) {
+    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected'] as const) {
       if (prev.incident[f] !== next.incident[f]) (incident as unknown as Record<string, unknown>)[f] = next.incident[f];
     }
     incident.log = [...snap.incident.log, ...newLog].sort((a, b) => a.at - b.at);
@@ -1178,3 +1207,31 @@ export function noteRemote(
 
 // 開啟時就套用文字大小（同意聲明畫面也一樣大）
 if (typeof localStorage !== 'undefined') applyTextSize(loadTextSize());
+
+// ---------- 事後檢討時間軸取樣 ----------
+// 案件進行中：狀態改變或每 60 秒記一筆（可派車、留守車、待送紅黃綠）；案件結束時補最後一筆
+useStore.subscribe((s, prev) => {
+  if (!s.hydrated || !s.incident.startAt) return;
+  const ending = !!s.incident.endAt && !prev.incident.endAt;
+  if (s.incident.endAt && !ending) return;
+  const at = ending ? s.incident.endAt! : Date.now();
+  const w = (c: string) => s.patients.filter((p) => p.status === 'waiting' && p.color === c).length;
+  const sample: TrackSample = [
+    at,
+    s.vehicles.filter((v) => v.status === 'standby' && !v.held).length,
+    s.vehicles.filter((v) => v.held).length,
+    w('R'),
+    w('Y'),
+    w('G'),
+  ];
+  const track = s.track ?? [];
+  const last = track[track.length - 1];
+  const same = last && last.slice(1).every((x, i) => x === sample[i + 1]);
+  if (!ending && last && same && at - last[0] < 60000) return;
+  // 5 秒內連續變動：更新最後一筆（保留原時間），避免紀錄過密又不漏掉狀態
+  if (!ending && last && !same && at - last[0] < 5000) {
+    useStore.setState({ track: [...track.slice(0, -1), [last[0], ...sample.slice(1)] as TrackSample] });
+    return;
+  }
+  useStore.setState({ track: [...track, sample].slice(-2000) });
+});

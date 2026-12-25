@@ -1042,3 +1042,23 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 .advice-line.tight { border-color: var(--yellow-b); background: var(--yellow-d); }
 .advice-line.early { border-color: var(--red); background: var(--red-d); }
 .release-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 8px; border-radius: 10px; border: 2px solid var(--orange); background: var(--warn-bg); font-weight: 800; }
+/* 處置完成、可後送 */
+.ready-btn.on { background: var(--blue-d); border-color: var(--blue); }
+.note-row .span-all { grid-column: 1 / -1; }
+.ready-dot { position: absolute; top: -6px; left: -4px; font-style: normal; font-size: 0.85rem; line-height: 1; background: var(--blue); border-radius: 8px; padding: 1px 3px; }
+.hold-note { margin: 4px 0 8px; }
+/* 預告第二波 */
+.wave-box { border-color: var(--orange); background: var(--warn-bg); }
+.wave-head { font-weight: 800; font-size: 1.0625rem; }
+.wave-add { margin-bottom: 10px; }
+.wave-form { display: grid; gap: 8px; margin-top: 8px; padding: 8px; border-radius: 10px; border: 1px dashed var(--line); }
+.wave-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; }
+.wave-form input { min-height: 2.75rem; padding: 0 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; }
+/* 事後檢討時間軸 */
+.timeline { margin-top: 10px; }
+.timeline svg { display: block; width: 100%; height: auto; background: var(--well); border-radius: 10px; border: 1px solid var(--line); }
+.tl-bg { fill: transparent; }
+.tl-grid { stroke: var(--line); stroke-width: 1; }
+.tl-axis { fill: var(--muted); font-size: 12px; }
+.tl-legend { margin: 6px 0 0; line-height: 1.6; }
+.tl-note { margin: 4px 0 0; }

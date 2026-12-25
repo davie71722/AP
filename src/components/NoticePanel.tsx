@@ -100,6 +100,7 @@ export function NoticeSection() {
 export function MciDeclare() {
   const mci = useStore((s) => s.incident.mci);
   const count = useStore((s) => s.patients.length);
+  const expected = useStore((s) => s.incident.expected);
   const declare = useStore((s) => s.declareMci);
   const cancel = useStore((s) => s.cancelMci);
   const viewOnly = useSync((s) => s.role === 'view');
@@ -121,11 +122,15 @@ export function MciDeclare() {
   }
   if (viewOnly) return null;
   const ok = by === 'predicted' || approver.trim().length >= 2;
+  const projected = count + (expected?.n ?? 0);
   return (
     <div className="mci-declare">
       <button className={`btn sm full ${open ? 'on' : ''}`} onClick={() => setOpen(!open)}>
         🚨 宣告大量傷病患（未達 {MCI_LEGAL_COUNT} 人）{open ? '▲' : '▼'}
       </button>
+      {expected && projected >= MCI_LEGAL_COUNT && (
+        <p className="warn-line small-line">已登錄 {count} 名＋預告 {expected.n} 名＝{projected} 名，達「預判可能 {MCI_LEGAL_COUNT} 人以上」，可宣告</p>
+      )}
       {open && (
         <div className="mci-form">
           <div className="grid g2">

@@ -16,7 +16,10 @@ import { DoubleTapButton, PhotoActions, SentCounts, ShareButtons, Sheet, systemS
 import { fmtClock } from '../engine/actions';
 import { PatientChip, PatientSheet, TriagePad, VehicleSheet } from './InputTab';
 import { MciDeclare, NoticeBar } from './NoticePanel';
-import { sceneCapacity, suggestHoldRelease, GREEN_ADVICE_TEXT, HOLD_RELEASE_SOON_MIN, SOON_MIN } from '../engine/capacity';
+import { Stepper } from './common';
+import { sceneCapacity, GREEN_ADVICE_TEXT, SOON_MIN } from '../engine/capacity';
+import { loadProblem } from '../engine/loading';
+import { FEATURES } from '../features';
 import { usePreparedComposites, useStoredComposites } from './Photos';
 
 export function SceneTab() {
@@ -101,10 +104,11 @@ function SceneMain() {
       <div className="scene-col right">
         <div className="o-1">
           <NoticeBar />
+          {FEATURES.secondWave && <ExpectedWave />}
         </div>
         <section className="section o-4">
           <h2>
-            待送 <span className="muted small">點選病人派車</span>
+            待送 <span className="muted small">點選病人派車{FEATURES.readyMark && waiting.some((p) => p.readyAt) ? `｜🚑可送 ${waiting.filter((p) => p.readyAt).length}` : ''}</span>
             <span className="spacer" />
             {patients.length > 0 && <span className="muted small headcount">{headcountText(patients, blackName)}</span>}
           </h2>
@@ -193,17 +197,83 @@ function SelectableChip({ p, on, onClick }: { p: Patient; on: boolean; onClick: 
   );
 }
 
-/** 待送區上方：現場能量、救護員照顧量、紅傷只剩留守車時的解除提示 */
+/** 預告第二波傷患：還有 N 名將救出（紅、黃幾名）；全部救出後清除 */
+function ExpectedWave() {
+  const expected = useStore((s) => s.incident.expected);
+  const setExpected = useStore((s) => s.setExpected);
+  const viewOnly = useSync((s) => s.role === 'view');
+  const [open, setOpen] = useState(false);
+  const [n, setN] = useState(expected?.n ?? 5);
+  const [r, setR] = useState(expected?.R ?? 0);
+  const [y, setY] = useState(expected?.Y ?? 0);
+  const [note, setNote] = useState(expected?.note ?? '');
+  const form = (
+    <div className="wave-form">
+      <div className="wave-row">
+        <span>還有</span>
+        <Stepper value={n} min={1} max={200} onChange={setN} format={(v) => `${v} 名`} />
+      </div>
+      <div className="wave-row">
+        <span>其中紅</span>
+        <Stepper value={r} min={0} max={n} onChange={setR} format={(v) => `${v}`} />
+        <span>黃</span>
+        <Stepper value={y} min={0} max={n} onChange={setY} format={(v) => `${v}`} />
+      </div>
+      <input value={note} placeholder="備註（例：搜救組回報二樓還有受困）" onChange={(e) => setNote(e.target.value.slice(0, 40))} />
+      <button
+        className="btn go full"
+        onClick={() => {
+          setExpected({ n, R: Math.min(r, n), Y: Math.min(y, n - Math.min(r, n)), note });
+          setOpen(false);
+        }}
+      >
+        ✔ 登錄預告
+      </button>
+    </div>
+  );
+  if (expected) {
+    return (
+      <section className="section wave-box">
+        <div className="wave-head">
+          📢 預告還有 <b>{expected.n}</b> 名將救出
+          {expected.R || expected.Y ? `（紅 ${expected.R}、黃 ${expected.Y}）` : ''}
+          <span className="muted small">｜{fmtClock(expected.at)}{expected.note ? `｜${expected.note}` : ''}</span>
+        </div>
+        <p className="muted small" style={{ margin: '4px 0' }}>輕傷判斷已多保留車輛給這批傷患</p>
+        {!viewOnly && (
+          <div className="grid g2">
+            <button className="btn sm" onClick={() => setOpen(!open)}>
+              修改
+            </button>
+            <DoubleTapButton className="sm" armedText="再按確認全部救出" onConfirm={() => setExpected(null)}>
+              已全部救出
+            </DoubleTapButton>
+          </div>
+        )}
+        {open && form}
+      </section>
+    );
+  }
+  if (viewOnly) return null;
+  return (
+    <div className="wave-add">
+      <button className={`btn sm full ${open ? 'on' : ''}`} onClick={() => setOpen(!open)}>
+        📢 預告：還有傷患將救出 {open ? '▲' : '▼'}
+      </button>
+      {open && form}
+    </div>
+  );
+}
+
+/** 待送區上方：現場能量與救護員照顧量 */
 function SceneCapacityLine() {
   const patients = useStore((s) => s.patients);
   const vehicles = useStore((s) => s.vehicles);
   const now = useStore((s) => s.now);
-  const overrideHold = useStore((s) => s.overrideHold);
-  const viewOnly = useSync((s) => s.role === 'view');
+  const expected = useStore((s) => s.incident.expected);
   const waiting = patients.filter((p) => p.status === 'waiting' && p.color !== 'K');
   if (!waiting.length || !vehicles.length) return null;
-  const cap = sceneCapacity(patients, vehicles, now);
-  const release = suggestHoldRelease(patients, vehicles, now);
+  const cap = sceneCapacity(patients, vehicles, now, expected);
   const greenWaiting = waiting.some((p) => p.color === 'G');
   return (
     <>
@@ -214,17 +284,9 @@ function SceneCapacityLine() {
         )}
       </p>
       {cap.staff < cap.staffNeed && (
-        <p className="warn-line small-line">⚠ 現場救護員 {cap.staff} 名，照顧待送病人需要約 {Math.ceil(cap.staffNeed)} 名（紅 1、黃 3、綠 5 名／人）</p>
-      )}
-      {release && (
-        <div className="release-line">
-          <span>⚠ 紅傷待送，只剩留守車 {release.name}，{HOLD_RELEASE_SOON_MIN} 分鐘內沒有其他車</span>
-          {!viewOnly && (
-            <DoubleTapButton className="sm" armedText="再按解除留守" onConfirm={() => overrideHold(release.id, '紅傷待送')}>
-              解除留守
-            </DoubleTapButton>
-          )}
-        </div>
+        <p className="warn-line small-line">
+          ⚠ 現場救護員 {cap.staff} 名，照顧待送病人需要約 {Math.ceil(cap.staffNeed)} 名（每名可顧紅 1、黃 3、綠 5）：新到場的車建議先留在現場協助照顧
+        </p>
       )}
     </>
   );
@@ -520,6 +582,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   const now = useStore((s) => s.now);
   const setNote = useStore((s) => s.setPatientNote);
   const dispatch = useStore((s) => s.dispatchManual);
+  const setReady = useStore((s) => s.setReady);
   const setTrapped = useStore((s) => s.setTrapped);
   const otherTransport = useStore((s) => s.otherTransport);
   const [other, setOther] = useState<string | null>(null);
@@ -582,8 +645,20 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   // 真實事件出發時只自動分享文字；病患照片須手動並再確認（D11）。演練不變。
   const realEvent = incident.drill === false;
   const shareFiles = usePreparedComposites(settings.autoShare && !realEvent ? predicted : [], vehicles);
-  const overrideHold = useStore((s) => s.overrideHold);
-  const cap = sceneCapacity(patients, vehicles, now);
+  const cap = sceneCapacity(patients, vehicles, now, incident.expected);
+  // 上車規則（一車最多 3 名、紅黃不同車、紅傷最多加 1 名綠傷）
+  const loadErr = otherKind ? null : loadProblem(chosen);
+  // 救護員照顧量：派走這台後現場人力不足、且這趟沒有紅傷 → 建議這台先留下協助照顧
+  const stayAdvice = (() => {
+    if (otherKind || !picked && !vid) return '';
+    const v = vehicles.find((x) => x.id === vid);
+    if (!v || chosen.some((p) => p.color === 'R')) return '';
+    const rest = patients.filter((p) => !ids.includes(p.id));
+    const after = sceneCapacity(rest, vehicles.filter((x) => x.id !== v.id), now, incident.expected);
+    return after.staff < after.staffNeed
+      ? `派走 ${v.name} 後，現場救護員剩 ${after.staff} 名、照顧需要約 ${Math.ceil(after.staffNeed)} 名：建議這台先留在現場協助照顧`
+      : '';
+  })();
   const travelSrc = useStore((s) => s.travel.source);
   const hosp = hid ? HOSPITAL_BY_ID[hid] : undefined;
   const crossCounty = !!hosp && hosp.county !== '新竹縣' && hosp.county !== '新竹市';
@@ -637,6 +712,11 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
           <button className="btn sm" onClick={() => setEdit(p.id)}>
             傷勢
           </button>
+          {FEATURES.readyMark && (
+          <button className={`btn sm ready-btn span-all ${p.readyAt ? 'on' : ''}`} onClick={() => setReady(p.id, !p.readyAt)}>
+            {p.readyAt ? `🚑 處置完成，可後送（${fmtClock(p.readyAt)}）` : '處置中…（點一下：處置完成可後送）'}
+          </button>
+          )}
           {(p.trauma?.length || p.wounds?.length) ? (
             <div className="wound-text span3">
               <KeyFlags flags={keyFlags(p.trauma)} />
@@ -682,21 +762,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
         </>
       )}
       {held.length > 0 && !holdOpen && (
-        <div className="hold-override">
-          <p className="muted small" style={{ margin: 0 }}>
-            留守車剩最後 {HOLD_RELEASE_AT} 位傷患時才開放；必要時可強制解鎖（按兩次，記錄原因）
-          </p>
-          {held.map((v) => (
-            <div key={v.id} className="hold-row">
-              <b>🔓 {v.name}</b>
-              {['紅傷待送', '其他車未到', '指揮官同意'].map((reason) => (
-                <DoubleTapButton key={reason} className="sm" armedText="再按一次解鎖" onConfirm={() => overrideHold(v.id, reason)}>
-                  {reason}
-                </DoubleTapButton>
-              ))}
-            </div>
-          ))}
-        </div>
+        <p className="muted small hold-note">🔒 留守車最後才走：剩最後 {HOLD_RELEASE_AT} 位傷患時才開放</p>
       )}
 
       <h3>
@@ -717,6 +783,8 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
           ↗ 跨縣市後送（{hosp!.county}）：請通報指揮中心
         </p>
       )}
+      {loadErr && <p className="warn-line">🚫 {loadErr}</p>}
+      {!loadErr && stayAdvice && <p className="advice-line tight">🟡 {stayAdvice}</p>}
       {trappedSel.length > 0 && (
         <div className="trap-block">
           <p>⛓ {trappedSel.map((p) => p.label).join('、')} 受困中，脫困後才能派車</p>
@@ -732,7 +800,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
       <button
         className="btn go full"
         style={{ marginTop: 12, minHeight: '4rem' }}
-        disabled={(!otherKind && !vid) || !hid || trappedSel.length > 0 || (!!otherKind && !fitOk)}
+        disabled={(!otherKind && !vid) || !hid || trappedSel.length > 0 || (!!otherKind && !fitOk) || !!loadErr}
         onClick={() => {
           if (otherKind) otherTransport(ids, hid!, otherKind);
           else dispatch(ids, vid!, hid!);
