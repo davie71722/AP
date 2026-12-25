@@ -14,10 +14,48 @@ const pin = (icon: string, label: string, cls = '') =>
 /** 標記不攔截點擊：點在圖示上也能設定位置 */
 const mark = (lat: number, lng: number, icon: L.DivIcon, z = 0) => L.marker([lat, lng], { icon, interactive: false, keyboard: false, zIndexOffset: z });
 
+type Pt = { x: number; y: number };
+const DIRS = ['b', 'r', 'l', 't', 'br', 'bl', 'tr', 'tl'] as const;
+/** 標籤左上角相對圖示中心的位置 */
+function labelAt(d: (typeof DIRS)[number], w: number, h: number, far: number): Pt {
+  const x = d.includes('r') ? 14 : d.includes('l') ? -14 - w : -w / 2;
+  const y = d.includes('b') ? 14 + far : d.includes('t') ? -14 - h - far : -h / 2;
+  return { x, y };
+}
+/** 標籤自動避開其他標籤與圖示：依重要性排序，逐一挑重疊最少的方向 */
+function layoutLabels(m: L.Map, ms: L.Marker[]) {
+  const size = m.getSize();
+  const items = ms
+    .map((k) => ({ c: m.latLngToContainerPoint(k.getLatLng()), lb: k.getElement()?.querySelector<HTMLElement>('.mp-lb') }))
+    .filter((i) => i.lb && i.c.x > -60 && i.c.y > -60 && i.c.x < size.x + 60 && i.c.y < size.y + 60);
+  const used = items.map((i) => ({ x: i.c.x - 13, y: i.c.y - 13, w: 26, h: 26 }));
+  for (const { c, lb } of items) {
+    const w = lb!.offsetWidth;
+    const h = lb!.offsetHeight;
+    let best = { cost: Infinity, p: { x: 0, y: 0 } };
+    // 先試緊貼圖示的 8 個方向，都被占住再往上下推開一個標籤高
+    for (const [d, far] of [0, h + 2].flatMap((f) => DIRS.map((x) => [x, f] as const))) {
+      const p = labelAt(d, w, h, far);
+      const r = { x: c.x + p.x, y: c.y + p.y, w, h };
+      let cost = 0;
+      for (const u of used) cost += Math.max(0, Math.min(r.x + w, u.x + u.w) - Math.max(r.x, u.x)) * Math.max(0, Math.min(r.y + h, u.y + u.h) - Math.max(r.y, u.y));
+      // 盡量不超出地圖邊緣
+      cost += (Math.max(0, -r.x) + Math.max(0, r.x + w - size.x)) * h + (Math.max(0, -r.y) + Math.max(0, r.y + h - size.y)) * w;
+      if (cost < best.cost) best = { cost, p };
+      if (!cost) break;
+    }
+    lb!.style.left = `${14 + best.p.x}px`;
+    lb!.style.top = `${14 + best.p.y}px`;
+    used.push({ x: c.x + best.p.x, y: c.y + best.p.y, w, h });
+  }
+}
+
 export function MapView({ picking, onTap, draft }: { picking: boolean; onTap: (lat: number, lng: number) => void; /** 尚未確認的新位置 */ draft?: { lat: number; lng: number } | null }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
+  /** 目前的標記，重要的在前（標籤優先挑位置） */
+  const marks = useRef<L.Marker[]>([]);
   const tap = useRef({ picking, onTap });
   tap.current = { picking, onTap };
   const [tileFail, setTileFail] = useState(false);
@@ -48,11 +86,14 @@ export function MapView({ picking, onTap, draft }: { picking: boolean; onTap: (l
       if (tap.current.picking) tap.current.onTap(e.latlng.lat, e.latlng.lng);
     });
     map.current = m;
+    m.on('zoomend moveend resize', () => layoutLabels(m, marks.current));
     // 尺寸改變（手機網址列收合、切換字級、轉向）時補載底圖，否則會留下灰色區塊
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => m.invalidateSize({ pan: false }));
     ro?.observe(box.current);
     return () => {
       ro?.disconnect();
+      // 縮放動畫中切換分頁：Leaflet 的動畫計時器在地圖移除後仍會執行而出錯，先標記動畫已結束
+      (m as unknown as { _animatingZoom: boolean })._animatingZoom = false;
       m.remove();
       map.current = null;
       layer.current = null;
@@ -65,24 +106,28 @@ export function MapView({ picking, onTap, draft }: { picking: boolean; onTap: (l
     const g = layer.current;
     if (!g) return;
     g.clearLayers();
+    const ms: L.Marker[] = [];
+    if (draft) ms.push(mark(draft.lat, draft.lng, pin('📍', '新地點', 'mp-draft'), 900));
+    for (const k of POINT_KINDS) {
+      const pt = points?.[k.id];
+      if (pt) ms.push(mark(pt.lat, pt.lng, pin(k.icon, k.name.replace(/（.*）/, ''), 'mp-point'), 600));
+    }
+    if (loc) ms.push(mark(loc.lat, loc.lng, pin('🚨', draft ? '目前地點' : '事發地點', `mp-incident ${draft ? 'mp-closed' : ''}`), 500));
     // 醫院：事發地點 40 公里內，標車程（沒有地點時全部列出）
     for (const h of HOSPITALS) {
       if (loc && haversineKm(loc.lat, loc.lng, h.lat, h.lng) > 40) continue;
       const tr = loc ? effectiveTravel(travel[h.id], runtime[h.id], settings) : null;
       const closed = runtime[h.id]?.bypass;
-      mark(h.lat, h.lng, pin('🏥', `${h.short}${tr ? ` ${Math.round(tr.go)}′` : ''}${closed ? '（關閉）' : ''}`, `mp-hosp ${closed ? 'mp-closed' : ''}`)).addTo(g);
+      ms.push(mark(h.lat, h.lng, pin('🏥', `${h.short}${tr ? ` ${Math.round(tr.go)}′` : ''}${closed ? '（關閉）' : ''}`, `mp-hosp ${closed ? 'mp-closed' : ''}`)));
     }
-    if (loc) mark(loc.lat, loc.lng, pin('🚨', draft ? '目前地點' : '事發地點', `mp-incident ${draft ? 'mp-closed' : ''}`), 500).addTo(g);
-    for (const k of POINT_KINDS) {
-      const pt = points?.[k.id];
-      if (pt) mark(pt.lat, pt.lng, pin(k.icon, k.name.replace(/（.*）/, ''), `mp-point mp-${k.id}`), 600).addTo(g);
-    }
-    if (draft) mark(draft.lat, draft.lng, pin('📍', '新地點', 'mp-draft'), 900).addTo(g);
+    ms.forEach((k) => k.addTo(g));
+    marks.current = ms;
+    if (map.current) layoutLabels(map.current, ms);
   }, [loc, points, travel, runtime, settings, draft]);
 
   // 事發地點改變時移過去
   useEffect(() => {
-    if (map.current && loc) map.current.setView([loc.lat, loc.lng], Math.max(map.current.getZoom(), 15));
+    if (map.current && loc) map.current.setView([loc.lat, loc.lng], Math.max(map.current.getZoom(), 15), { animate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loc?.lat, loc?.lng]);
 

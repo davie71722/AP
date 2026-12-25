@@ -1,15 +1,12 @@
-// 救護車動線點位：集結區、裝載區、檢傷區、黑牌暫置區；GPS／地圖設定，分享 Google 地圖連結
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+// 救護車動線點位：集結區、檢傷區、治療區、裝載區；GPS／地圖設定，分享 Google 地圖連結
+import { useEffect, useRef, useState } from "react";
 import { googleMapsUrl } from "../data/geo";
 import { pointsShareText } from "../report/report";
 import { useStore } from "../store/store";
 import { useSync } from "../sync/client";
 import { POINT_KINDS, type PointKind } from "../types";
 import { DoubleTapButton, ShareButtons } from "./common";
-
-const MapView = lazy(() =>
-  import("./MapView").then((m) => ({ default: m.MapView })),
-);
+import { LazyMap } from "./LazyMap";
 
 // 嵌在其他頁面（GAS）時瀏覽器不提供定位
 const EMBEDDED = (() => {
@@ -29,7 +26,7 @@ export function ScenePoints() {
   // 唯讀觀看者、案件結束後不可更改
   const role = useSync((s) => s.role);
   const viewOnly = role === "view" || !!incident.endAt;
-  const [showMap, setShowMap] = useState(false);
+  const [showMap, setShowMap] = useState(true);
   const [pick, setPick] = useState<PointKind | null>(null);
   const [msg, setMsg] = useState("");
   const points = incident.points ?? {};
@@ -102,8 +99,7 @@ export function ScenePoints() {
             </p>
           )}
           <div ref={mapRef}>
-            <Suspense fallback={<div className="empty">地圖載入中…</div>}>
-              <MapView
+              <LazyMap
                 picking={!!pick}
                 onTap={(lat, lng) => {
                   if (!pick) return;
@@ -111,7 +107,6 @@ export function ScenePoints() {
                   setPick(null);
                 }}
               />
-            </Suspense>
           </div>
         </>
       )}

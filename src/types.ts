@@ -112,7 +112,7 @@ export interface Patient {
   personal?: Personal;
 }
 
-export type PointKind = 'staging' | 'loading' | 'triage' | 'morgue';
+export type PointKind = 'staging' | 'loading' | 'triage' | 'treatment';
 export interface ScenePoint {
   lat: number;
   lng: number;
@@ -122,9 +122,9 @@ export interface ScenePoint {
 }
 export const POINT_KINDS: { id: PointKind; name: string; icon: string; hint: string }[] = [
   { id: 'staging', name: '救護車集結區', icon: '🅿️', hint: '到場救護車先到這裡待命' },
-  { id: 'loading', name: '裝載區（後送出口）', icon: '🚑', hint: '病人在這裡上車' },
   { id: 'triage', name: '檢傷區', icon: '🏷️', hint: '傷患集中檢傷處' },
-  { id: 'morgue', name: '黑牌暫置區', icon: '⚫', hint: '黑牌暫置與看守' },
+  { id: 'treatment', name: '治療區', icon: '⛑️', hint: '待送傷患處置與照顧處' },
+  { id: 'loading', name: '裝載區（後送出口）', icon: '🚑', hint: '病人在這裡上車' },
 ];
 
 /** 化學物質文字：「氯氣（UN 1017）」 */
@@ -339,7 +339,7 @@ export interface Incident {
   mci?: { at: number; by: 'count' | 'predicted' | 'special'; approver?: string };
   /** 留在現場協助照顧的救護員（從救護車留下，不隨車離開） */
   helpers?: { id: string; fromId: string; fromName: string; kind: 'emt2' | 'emtp'; at: number }[];
-  /** 動線點位：救護車集結區、裝載區、檢傷區、黑牌暫置區 */
+  /** 動線點位：救護車集結區、檢傷區、治療區、裝載區 */
   points?: Partial<Record<PointKind, ScenePoint>>;
   /** 化災：化學物質名稱與 UN 編號（帶入通報醫院、發車分享） */
   hazmat?: { name?: string; un?: string };

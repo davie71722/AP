@@ -1100,21 +1100,17 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 .pick-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
 .pick-hint { margin: 0 0 6px; color: var(--blue); font-weight: 700; }
 .map-wrap { margin-bottom: 8px; }
-.map-box { height: min(20rem, 55vh); border-radius: 12px; border: 2px solid var(--line); overflow: hidden; z-index: 0; }
+.map-box { height: min(20rem, 45vh); border-radius: 12px; border: 2px solid var(--line); overflow: hidden; z-index: 0; }
 .picking .map-box { border-color: var(--blue); cursor: crosshair; }
 .map-box .leaflet-control-attribution { font-size: 10px; }
 .map-note { margin: 4px 0 0; }
 .map-pin { background: none; border: 0; }
 .map-pin .mp-ic { display: block; width: 28px; height: 28px; text-align: center; font-size: 22px; line-height: 28px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-/* 標籤依點位分散在不同方向，靠近時不互相蓋住 */
-.map-pin .mp-lb { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); padding: 1px 5px; border-radius: 6px; background: rgba(255,255,255,.92); color: #111; font-size: 0.75rem; line-height: 1.35; font-weight: 800; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
-.map-pin.mp-staging .mp-lb { top: 50%; left: auto; right: 100%; transform: translateY(-50%); }
-.map-pin.mp-loading .mp-lb { top: 50%; left: 100%; transform: translateY(-50%); }
-.map-pin.mp-triage .mp-lb { top: auto; bottom: 100%; }
-.map-pin.mp-morgue .mp-lb { top: 80%; left: 80%; transform: none; }
+/* 標籤位置由 layoutLabels 計算 */
+.map-pin .mp-lb { position: absolute; top: 28px; left: 0; padding: 1px 5px; border-radius: 6px; background: rgba(255,255,255,.92); color: #111; font-size: 0.75rem; line-height: 1.35; font-weight: 800; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .map-pin.mp-incident .mp-lb { background: #ffdddd; }
 .map-pin.mp-point .mp-lb { background: #dbeafe; }
-.map-pin.mp-draft .mp-lb { background: #1d4ed8; color: #fff; top: auto; bottom: 100%; }
+.map-pin.mp-draft .mp-lb { background: #1d4ed8; color: #fff; }
 .map-pin.mp-closed { opacity: 0.5; }
 .loc-map { margin-top: 8px; }
 .loc-map .pick-hint { margin-top: 8px; }
