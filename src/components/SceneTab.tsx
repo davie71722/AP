@@ -18,7 +18,7 @@ import { PatientChip, PatientSheet, TriagePad, VehicleSheet } from './InputTab';
 import { MciDeclare, NoticeBar } from './NoticePanel';
 import { Stepper } from './common';
 import { sceneCapacity, GREEN_ADVICE_TEXT, SOON_MIN } from '../engine/capacity';
-import { loadProblem } from '../engine/loading';
+import { crewOf, loadProblem, seatState, SEAT_HARD_MAX, SEAT_LIMIT } from '../engine/loading';
 import { FEATURES } from '../features';
 import { usePreparedComposites, useStoredComposites } from './Photos';
 
@@ -587,6 +587,8 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   const otherTransport = useStore((s) => s.otherTransport);
   const [other, setOther] = useState<string | null>(null);
   const [fitOk, setFitOk] = useState(false);
+  // 第 6 人確認：選的病人或車改變就要重新確認
+  const [sixthOk, setSixthOk] = useState('');
   const rules = useRules();
   const { names } = useTriage();
   const [vehicleId, setVehicleId] = useState<string | null>(null);
@@ -646,8 +648,11 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   const realEvent = incident.drill === false;
   const shareFiles = usePreparedComposites(settings.autoShare && !realEvent ? predicted : [], vehicles);
   const cap = sceneCapacity(patients, vehicles, now, incident.expected);
-  // 上車規則（一車最多 3 名、紅黃不同車、紅傷最多加 1 名綠傷）
+  // 上車規則（紅黃不同車、紅傷最多加 1 名綠傷）；座位：隨車人員＋傷患核定 5 人，第 6 人須確認
   const loadErr = otherKind ? null : loadProblem(chosen);
+  const seatV = otherKind ? undefined : vehicles.find((x) => x.id === vid);
+  const seat = seatV ? seatState(chosen.length, crewOf(seatV)) : 'ok';
+  const sixthKey = `${vid}|${ids.join(',')}`;
   // 救護員照顧量：派走這台後現場人力不足、且這趟沒有紅傷 → 建議這台先留下協助照顧
   const stayAdvice = (() => {
     if (otherKind || !picked && !vid) return '';
@@ -784,6 +789,25 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
         </p>
       )}
       {loadErr && <p className="warn-line">🚫 {loadErr}</p>}
+      {!loadErr && seatV && (
+        <p className={`seat-line ${seat}`}>
+          🚑 {seatV.name}：隨車 {crewOf(seatV)} 人＋傷患 {chosen.length} 人＝<b>{crewOf(seatV) + chosen.length}</b> 人（核定 {SEAT_LIMIT} 人）
+        </p>
+      )}
+      {!loadErr && seat === 'over' && <p className="warn-line">🚫 超過 {SEAT_HARD_MAX} 人，不能派車：請減少同車病人</p>}
+      {!loadErr && seat === 'sixth' && (
+        <div className="sixth-box">
+          <b>⚠ 已超過行照與保險核定 {SEAT_LIMIT} 人</b>
+          <span className="small">後送官審核現場狀況後，可加入第 6 人；確認後記入案件經過。</span>
+          {sixthOk === sixthKey ? (
+            <span className="small sixth-ok">✔ 已確認加入第 6 人</span>
+          ) : (
+            <DoubleTapButton className="sm" armedText="再按一次確定加入第 6 人" onConfirm={() => setSixthOk(sixthKey)}>
+              確定加入第 6 人
+            </DoubleTapButton>
+          )}
+        </div>
+      )}
       {!loadErr && stayAdvice && <p className="advice-line tight">🟡 {stayAdvice}</p>}
       {trappedSel.length > 0 && (
         <div className="trap-block">
@@ -800,16 +824,17 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
       <button
         className="btn go full"
         style={{ marginTop: 12, minHeight: '4rem' }}
-        disabled={(!otherKind && !vid) || !hid || trappedSel.length > 0 || (!!otherKind && !fitOk) || !!loadErr}
+        disabled={(!otherKind && !vid) || !hid || trappedSel.length > 0 || (!!otherKind && !fitOk) || !!loadErr || seat === 'over' || (seat === 'sixth' && sixthOk !== sixthKey)}
         onClick={() => {
           if (otherKind) otherTransport(ids, hid!, otherKind);
-          else dispatch(ids, vid!, hid!);
+          else dispatch(ids, vid!, hid!, { sixth: seat === 'sixth' && sixthOk === sixthKey });
           // 同一下開分享選單（選 LINE 一次送出文字＋合成照片）；不想分享按取消即可
           if (settings.autoShare && shareText) void systemShare(shareText, shareFiles);
           setVehicleId(null);
           setHospitalId(null);
           setOther(null);
           setFitOk(false);
+          setSixthOk('');
           onDone(ids);
         }}
       >

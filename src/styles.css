@@ -1062,3 +1062,9 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 .tl-axis { fill: var(--muted); font-size: 12px; }
 .tl-legend { margin: 6px 0 0; line-height: 1.6; }
 .tl-note { margin: 4px 0 0; }
+/* 座位（核定 5 人） */
+.seat-line { margin: 0 0 6px; font-size: 0.9375rem; color: var(--muted); }
+.seat-line.sixth b, .seat-line.over b { color: var(--orange); }
+.sixth-box { display: grid; gap: 6px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--orange); background: var(--warn-bg); }
+.sixth-ok { color: var(--green-t); font-weight: 800; }
+:root[data-theme='day'] .sixth-ok { color: var(--text); }

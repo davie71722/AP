@@ -506,14 +506,24 @@ describe('通報與啟動', () => {
 });
 
 describe('上車規則', () => {
-  it('一車最多 3 名、紅傷一車一名且不與黃同車、紅傷最多加 1 綠、黑牌不派車', async () => {
+  it('座位：隨車人員＋傷患核定 5 人；第 6 人須確認；超過 6 人不可', async () => {
+    const { seatState, crewOf } = await import('./loading');
+    expect(seatState(3, 2)).toBe('ok');
+    expect(seatState(4, 2)).toBe('sixth');
+    expect(seatState(5, 2)).toBe('over');
+    expect(seatState(2, 3)).toBe('ok');
+    expect(seatState(3, 3)).toBe('sixth');
+    expect(crewOf({ emtp: 1, emt2: 2 })).toBe(3);
+    expect(crewOf({})).toBe(2); // 未登錄以 2 名計
+  });
+  it('紅傷一車一名且不與黃同車、紅傷最多加 1 綠、黑牌不派車', async () => {
     const { loadProblem } = await import('./loading');
     const c = (s: string) => [...s].map((color) => ({ color }));
     expect(loadProblem(c('RG'))).toBeNull();
     expect(loadProblem(c('YG'))).toBeNull();
     expect(loadProblem(c('GGG'))).toBeNull();
     expect(loadProblem(c('YGG'))).toBeNull();
-    expect(loadProblem(c('GGGG'))).toContain('最多 3 名');
+    expect(loadProblem(c('GGGG'))).toBeNull(); // 人數另由座位規則判斷
     expect(loadProblem(c('RY'))).toBe('紅傷不能和黃傷同車');
     expect(loadProblem(c('RR'))).toBe('紅傷一車一名');
     expect(loadProblem(c('RGG'))).toBe('紅傷最多加 1 名綠傷');

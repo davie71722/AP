@@ -1,4 +1,4 @@
-import { loadProblem } from '../engine/loading';
+import { crewOf, loadProblem, seatState, SEAT_LIMIT } from '../engine/loading';
 import type { TrackSample } from '../report/debrief';
 import { create } from 'zustand';
 import { HOSPITAL_BY_ID, HOSPITALS, initialRuntimes } from '../data/hospitals';
@@ -163,7 +163,8 @@ interface Store extends Persisted {
   /** 加入已到場的救護車：分隊、車號、TP／T2 人數 */
   addVehicle(unit: string, num: number, tp: number, t2: number): void;
   /** 後送官自選：病人、車輛、醫院 → 出發 */
-  dispatchManual(patientIds: string[], vehicleId: string, hospitalId: string): void;
+  /** sixth：後送官已確認加入第 6 人（超過核定 5 人） */
+  dispatchManual(patientIds: string[], vehicleId: string, hospitalId: string, opts?: { sixth?: boolean }): void;
   deletePatient(id: string): void;
 
   addUnitVehicle(unit: string): void;
@@ -715,14 +716,16 @@ export const useStore = create<Store>((set, get) => {
       log(`${name} 到場（TP ${tp}、T2 ${t2}）${hold ? '｜第 1 輛到場：留守現場' : ''}`);
     },
 
-    dispatchManual: (patientIds, vehicleId, hospitalId) => {
+    dispatchManual: (patientIds, vehicleId, hospitalId, opts) => {
       const s = get();
       // 受困中不可派車（防呆）
       const ps = s.patients.filter((p) => patientIds.includes(p.id) && p.status === 'waiting' && !p.trapped);
-      // 上車規則：一車最多 3 名、紅傷不與黃傷同車、紅傷最多加 1 名綠傷
-      if (loadProblem(ps)) return;
       const v = s.vehicles.find((x) => x.id === vehicleId);
       if (!ps.length || !v) return;
+      // 上車規則：紅傷不與黃傷同車、紅傷最多加 1 名綠傷；連同隨車人員核定 5 人，第 6 人須確認
+      if (loadProblem(ps)) return;
+      const seat = seatState(ps.length, crewOf(v));
+      if (seat === 'over' || (seat === 'sixth' && !opts?.sixth)) return;
       const tr = effectiveTravel(s.travel.byHospital[hospitalId], s.runtime[hospitalId], s.incident.settings);
       const color = (['R', 'Y', 'G'] as const).find((c) => ps.some((p) => p.color === c)) ?? 'G';
       const sug: Suggestion = {
@@ -750,6 +753,7 @@ export const useStore = create<Store>((set, get) => {
       if (v.status === 'enroute') applyDomain(setVehicleStatus(domain(), v.id, 'standby', Date.now(), false));
       get().confirm(sug);
       markEtaSource(sug.patientIds, hospitalId);
+      if (seat === 'sixth') log(`⚠ ${v.name} 載運 ${crewOf(v) + ps.length} 人（超過核定 ${SEAT_LIMIT} 人），後送官確認加入第 6 人`);
     },
 
     setPersonal: (id, p) =>

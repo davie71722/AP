@@ -228,3 +228,22 @@ describe('大量傷病患成立（緊急醫療救護法施行細則第 2 條）'
     expect(st().incident.log.map((l) => l.text).some((t) => t.includes('緊急醫療救護法施行細則第 2 條'))).toBe(true);
   });
 });
+
+describe('核定 5 人，第 6 人須後送官確認', () => {
+  it('2 名隨車＋4 名綠：未確認不能派；確認後可派並記入案件經過；7 人不可', () => {
+    const s = () => useStore.getState();
+    s().clearIncident(); s().setCaseInfo({ name: '測試', drill: true });
+    s().updateSettings({ firstVehicleHold: false });
+    s().addVehicle('竹北', 91, 0, 2);
+    for (let i = 0; i < 5; i++) s().addPatient('G');
+    const v = s().vehicles[0];
+    const g = s().patients.map((p) => p.id);
+    s().dispatchManual(g.slice(0, 5), v.id, 'tungyuan', { sixth: true });
+    expect(s().patients.filter((p) => p.status === 'sent')).toHaveLength(0);
+    s().dispatchManual(g.slice(0, 4), v.id, 'tungyuan');
+    expect(s().patients.filter((p) => p.status === 'sent')).toHaveLength(0);
+    s().dispatchManual(g.slice(0, 4), v.id, 'tungyuan', { sixth: true });
+    expect(s().patients.filter((p) => p.status === 'sent')).toHaveLength(4);
+    expect(s().incident.log.map((l) => l.text).some((t) => t.includes('超過核定 5 人），後送官確認加入第 6 人'))).toBe(true);
+  });
+});
