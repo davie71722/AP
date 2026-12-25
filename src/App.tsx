@@ -1,24 +1,24 @@
-import { useEffect } from 'react';
-import { Header } from './components/Header';
-import { purgeOldPhotos } from './store/db';
-import { APP_VERSION } from './version';
-import { warmUpMapService } from './travel/routes';
-import { TRAVEL_AUTO_MIN } from './components/TravelButton';
-import { audit } from './security/consent';
-import { ConflictBanner } from './components/ShareSection';
-import { CompositeKeeper } from './components/Photos';
-import { IncidentTab } from './components/IncidentTab';
-import { ProgressTab } from './components/ProgressTab';
-import { PrintManifest, ReportTab } from './components/ReportTab';
-import { SceneTab } from './components/SceneTab';
-import { useStore, type Tab } from './store/store';
-import { bootSync, useSync } from './sync/client';
+import { useEffect } from "react";
+import { Header } from "./components/Header";
+import { purgeOldPhotos } from "./store/db";
+import { APP_VERSION } from "./version";
+import { warmUpMapService } from "./travel/routes";
+import { TRAVEL_AUTO_MIN } from "./components/TravelButton";
+import { audit } from "./security/consent";
+import { ConflictBanner } from "./components/ShareSection";
+import { CompositeKeeper } from "./components/Photos";
+import { IncidentTab } from "./components/IncidentTab";
+import { ProgressTab } from "./components/ProgressTab";
+import { PrintManifest, ReportTab } from "./components/ReportTab";
+import { SceneTab } from "./components/SceneTab";
+import { useStore, type Tab } from "./store/store";
+import { bootSync, useSync } from "./sync/client";
 
 const TABS: { id: Tab; name: string; ic: string }[] = [
-  { id: 'incident', name: '事件', ic: '⚑' },
-  { id: 'scene', name: '現場', ic: '＋' },
-  { id: 'progress', name: '送醫進度', ic: '🚑' },
-  { id: 'report', name: '回報', ic: '📋' },
+  { id: "incident", name: "事件", ic: "⚑" },
+  { id: "scene", name: "現場", ic: "＋" },
+  { id: "progress", name: "送醫進度", ic: "🚑" },
+  { id: "report", name: "回報", ic: "📋" },
 ];
 
 export default function App() {
@@ -30,11 +30,15 @@ export default function App() {
   const theme = useStore((s) => s.theme);
   const role = useSync((s) => s.role);
   const ended = useStore((s) => !!s.incident.endAt);
-  const enRoute = useStore((s) => s.vehicles.filter((v) => v.status === 'transport').length);
+  const enRoute = useStore(
+    (s) => s.vehicles.filter((v) => v.status === "transport").length,
+  );
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'day' ? '#ffffff' : '#000000');
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", theme === "day" ? "#ffffff" : "#000000");
   }, [theme]);
 
   useEffect(() => {
@@ -45,25 +49,27 @@ export default function App() {
       tick();
       void refreshTravel();
     };
-    window.addEventListener('online', onNet);
-    window.addEventListener('offline', tick);
+    window.addEventListener("online", onNet);
+    window.addEventListener("offline", tick);
     return () => {
       clearInterval(t);
-      window.removeEventListener('online', onNet);
-      window.removeEventListener('offline', tick);
+      window.removeEventListener("online", onNet);
+      window.removeEventListener("offline", tick);
     };
   }, [tick, refreshTravel]);
 
   useEffect(() => {
     if (!hydrated) return;
     void refreshTravel();
-    void bootSync(() => window.confirm('加入交接的案件，會取代本機目前的資料。確定加入？'));
+    void bootSync(() =>
+      window.confirm("加入交接的案件，會取代本機目前的資料。確定加入？"),
+    );
     warmUpMapService();
     // D15：案件結束超過保存天數的照片自動刪除
     const days = useStore.getState().incident.settings.photoKeepDays;
     void purgeOldPhotos(days).then((n) => {
       if (n > 0) {
-        audit('照片保存期限刪除', `${n} 件案件（逾 ${days} 天）`);
+        audit("照片保存期限刪除", `${n} 件案件（逾 ${days} 天）`);
         useStore.getState().bumpPhotos();
         useStore.getState().bumpComposites();
       }
@@ -74,54 +80,83 @@ export default function App() {
   useEffect(() => {
     const check = () => {
       const s = useStore.getState();
-      if (!s.hydrated || !s.incident.location || !s.incident.startAt || s.incident.endAt) return;
-      if (useSync.getState().role === 'view' || document.visibilityState !== 'visible') return;
-      const age = s.travel.updatedAt ? Date.now() - s.travel.updatedAt : Infinity;
-      if (s.travel.source !== 'online' || age > TRAVEL_AUTO_MIN * 60000) void s.refreshTravel(s.travel.source === 'online');
+      if (
+        !s.hydrated ||
+        !s.incident.location ||
+        !s.incident.startAt ||
+        s.incident.endAt
+      )
+        return;
+      if (
+        useSync.getState().role === "view" ||
+        document.visibilityState !== "visible"
+      )
+        return;
+      const age = s.travel.updatedAt
+        ? Date.now() - s.travel.updatedAt
+        : Infinity;
+      if (s.travel.source !== "online" || age > TRAVEL_AUTO_MIN * 60000)
+        void s.refreshTravel(s.travel.source === "online");
     };
     const t = setInterval(check, 60000);
-    document.addEventListener('visibilitychange', check);
+    document.addEventListener("visibilitychange", check);
     return () => {
       clearInterval(t);
-      document.removeEventListener('visibilitychange', check);
+      document.removeEventListener("visibilitychange", check);
     };
   }, []);
 
   if (!hydrated) return <div className="empty">載入中…</div>;
 
-
   return (
-    <div className={`app ${role === 'view' ? 'readonly' : ''}`}>
+    <div className={`app ${role === "view" ? "readonly" : ""}`}>
       <Header />
       <CompositeKeeper />
       <PrintManifest />
-      <main className={`main tab-${role === 'view' ? 'report' : tab}`}>
-        {ended && tab !== 'report' && <div className="ended-bar">🏁 案件已結束｜總結在「回報」</div>}
-        {role === 'view' && <div className="readonly-bar">👁 唯讀：只能看回報，不含病患傷勢與處置</div>}
+      <main className={`main tab-${role === "view" ? "report" : tab}`}>
+        {ended && tab !== "report" && (
+          <div className="ended-bar">🏁 案件已結束｜總結在「回報」</div>
+        )}
+        {role === "view" && (
+          <div className="readonly-bar">
+            👁 唯讀：只能看回報，不含病患傷勢與處置
+          </div>
+        )}
         <ConflictBanner />
         {/* D0：試辦提醒（機關審查完成前） */}
-        <div className="trial-bar">試辦版 v{APP_VERSION}：系統建議僅供參考，最終決定以指揮體系與醫療指導為準</div>
+        <div className="trial-bar">
+          試辦版 v{APP_VERSION}
+          ：系統建議僅供參考，最終決定以指揮體系與醫療指導為準
+        </div>
         {/* 唯讀觀看者只能看回報頁 */}
-        {role === 'view' ? (
+        {role === "view" ? (
           <ReportTab />
         ) : (
           <>
-            {tab === 'incident' && <IncidentTab />}
-            {tab === 'scene' && <SceneTab />}
-            {tab === 'progress' && <ProgressTab />}
-            {tab === 'report' && <ReportTab />}
+            {tab === "incident" && <IncidentTab />}
+            {tab === "scene" && <SceneTab />}
+            {tab === "progress" && <ProgressTab />}
+            {tab === "report" && <ReportTab />}
           </>
         )}
       </main>
-      <nav className="tabbar" hidden={role === 'view'}>
-        {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
-            <span className="ic">{t.ic}</span>
-            {t.name}
-            {t.id === 'progress' && enRoute > 0 && <span className="badge-n">{enRoute}</span>}
-          </button>
-        ))}
-      </nav>
+      {role !== "view" && (
+        <nav className="tabbar">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              className={tab === t.id ? "on" : ""}
+              onClick={() => setTab(t.id)}
+            >
+              <span className="ic">{t.ic}</span>
+              {t.name}
+              {t.id === "progress" && enRoute > 0 && (
+                <span className="badge-n">{enRoute}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }
