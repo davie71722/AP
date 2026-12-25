@@ -39,6 +39,8 @@ export const useSync = create<SyncState>(() => ({
 }));
 
 const SAVE_KEY = 'zhuxian-mci-sync';
+/** 尚未送到伺服器的本機修改（重開或當機後仍要送出） */
+const PENDING_KEY = 'zhuxian-mci-sync-pending';
 const POLL_MS = 3000;
 
 function deviceId(): string {
@@ -60,6 +62,63 @@ let rev = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 let kick: ReturnType<typeof setTimeout> | null = null;
 let running = false;
+/** 重開後尚未和伺服器對齊：先合併再同步 */
+let needResume = false;
+/** 正在寫入他人的修改（不算本機未送出） */
+let applyingRemote = false;
+let pendingKeys = new Set<string>();
+
+function loadPending(room: string): Set<string> {
+  try {
+    const d = JSON.parse(localStorage.getItem(PENDING_KEY) ?? '{}');
+    return d.room === room && Array.isArray(d.keys) ? new Set(d.keys) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+function persistPending() {
+  const { room } = useSync.getState();
+  try {
+    if (room && pendingKeys.size) localStorage.setItem(PENDING_KEY, JSON.stringify({ room, keys: [...pendingKeys] }));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* 忽略 */
+  }
+}
+function keysOf(c: Changes): string[] {
+  return [
+    ...Object.keys(c.patients).map((id) => `p:${id}`),
+    ...Object.keys(c.vehicles).map((id) => `v:${id}`),
+    ...Object.keys(c.runtime).map((id) => `r:${id}`),
+    ...Object.keys(c.incident).map((f) => `i:${f}`),
+  ];
+}
+/** 已和伺服器對齊後，以追蹤器重算未送出清單 */
+function pendingFromTracker() {
+  if (needResume) return;
+  pendingKeys = new Set(keysOf(tracker.collect(shared(), Date.now())));
+  persistPending();
+}
+/** 本機修改：比對前後狀態，記下改了哪些（立刻存，當機也不會漏） */
+function markLocalChanges(s: ReturnType<typeof useStore.getState>, p: ReturnType<typeof useStore.getState>) {
+  const add = (k: string) => pendingKeys.add(k);
+  if (s.patients !== p.patients) {
+    const prev = new Map(p.patients.map((x) => [x.id, x]));
+    for (const x of s.patients) if (prev.get(x.id) !== x) add(`p:${x.id}`);
+    const now = new Set(s.patients.map((x) => x.id));
+    for (const id of prev.keys()) if (!now.has(id)) add(`p:${id}`);
+  }
+  if (s.vehicles !== p.vehicles) {
+    const prev = new Map(p.vehicles.map((x) => [x.id, x]));
+    for (const x of s.vehicles) if (prev.get(x.id) !== x) add(`v:${x.id}`);
+    const now = new Set(s.vehicles.map((x) => x.id));
+    for (const id of prev.keys()) if (!now.has(id)) add(`v:${id}`);
+  }
+  if (s.runtime !== p.runtime) for (const [h, r] of Object.entries(s.runtime)) if (p.runtime[h] !== r) add(`r:${h}`);
+  if (s.incident !== p.incident)
+    for (const f of Object.keys(s.incident) as (keyof typeof s.incident)[]) if (s.incident[f] !== p.incident[f]) add(`i:${f}`);
+  persistPending();
+}
 
 const noChanges = (): Changes => ({ patients: {}, vehicles: {}, runtime: {}, incident: {}, log: {}, counters: { R: 0, Y: 0, G: 0, K: 0 }, seq: 0 });
 
@@ -74,6 +133,14 @@ function shared(): Shared {
 
 /** 寫入本機（同時處理重複代碼與地點變更） */
 function applyLocal(sh: Shared) {
+  applyingRemote = true;
+  try {
+    applyLocalInner(sh);
+  } finally {
+    applyingRemote = false;
+  }
+}
+function applyLocalInner(sh: Shared) {
   const before = useStore.getState();
   const dd = dedupeLabels(sh.patients, sh.counters);
   let patients = sh.patients;
@@ -109,9 +176,9 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 function save() {
-  const { room, key } = useSync.getState();
+  const { room, key, role } = useSync.getState();
   try {
-    if (room && key) localStorage.setItem(SAVE_KEY, JSON.stringify({ room, key }));
+    if (room && key) localStorage.setItem(SAVE_KEY, JSON.stringify({ room, key, role }));
     else localStorage.removeItem(SAVE_KEY);
   } catch {
     /* 忽略 */
@@ -128,13 +195,72 @@ function startLoop() {
 useStore.subscribe((s, p) => {
   if (!useSync.getState().room || useSync.getState().role !== 'edit') return;
   if (s.patients === p.patients && s.vehicles === p.vehicles && s.runtime === p.runtime && s.incident === p.incident) return;
+  if (!applyingRemote) markLocalChanges(s, p);
   if (kick) clearTimeout(kick);
   kick = setTimeout(() => void tick(), 400);
 });
 
+/**
+ * 重開後（含當機、離線中開啟）：和伺服器合併，不取代本機。
+ * 本機未送出的修改保留並送出；其他資料以伺服器為準（含他人修改）。
+ */
+async function resume(room: string, key: string) {
+  const r = await call<{ rev: number; role: Role; url: string; keys?: SyncState['keys']; state: Wire }>({ sync: 'get', room, key, rev: -1 });
+  const st = r.state ? (r.role === 'view' ? redactForView(r.state) : r.state) : emptyWire();
+  tracker = new Tracker(deviceId());
+  const local = shared();
+  const pend = r.role === 'edit' ? pendingKeys : new Set<string>();
+  // 未在清單上的本機資料＝已同步過：以伺服器為準
+  for (const p of local.patients) if (!pend.has(`p:${p.id}`)) tracker.refs.set(`p:${p.id}`, { ref: p, u: -1 });
+  for (const v of local.vehicles) if (!pend.has(`v:${v.id}`)) tracker.refs.set(`v:${v.id}`, { ref: v, u: -1 });
+  for (const [h, x] of Object.entries(local.runtime)) if (!pend.has(`r:${h}`)) tracker.refs.set(`r:${h}`, { ref: x, u: -1 });
+  for (const f of Object.keys(local.incident)) if (!pend.has(`i:${f}`)) tracker.refs.set(`i:${f}`, { ref: (local.incident as unknown as Record<string, unknown>)[f] ?? null, u: -1 });
+  // 本機離線時刪除的資料：維持刪除（下次送出刪除）
+  const delP = new Set<string>();
+  const delV = new Set<string>();
+  for (const k of pend) {
+    const id = k.slice(2);
+    if (k.startsWith('p:') && !local.patients.some((x) => x.id === id) && st.patients[id]?.v) {
+      tracker.refs.set(k, { ref: st.patients[id].v, u: st.patients[id].u });
+      delP.add(id);
+    }
+    if (k.startsWith('v:') && !local.vehicles.some((x) => x.id === id) && st.vehicles[id]?.v) {
+      tracker.refs.set(k, { ref: st.vehicles[id].v, u: st.vehicles[id].u });
+      delV.add(id);
+    }
+  }
+  let next = tracker.adopt(local, st, noChanges(), r.role === 'view');
+  if (delP.size || delV.size) next = { ...next, patients: next.patients.filter((x) => !delP.has(x.id)), vehicles: next.vehicles.filter((x) => !delV.has(x.id)) };
+  server = st;
+  rev = r.rev;
+  needResume = false;
+  useSync.setState({ url: r.url, keys: r.keys ?? {}, error: null, lastOk: Date.now() });
+  setRole(r.role);
+  applyLocal(next);
+  save();
+}
+
 async function tick() {
   const st = useSync.getState();
   if (running || !st.room || !st.key) return;
+  if (needResume) {
+    running = true;
+    useSync.setState({ busy: true });
+    try {
+      await resume(st.room, st.key);
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e);
+      if (msg === 'room_not_found' || msg === 'bad_key') {
+        useSync.setState({ error: msg === 'room_not_found' ? '共享已失效（超過 6 小時無人使用）' : '交接碼錯誤' });
+        needResume = false;
+        leave();
+      } else useSync.setState({ error: '離線：恢復連線後自動同步', pending: pendingKeys.size });
+    } finally {
+      running = false;
+      useSync.setState({ busy: false });
+    }
+    if (needResume) return;
+  }
   if (typeof document !== 'undefined' && document.hidden && st.role === 'view') return;
   running = true;
   useSync.setState({ busy: true });
@@ -196,6 +322,7 @@ async function tick() {
       if (kick) clearTimeout(kick);
       kick = setTimeout(() => void tick(), 1500);
     }
+    pendingFromTracker();
     useSync.setState({ lastOk: Date.now(), error: null, pending: countChanges(tracker.collect(shared(), Date.now())) });
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
@@ -233,6 +360,8 @@ export async function startShare(): Promise<void> {
   tracker.markSent(c);
   server = wire;
   rev = r.rev;
+  needResume = false;
+  pendingKeys = new Set();
   useSync.setState({ room: r.room, key: r.editKey, url: r.url, keys: { editKey: r.editKey, viewKey: r.viewKey }, error: null, lastOk: Date.now() });
   setRole('edit');
   save();
@@ -245,6 +374,8 @@ export async function join(room: string, key: string): Promise<void> {
   tracker = new Tracker(deviceId());
   server = r.state ? (r.role === 'view' ? redactForView(r.state) : r.state) : emptyWire();
   rev = r.rev;
+  needResume = false;
+  pendingKeys = new Set();
   useSync.setState({ room, key, url: r.url, keys: r.keys ?? {}, error: null, lastOk: Date.now() });
   setRole(r.role);
   applyLocal(tracker.adopt(shared(), server, noChanges(), true));
@@ -256,9 +387,12 @@ export async function join(room: string, key: string): Promise<void> {
 export function leave() {
   if (timer) clearInterval(timer);
   timer = null;
+  needResume = false;
+  pendingKeys = new Set();
   useSync.setState({ room: null, key: null, role: null, keys: {}, url: '' });
   setReadOnly(false);
   save();
+  persistPending();
 }
 
 export function shareUrl(mode: Role): string {
@@ -285,21 +419,27 @@ function readParams(): Promise<Record<string, string>> {
 export async function bootSync(confirmReplace: () => boolean): Promise<void> {
   if (!syncAvailable()) return;
   const p = await readParams();
-  let saved: { room?: string; key?: string } = {};
+  let saved: { room?: string; key?: string; role?: Role } = {};
   try {
     saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}');
   } catch {
     /* 忽略 */
   }
   try {
-    if (p.room && p.k) {
-      const same = saved.room === p.room && saved.key === p.k;
-      const s = useStore.getState();
-      const hasLocal = !!s.incident.startAt && s.patients.length + s.vehicles.length > 0;
-      if (!same && hasLocal && saved.room !== p.room && !confirmReplace()) return;
+    const s = useStore.getState();
+    const hasLocal = !!s.incident.startAt && s.patients.length + s.vehicles.length > 0;
+    const same = !!p.room && saved.room === p.room && saved.key === p.k;
+    if (p.room && p.k && !same) {
+      if (hasLocal && saved.room !== p.room && !confirmReplace()) return;
       await join(p.room, p.k);
     } else if (saved.room && saved.key) {
-      await join(saved.room, saved.key);
+      // 重開（含當機、離線中開啟）：繼續同一個共享，先合併本機未送出的修改，不取代
+      if (!hasLocal) return void (await join(saved.room, saved.key));
+      pendingKeys = loadPending(saved.room);
+      needResume = true;
+      useSync.setState({ room: saved.room, key: saved.key, error: null, pending: pendingKeys.size });
+      setRole(saved.role === 'view' ? 'view' : 'edit');
+      startLoop();
     }
   } catch (e) {
     useSync.setState({ error: String((e as Error)?.message ?? e) });

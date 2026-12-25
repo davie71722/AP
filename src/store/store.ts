@@ -1136,6 +1136,8 @@ useStore.subscribe((s, prev) => {
     s.track === prev.track
   )
     return;
+  // 同步備份立刻寫入（瀏覽器當機也不會少最後一筆）；IndexedDB 稍後寫入
+  saveSnapshotBackup({ ...persistedOf(s), undoStack: s.undoStack });
   if (timer) clearTimeout(timer);
   timer = setTimeout(flushSave, 150);
 });
