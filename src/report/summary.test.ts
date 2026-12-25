@@ -173,3 +173,16 @@ describe('案件名稱與演練標示', () => {
     expect(hospitalNotice([p], v, inc).split('\n')[0]).toBe('【演練】【MCI 後送通報｜東元醫院】');
   });
 });
+
+describe('紅傷現場等待（事後檢討）', () => {
+  it('檢傷到出發；受困從脫困起算；仍在現場算到統計時間', async () => {
+    const { redWaitText } = await import('./report');
+    const t = (m: number) => 1_000_000 + m * 60000;
+    const ps = [
+      { id: 'a', color: 'R', label: '紅1-A', status: 'sent', history: [{ at: t(0), action: '' }], sentAt: t(4) },
+      { id: 'b', color: 'R', label: '紅2-C', status: 'sent', history: [{ at: t(0), action: '' }], extricatedAt: t(10), sentAt: t(16) },
+      { id: 'c', color: 'R', label: '紅3-B', status: 'waiting', history: [{ at: t(2), action: '' }] },
+    ] as unknown as import('../types').Patient[];
+    expect(redWaitText(ps, t(20))).toBe('平均 9 分、最久 18 分（紅3-B）｜仍在現場 1 位');
+  });
+});

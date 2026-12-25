@@ -1029,3 +1029,16 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
   html[data-size='large'] .roster-row, html[data-size='xl'] .roster-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   html[data-size='large'] .roster-who, html[data-size='xl'] .roster-who { grid-column: 1 / -1; }
 }
+/* 現場能量 */
+.cap-line { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); }
+.cap-chip { padding: 1px 8px; border-radius: 8px; font-weight: 800; border: 2px solid; }
+.cap-chip.good { color: var(--green-t); border-color: var(--green); background: var(--green-d); }
+.cap-chip.tight { color: var(--yellow-t); border-color: var(--yellow-b); background: var(--yellow-d); }
+.cap-chip.early { color: var(--red-t); border-color: var(--red); background: var(--red-d); }
+:root[data-theme='day'] .cap-chip { color: var(--text); }
+.advice-line { margin: 0 0 8px; padding: 6px 8px; border-radius: 10px; font-weight: 800; border: 2px solid; }
+.advice-line .small { font-weight: 600; }
+.advice-line.good { border-color: var(--green); background: var(--green-d); }
+.advice-line.tight { border-color: var(--yellow-b); background: var(--yellow-d); }
+.advice-line.early { border-color: var(--red); background: var(--red-d); }
+.release-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 8px; border-radius: 10px; border: 2px solid var(--orange); background: var(--warn-bg); font-weight: 800; }

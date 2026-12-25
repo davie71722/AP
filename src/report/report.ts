@@ -146,6 +146,7 @@ export function buildReport(
     ['待後送', colors((p) => p.status === 'waiting', ['R', 'Y', 'G'])],
     [`待送${N.R}分類`, join(RED_CLASSES.map((rc) => { const n = redW.filter((p) => p.redClass === rc.id).length; return n ? `${rc.id}${n}` : ''; }), ' ')],
     ['檢傷升級為紅傷', upgraded.length ? `${upgraded.length} 位（${upgraded.join('、')}）` : ''],
+    ['紅傷現場等待', redWaitText(patients, now)],
     ['其他車輛', String(patients.filter((p) => p.byDuty).length || '')],
     ['自行離開', String(patients.filter((p) => p.status === 'left').length || '')],
     ['車輛', join([vs('standby', '現場待命'), held ? `留守 ${held}` : '', vs('transport', '運送中'), vs('enroute', '趕赴中'), vs('decon', '待除污')])],
@@ -303,6 +304,7 @@ export function buildSummary(
     [N.K, black.length ? `${black.length}（${black.map((p) => `${p.label}${p.policeAt ? ` ${fmtClock(p.policeAt)} 移交${p.handoverTo ?? '警方'}` : ' 待移交'}${p.deathConfirmed ? '・死亡已確認' : ''}`).join('、')}）` : ''],
     ['黑牌暫置區', black.length ? [incident.morgue?.location?.trim(), incident.morgue?.guard?.trim() && `看守 ${incident.morgue.guard.trim()}`].filter(Boolean).join('｜') : ''],
     ['檢傷升級為紅傷', upgraded.length ? `${upgraded.length} 位（${upgraded.join('、')}）` : ''],
+    ['紅傷現場等待', redWaitText(patients, end)],
     ['各院收治', perHospital.join('；')],
     ['救護車', trips.length ? `${trips.length} 台、共 ${vehicles.reduce((n, v) => n + v.trips, 0)} 趟（${trips.join('、')}）` : ''],
     ['滿載醫院', full.join('、')],
@@ -389,4 +391,22 @@ export function manifestRows(patients: Patient[], vehicles: Vehicle[]): string[]
       p.hospitalId ? HOSPITAL_BY_ID[p.hospitalId]?.short ?? '' : '',
       p.sentAt ? fmtClock(p.sentAt) : '',
     ]);
+}
+
+/**
+ * 事後檢討：紅傷從檢傷到出發的現場等待時間（受困時間不計入，從脫困起算）。
+ * 例：平均 6 分、最久 14 分（紅3-C）；仍在現場者算到統計時間。
+ */
+export function redWaitText(patients: Patient[], end: number): string {
+  const reds = patients.filter((p) => p.color === 'R' && p.status !== 'left');
+  if (!reds.length) return '';
+  const waits = reds.map((p) => {
+    const from = p.extricatedAt ?? p.history[0]?.at ?? end;
+    const to = p.status === 'sent' && p.sentAt ? p.sentAt : end;
+    return { p, min: Math.max(0, Math.round((to - from) / 60000)) };
+  });
+  const avg = Math.round(waits.reduce((n, w) => n + w.min, 0) / waits.length);
+  const max = waits.reduce((a, b) => (b.min > a.min ? b : a));
+  const still = waits.filter((w) => w.p.status === 'waiting').length;
+  return `平均 ${avg} 分、最久 ${max.min} 分（${max.p.label}）${still ? `｜仍在現場 ${still} 位` : ''}`;
 }

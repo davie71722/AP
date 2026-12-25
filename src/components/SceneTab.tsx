@@ -16,6 +16,7 @@ import { DoubleTapButton, PhotoActions, SentCounts, ShareButtons, Sheet, systemS
 import { fmtClock } from '../engine/actions';
 import { PatientChip, PatientSheet, TriagePad, VehicleSheet } from './InputTab';
 import { MciDeclare, NoticeBar } from './NoticePanel';
+import { sceneCapacity, suggestHoldRelease, GREEN_ADVICE_TEXT, HOLD_RELEASE_SOON_MIN, SOON_MIN } from '../engine/capacity';
 import { usePreparedComposites, useStoredComposites } from './Photos';
 
 export function SceneTab() {
@@ -107,6 +108,7 @@ function SceneMain() {
             <span className="spacer" />
             {patients.length > 0 && <span className="muted small headcount">{headcountText(patients, blackName)}</span>}
           </h2>
+          <SceneCapacityLine />
           {trapped.length > 0 && <p className="warn-line trap">⛓ 受困中：{trapped.map((p) => p.label).join('、')}</p>}
           {overdue.length > 0 && (
             <p className="warn-line small-line">⏱ 紅傷待送逾 10 分：{overdue.map((x) => `${x.p.label} ${x.min}′`).join('、')}</p>
@@ -188,6 +190,43 @@ function SelectableChip({ p, on, onClick }: { p: Patient; on: boolean; onClick: 
     <div className={`selwrap ${on ? 'on' : ''}`}>
       <PatientChip p={p} onClick={onClick} />
     </div>
+  );
+}
+
+/** 待送區上方：現場能量、救護員照顧量、紅傷只剩留守車時的解除提示 */
+function SceneCapacityLine() {
+  const patients = useStore((s) => s.patients);
+  const vehicles = useStore((s) => s.vehicles);
+  const now = useStore((s) => s.now);
+  const overrideHold = useStore((s) => s.overrideHold);
+  const viewOnly = useSync((s) => s.role === 'view');
+  const waiting = patients.filter((p) => p.status === 'waiting' && p.color !== 'K');
+  if (!waiting.length || !vehicles.length) return null;
+  const cap = sceneCapacity(patients, vehicles, now);
+  const release = suggestHoldRelease(patients, vehicles, now);
+  const greenWaiting = waiting.some((p) => p.color === 'G');
+  return (
+    <>
+      <p className="cap-line small">
+        🚑 可派 {cap.ready}｜{SOON_MIN} 分內到 {cap.soon}｜紅黃待送 {cap.urgent}
+        {greenWaiting && (
+          <span className={`cap-chip ${cap.greenAdvice}`}>輕傷{cap.greenAdvice === 'good' ? '可送' : cap.greenAdvice === 'tight' ? '偏緊' : '先等'}</span>
+        )}
+      </p>
+      {cap.staff < cap.staffNeed && (
+        <p className="warn-line small-line">⚠ 現場救護員 {cap.staff} 名，照顧待送病人需要約 {Math.ceil(cap.staffNeed)} 名（紅 1、黃 3、綠 5 名／人）</p>
+      )}
+      {release && (
+        <div className="release-line">
+          <span>⚠ 紅傷待送，只剩留守車 {release.name}，{HOLD_RELEASE_SOON_MIN} 分鐘內沒有其他車</span>
+          {!viewOnly && (
+            <DoubleTapButton className="sm" armedText="再按解除留守" onConfirm={() => overrideHold(release.id, '紅傷待送')}>
+              解除留守
+            </DoubleTapButton>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -544,6 +583,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   const realEvent = incident.drill === false;
   const shareFiles = usePreparedComposites(settings.autoShare && !realEvent ? predicted : [], vehicles);
   const overrideHold = useStore((s) => s.overrideHold);
+  const cap = sceneCapacity(patients, vehicles, now);
   const travelSrc = useStore((s) => s.travel.source);
   const hosp = hid ? HOSPITAL_BY_ID[hid] : undefined;
   const crossCounty = !!hosp && hosp.county !== '新竹縣' && hosp.county !== '新竹市';
@@ -575,6 +615,13 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   return (
     <section className="section dispatch-panel">
       <h2>派車</h2>
+      {allGreen && (
+        <p className={`advice-line ${cap.greenAdvice}`}>
+          {cap.greenAdvice === 'good' ? '🟢' : cap.greenAdvice === 'tight' ? '🟡' : '🔴'} {GREEN_ADVICE_TEXT[cap.greenAdvice]}
+          <span className="small">（可派 {cap.ready} 台＋{SOON_MIN} 分內到 {cap.soon} 台｜紅黃待送 {cap.urgent}）</span>
+          {cap.greenAdvice !== 'good' && <span className="small">｜可用勤務車、巴士，或等黃傷順便帶</span>}
+        </p>
+      )}
       {chosen.map((p) => (
         <div key={p.id} className="note-row">
           <span className={`chip ${p.color}`}>{p.label}</span>
