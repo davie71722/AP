@@ -34,3 +34,17 @@ describe('指導醫師名冊', () => {
     expect(m).not.toContain('王大明');
   });
 });
+
+describe('名冊醫院名稱比對（台／臺、簡稱）', () => {
+  const it2 = (org: string) => areaOf({ cat: '指導醫師', name: 'x', title: '', org, area: '', phone: '', note: '' });
+  it.each([
+    ['台大新竹生醫', '竹縣'],
+    ['臺大生醫', '竹縣'],
+    ['竹東台大', '竹縣'],
+    ['台大新竹分院', '竹市'],
+    ['新竹臺大', '竹市'],
+    ['東元醫院', '竹縣'],
+    ['新竹馬偕', '竹市'],
+    ['新竹縣衛生局', '竹縣'],
+  ])('%s → %s', (org, area) => expect(it2(org)).toBe(area));
+});
