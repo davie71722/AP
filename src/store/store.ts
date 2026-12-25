@@ -109,6 +109,10 @@ interface Store extends Persisted {
   textSize: TextSize;
   setTextSize(t: TextSize): void;
   adjustCrew(id: string, kind: 'emt2' | 'emtp', delta: number): void;
+  /** 救護車留 1 人在現場協助照顧（該車隨車人數減 1） */
+  leaveHelper(vehicleId: string, kind?: 'emt2' | 'emtp'): void;
+  /** 現場協助人員歸隊（回到原車；原車不在現場時可指定其他車） */
+  returnHelper(helperId: string, vehicleId?: string): void;
   tab: Tab;
   now: number;
   online: boolean;
@@ -393,6 +397,28 @@ export const useStore = create<Store>((set, get) => {
       const val = Math.max(0, (v[kind] ?? 0) + delta);
       set((s) => ({ vehicles: s.vehicles.map((x) => (x.id === id ? { ...x, [kind]: val } : x)) }));
       log(`${v.name} ${kind === 'emtp' ? 'EMTP' : 'EMT-2'} → ${val} 人`);
+    },
+    leaveHelper: (vehicleId, kind) => {
+      const v = get().vehicles.find((x) => x.id === vehicleId);
+      if (!v) return;
+      const k: 'emt2' | 'emtp' = kind ?? ((v.emt2 ?? 0) > 0 ? 'emt2' : 'emtp');
+      if ((v[k] ?? 0) <= 0) return;
+      const h = { id: uid(), fromId: v.id, fromName: v.name, kind: k, at: Date.now() };
+      set((s) => ({
+        vehicles: s.vehicles.map((x) => (x.id === v.id ? { ...x, [k]: (x[k] ?? 0) - 1 } : x)),
+        incident: { ...s.incident, helpers: [...(s.incident.helpers ?? []), h] },
+      }));
+      log(`${v.name} 留 1 名 ${k === 'emtp' ? 'EMTP' : 'EMT-2'} 在現場協助照顧（車上剩 ${(v.emtp ?? 0) + (v.emt2 ?? 0) - 1} 人）`);
+    },
+    returnHelper: (helperId, vehicleId) => {
+      const h = (get().incident.helpers ?? []).find((x) => x.id === helperId);
+      if (!h) return;
+      const v = get().vehicles.find((x) => x.id === (vehicleId ?? h.fromId));
+      set((s) => ({
+        vehicles: v ? s.vehicles.map((x) => (x.id === v.id ? { ...x, [h.kind]: (x[h.kind] ?? 0) + 1 } : x)) : s.vehicles,
+        incident: { ...s.incident, helpers: (s.incident.helpers ?? []).filter((x) => x.id !== helperId) },
+      }));
+      log(`現場協助的 ${h.kind === 'emtp' ? 'EMTP' : 'EMT-2'}（原 ${h.fromName}）${v ? `歸隊回 ${v.name}` : '離開現場'}`);
     },
     tab: 'incident',
     now: Date.now(),
@@ -1193,7 +1219,7 @@ export function noteRemote(
     const runtime = { ...snap.runtime };
     for (const hid of Object.keys(next.runtime)) if (prev.runtime[hid] !== next.runtime[hid]) runtime[hid] = next.runtime[hid];
     const incident = { ...snap.incident };
-    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected'] as const) {
+    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected', 'helpers'] as const) {
       if (prev.incident[f] !== next.incident[f]) (incident as unknown as Record<string, unknown>)[f] = next.incident[f];
     }
     incident.log = [...snap.incident.log, ...newLog].sort((a, b) => a.at - b.at);

@@ -514,6 +514,7 @@ export function VehicleSheet({ id, onClose }: { id: string; onClose: () => void 
   const adjustEta = useStore((s) => s.adjustEta);
   const del = useStore((s) => s.deleteVehicle);
   const adjustCrew = useStore((s) => s.adjustCrew);
+  const leaveHelper = useStore((s) => s.leaveHelper);
   const releaseHold = useStore((s) => s.releaseHold);
   const holdOpen = useStore((s) => holdUnlocked(s.patients));
   const setHold = useStore((s) => s.setHold);
@@ -574,6 +575,23 @@ export function VehicleSheet({ id, onClose }: { id: string; onClose: () => void 
         <span>EMT-2（中級）</span>
         <Stepper min={0} max={6} value={v.emt2 ?? 0} onChange={(n) => adjustCrew(v.id, 'emt2', n - (v.emt2 ?? 0))} format={(n) => `${n}人`} />
       </div>
+      <p className="muted small" style={{ margin: '2px 0 6px' }}>
+        隨車 {(v.emtp ?? 0) + (v.emt2 ?? 0)} 人；載運以出發當下人數計算，連同傷患核定 5 人
+      </p>
+      {v.status === 'standby' && (v.emtp ?? 0) + (v.emt2 ?? 0) >= 2 && (
+        <div className="grid g2">
+          {(v.emt2 ?? 0) > 0 && (
+            <button className="btn sm" onClick={act(() => leaveHelper(v.id, 'emt2'))}>
+              留 1 名 EMT-2 協助現場
+            </button>
+          )}
+          {(v.emtp ?? 0) > 0 && (
+            <button className="btn sm" onClick={act(() => leaveHelper(v.id, 'emtp'))}>
+              留 1 名 EMTP 協助現場
+            </button>
+          )}
+        </div>
+      )}
       {(v.status === 'enroute' || v.status === 'transport') && (
         <>
           <h3>{v.status === 'enroute' ? '到場時間修正' : '返場時間修正'}</h3>

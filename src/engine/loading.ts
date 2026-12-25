@@ -2,7 +2,7 @@
 // - 救護車行照與保險核定 5 人（含 EMT2、EMTP 隨車人員）
 // - 後送官審核現場狀況後可加到第 6 人，須跳出警示並確認；超過 6 人不可
 // - 紅傷一車一名，可加 1 名綠傷；紅傷不能和黃傷同車；黃傷可加綠傷
-// - 黑牌不派車
+// - 黑牌：現場狀況允許後才派車，單獨一車（不與傷患同車）
 export const SEAT_LIMIT = 5;
 export const SEAT_HARD_MAX = SEAT_LIMIT + 1;
 /** 隨車人員未登錄時以 2 名計 */
@@ -29,7 +29,7 @@ export function seatState(patients: number, crew: number): SeatState {
 export function loadProblem(ps: { color: string }[]): string | null {
   if (!ps.length) return null;
   const n = (c: string) => ps.filter((p) => p.color === c).length;
-  if (n('K')) return '黑牌不派車';
+  if (n('K') && n('K') < ps.length) return '黑牌單獨一車，不與傷患同車';
   if (n('R') > 1) return '紅傷一車一名';
   if (n('R') && n('Y')) return '紅傷不能和黃傷同車';
   if (n('R') && n('G') > 1) return '紅傷最多加 1 名綠傷';

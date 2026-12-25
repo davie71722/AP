@@ -1068,3 +1068,8 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 .sixth-box { display: grid; gap: 6px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--orange); background: var(--warn-bg); }
 .sixth-ok { color: var(--green-t); font-weight: 800; }
 :root[data-theme='day'] .sixth-ok { color: var(--text); }
+/* 現場協助救護員 */
+.helper-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.helper-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.helper-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); font-size: 0.875rem; font-weight: 700; }
+.btn.warn { background: var(--warn-bg); border-color: var(--orange); }

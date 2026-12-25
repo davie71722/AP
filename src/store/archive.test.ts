@@ -247,3 +247,44 @@ describe('核定 5 人，第 6 人須後送官確認', () => {
     expect(s().incident.log.map((l) => l.text).some((t) => t.includes('超過核定 5 人），後送官確認加入第 6 人'))).toBe(true);
   });
 });
+
+describe('三人車留 1 人協助、出發當下人數、黑牌派車', () => {
+  it('三人車留 1 人後以 2 人計：3 名綠傷不需確認；記錄出發當下隨車人數；協助人員可歸隊', () => {
+    const s = () => useStore.getState();
+    s().clearIncident(); s().setCaseInfo({ name: '測試', drill: true });
+    s().updateSettings({ firstVehicleHold: false });
+    s().addVehicle('竹北', 91, 1, 2); // 3 人
+    for (let i = 0; i < 4; i++) s().addPatient('G');
+    const v = () => s().vehicles[0];
+    const g = s().patients.map((p) => p.id);
+    // 3 人＋3 名綠＝6 人：未確認不能派
+    s().dispatchManual(g.slice(0, 3), v().id, 'tungyuan');
+    expect(s().patients.filter((p) => p.status === 'sent')).toHaveLength(0);
+    s().leaveHelper(v().id);
+    expect(v().emt2).toBe(1);
+    expect(s().incident.helpers).toHaveLength(1);
+    s().dispatchManual(g.slice(0, 3), v().id, 'tungyuan');
+    const sent = s().patients.filter((p) => p.status === 'sent');
+    expect(sent).toHaveLength(3);
+    expect(sent[0].crewAtSent).toBe(2);
+    // 車返場後協助人員歸隊
+    s().setVehicleStatus(v().id, 'standby');
+    s().returnHelper(s().incident.helpers![0].id, v().id);
+    expect(v().emt2).toBe(2);
+    expect(s().incident.helpers).toHaveLength(0);
+  });
+  it('黑牌：單獨一車可派、不計入醫院量能；不可與傷患同車', () => {
+    const s = () => useStore.getState();
+    s().clearIncident(); s().setCaseInfo({ name: '測試', drill: true });
+    s().updateSettings({ firstVehicleHold: false });
+    s().addVehicle('竹北', 91, 0, 2);
+    s().addPatient('K');
+    s().addPatient('G');
+    const [k, g] = s().patients;
+    s().dispatchManual([k.id, g.id], s().vehicles[0].id, 'tungyuan');
+    expect(s().patients.filter((p) => p.status === 'sent')).toHaveLength(0);
+    s().dispatchManual([k.id], s().vehicles[0].id, 'tungyuan');
+    expect(s().patients.find((p) => p.id === k.id)!.status).toBe('sent');
+    expect(s().runtime['tungyuan'].used).toEqual({ R: 0, Y: 0, G: 0 });
+  });
+});

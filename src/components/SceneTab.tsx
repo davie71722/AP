@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
-import { computePlan, localFirst } from '../engine/plan';
+import { computePlan, effectiveTravel, localFirst } from '../engine/plan';
 import { manualFactor, sourceEtaMin, useStore } from '../store/store';
 import { useRules, useTriage } from '../store/usePlan';
 import { useSync } from '../sync/client';
@@ -49,7 +49,8 @@ function SceneMain() {
   const viewOnly = useSync((s) => s.role === 'view');
   const patients = useStore((s) => s.patients);
   const waiting = patients.filter((p) => p.status === 'waiting' && p.color !== 'K');
-  const sel = selected.filter((id) => waiting.some((p) => p.id === id));
+  // 黑牌也可被選取派車（現場狀況允許後，由黑牌區按鈕選取）
+  const sel = selected.filter((id) => patients.some((p) => p.id === id && p.status === 'waiting'));
   const toggle = (id: string) => setSelected((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
   const now = useStore((s) => s.now);
   const blackName = useTriage().names.K;
@@ -78,7 +79,7 @@ function SceneMain() {
         </div>
         <div className="o-3">{!viewOnly && <TriagePad />}</div>
         <div className="o-8">
-          <MorgueSection />
+          <MorgueSection onDispatch={(id) => setSelected([id])} />
         </div>
         <div className="o-9">
           <Milestones />
@@ -271,9 +272,14 @@ function SceneCapacityLine() {
   const vehicles = useStore((s) => s.vehicles);
   const now = useStore((s) => s.now);
   const expected = useStore((s) => s.incident.expected);
+  const helpers = useStore((s) => s.incident.helpers ?? []);
+  const leaveHelper = useStore((s) => s.leaveHelper);
+  const viewOnly = useSync((s) => s.role === 'view');
   const waiting = patients.filter((p) => p.status === 'waiting' && p.color !== 'K');
   if (!waiting.length || !vehicles.length) return null;
-  const cap = sceneCapacity(patients, vehicles, now, expected);
+  const cap = sceneCapacity(patients, vehicles, now, expected, helpers.length);
+  // 三人以上的車在現場待命、照顧人力不足：建議留 1 人協助
+  const three = cap.staff < cap.staffNeed ? vehicles.filter((v) => v.status === 'standby' && crewOf(v) >= 3) : [];
   const greenWaiting = waiting.some((p) => p.color === 'G');
   return (
     <>
@@ -287,6 +293,15 @@ function SceneCapacityLine() {
         <p className="warn-line small-line">
           ⚠ 現場救護員 {cap.staff} 名，照顧待送病人需要約 {Math.ceil(cap.staffNeed)} 名（每名可顧紅 1、黃 3、綠 5）：新到場的車建議先留在現場協助照顧
         </p>
+      )}
+      {!viewOnly && three.length > 0 && (
+        <div className="helper-suggest">
+          {three.map((v) => (
+            <button key={v.id} className="btn sm" onClick={() => leaveHelper(v.id)}>
+              {v.name}（{crewOf(v)} 人）留 1 人協助現場
+            </button>
+          ))}
+        </div>
       )}
     </>
   );
@@ -317,9 +332,38 @@ function VehicleBar() {
           <VehicleChip key={v.id} v={v} onClick={() => setOpen(v.id)} />
         ))}
       </div>
+      <HelperRow />
       {adding && <AddVehicleSheet onClose={() => setAdding(false)} />}
       {open && <VehicleSheet id={open} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+/** 留在現場協助的救護員：可歸隊回原車（原車不在現場時回到任一台待命車） */
+function HelperRow() {
+  const helpers = useStore((s) => s.incident.helpers ?? []);
+  const vehicles = useStore((s) => s.vehicles);
+  const returnHelper = useStore((s) => s.returnHelper);
+  const viewOnly = useSync((s) => s.role === 'view');
+  if (!helpers.length) return null;
+  return (
+    <div className="helper-row">
+      <span className="small">🧑‍⚕️ 現場協助 {helpers.length} 名：</span>
+      {helpers.map((h) => {
+        const home = vehicles.find((v) => v.id === h.fromId && v.status === 'standby');
+        const alt = home ?? vehicles.find((v) => v.status === 'standby');
+        return (
+          <span key={h.id} className="helper-chip">
+            {h.kind === 'emtp' ? 'EMTP' : 'EMT-2'}（{h.fromName}）
+            {!viewOnly && alt && (
+              <button className="btn sm" onClick={() => returnHelper(h.id, alt.id)}>
+                歸隊{alt.id === h.fromId ? '' : ` ${alt.name}`}
+              </button>
+            )}
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
@@ -472,7 +516,7 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
 
 // ---------- 派車 ----------
 /** 黑牌區（黑牌不等於法定死亡）：獨立計數、移交對象與時間、死亡確認、暫置區位置與看守人員 */
-function MorgueSection() {
+function MorgueSection({ onDispatch }: { onDispatch: (id: string) => void }) {
   const patients = useStore((s) => s.patients);
   const morgue = useStore((s) => s.incident.morgue ?? {});
   const setMorgue = useStore((s) => s.setMorgue);
@@ -526,6 +570,12 @@ function MorgueSection() {
               <button className={`btn sm ${p.deathConfirmed ? 'on' : ''}`} disabled={viewOnly} onClick={() => setDeath(p.id, !p.deathConfirmed)}>
                 {p.deathConfirmed ? '✔ 死亡已由權責人員確認' : '死亡確認：未確認'}
               </button>
+              {p.status === 'waiting' && !viewOnly && (
+                <button className="btn sm" onClick={() => onDispatch(p.id)}>
+                  🚑 派車移送（現場允許後）
+                </button>
+              )}
+              {p.status === 'sent' && <span className="small">已移送 ➔ {HOSPITAL_BY_ID[p.hospitalId ?? '']?.short ?? ''} {p.sentAt ? fmtClock(p.sentAt) : ''}</span>}
             </div>
           </div>
         ))}
@@ -598,9 +648,20 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
 
   const chosen = patients.filter((p) => ids.includes(p.id));
   // 新竹縣市醫院優先出現（轄區在地常送的外縣市醫院視同在地）
+  const blackOnly = ids.length > 0 && patients.filter((p) => ids.includes(p.id)).every((p) => p.color === 'K');
   const ranking = useMemo(
     () =>
-      localFirst(
+      blackOnly
+        ? // 黑牌：不占收治量能，依車程列出（新竹縣市優先）
+          localFirst(
+            HOSPITALS.map((h) => {
+              const tr = effectiveTravel(travel[h.id], runtime[h.id], settings);
+              return { hospitalId: h.id, score: 0, goMin: tr?.go ?? 99, backMin: tr?.back ?? 99, preferred: true, fits: true, reasons: ['黑牌移送'] };
+            }).sort((a, b) => a.goMin - b.goMin),
+            HOSPITALS,
+            loc?.area ?? loc?.township,
+          )
+        : localFirst(
         computePlan({ now, patients, vehicles, hospitals: HOSPITALS, runtime, travel, settings, rules, area: loc?.area ?? loc?.township, rankFor: ids })
           .ranking ?? [],
         HOSPITALS,
@@ -608,7 +669,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
       ),
     // 時鐘每秒更新不需重算
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [patients, vehicles, runtime, travel, settings, rules, loc, ids.join(',')],
+    [patients, vehicles, runtime, travel, settings, rules, loc, ids.join(','), blackOnly],
   );
   const best = ranking[0]?.hospitalId ?? null;
   const hid = hospitalId ?? best;
@@ -647,7 +708,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
   // 真實事件出發時只自動分享文字；病患照片須手動並再確認（D11）。演練不變。
   const realEvent = incident.drill === false;
   const shareFiles = usePreparedComposites(settings.autoShare && !realEvent ? predicted : [], vehicles);
-  const cap = sceneCapacity(patients, vehicles, now, incident.expected);
+  const cap = sceneCapacity(patients, vehicles, now, incident.expected, incident.helpers?.length ?? 0);
   // 上車規則（紅黃不同車、紅傷最多加 1 名綠傷）；座位：隨車人員＋傷患核定 5 人，第 6 人須確認
   const loadErr = otherKind ? null : loadProblem(chosen);
   const seatV = otherKind ? undefined : vehicles.find((x) => x.id === vid);
@@ -659,7 +720,7 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
     const v = vehicles.find((x) => x.id === vid);
     if (!v || chosen.some((p) => p.color === 'R')) return '';
     const rest = patients.filter((p) => !ids.includes(p.id));
-    const after = sceneCapacity(rest, vehicles.filter((x) => x.id !== v.id), now, incident.expected);
+    const after = sceneCapacity(rest, vehicles.filter((x) => x.id !== v.id), now, incident.expected, incident.helpers?.length ?? 0);
     return after.staff < after.staffNeed
       ? `派走 ${v.name} 後，現場救護員剩 ${after.staff} 名、照顧需要約 ${Math.ceil(after.staffNeed)} 名：建議這台先留在現場協助照顧`
       : '';
@@ -802,9 +863,9 @@ function DispatchPanel({ ids, onDone }: { ids: string[]; onDone: (sent: string[]
           {sixthOk === sixthKey ? (
             <span className="small sixth-ok">✔ 已確認加入第 6 人</span>
           ) : (
-            <DoubleTapButton className="sm" armedText="再按一次確定加入第 6 人" onConfirm={() => setSixthOk(sixthKey)}>
+            <button className="btn sm warn" onClick={() => setSixthOk(sixthKey)}>
               確定加入第 6 人
-            </DoubleTapButton>
+            </button>
           )}
         </div>
       )}

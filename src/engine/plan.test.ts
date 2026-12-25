@@ -516,7 +516,7 @@ describe('上車規則', () => {
     expect(crewOf({ emtp: 1, emt2: 2 })).toBe(3);
     expect(crewOf({})).toBe(2); // 未登錄以 2 名計
   });
-  it('紅傷一車一名且不與黃同車、紅傷最多加 1 綠、黑牌不派車', async () => {
+  it('紅傷一車一名且不與黃同車、紅傷最多加 1 綠、黑牌單獨一車', async () => {
     const { loadProblem } = await import('./loading');
     const c = (s: string) => [...s].map((color) => ({ color }));
     expect(loadProblem(c('RG'))).toBeNull();
@@ -527,6 +527,7 @@ describe('上車規則', () => {
     expect(loadProblem(c('RY'))).toBe('紅傷不能和黃傷同車');
     expect(loadProblem(c('RR'))).toBe('紅傷一車一名');
     expect(loadProblem(c('RGG'))).toBe('紅傷最多加 1 名綠傷');
-    expect(loadProblem(c('K'))).toBe('黑牌不派車');
+    expect(loadProblem(c('K'))).toBeNull(); // 現場允許後可派車
+    expect(loadProblem(c('KG'))).toBe('黑牌單獨一車，不與傷患同車');
   });
 });

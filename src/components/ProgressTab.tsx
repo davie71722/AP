@@ -153,7 +153,7 @@ export function ProgressTab() {
                   </span>
                 ))}
                 <span className="muted small">
-                  出發 {clockAfter(t.sentAt, 0)}
+                  {t.ps[0].crewAtSent ? `隨車 ${t.ps[0].crewAtSent}＋傷患 ${t.ps.length}＝${t.ps[0].crewAtSent + t.ps.length} 人｜` : ''}出發 {clockAfter(t.sentAt, 0)}
                   {t.arriveAt ? `｜${arrived ? '已抵院' : `預估抵院 ${clockAfter(t.arriveAt, 0)}`}` : ''}
                   {t.arriveAt && t.ps[0].etaSource ? `（${ETA_SOURCE_NAME[t.ps[0].etaSource]}）` : ''}
                 </span>

@@ -1,3 +1,4 @@
+import { crewOf } from './loading';
 // 「確認出發」等改變真實狀態的動作（規格書 6.4），以純函式實作便於測試。
 import type { HospitalRuntime, LogEntry, Patient, Settings, Vehicle, VehicleStatus } from '../types';
 import { HOSPITAL_BY_ID } from '../data/hospitals';
@@ -39,6 +40,8 @@ export function confirmDispatch(
           vehicleId: vehicle.id,
           sentAt: now,
           arriveAt: now + (settings.loadMin + sug.goMin) * 60000,
+          // 座位以出發當下的隨車人數計算
+          crewAtSent: crewOf(vehicle),
           history: [...p.history, { at: now, action: `確認出發：${vehicle.name} ➔ ${h.short}` }],
         }
       : p,

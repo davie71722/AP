@@ -94,6 +94,8 @@ export interface Patient {
   extricatedAt?: number;
   /** 黑牌：移交時間（未設定＝待移交） */
   policeAt?: number;
+  /** 出發時該車的隨車人員數（座位以出發當下計算） */
+  crewAtSent?: number;
   /** 處置完成、可後送的時間（現場人員回報；未設定＝未回報） */
   readyAt?: number;
   /** 預估抵院時間的來源（R5）：即時路況／離線估算／人工修正 */
@@ -312,6 +314,8 @@ export interface Incident {
    * count＝人數達 15 自動成立；predicted＝預判可能達 15 人以上；special＝特殊重大事件經長官同意。
    */
   mci?: { at: number; by: 'count' | 'predicted' | 'special'; approver?: string };
+  /** 留在現場協助照顧的救護員（從救護車留下，不隨車離開） */
+  helpers?: { id: string; fromId: string; fromName: string; kind: 'emt2' | 'emtp'; at: number }[];
   /** 預告：還有傷患將救出（第二波），全部救出後清除 */
   expected?: { n: number; R: number; Y: number; at: number; note?: string } | null;
   /** 通報與啟動：衛生局、EOC 等已通報時間與操作者 */

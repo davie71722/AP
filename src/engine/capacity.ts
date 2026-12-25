@@ -34,6 +34,8 @@ export function sceneCapacity(
   now: number,
   /** 預告第二波：紅黃算入待送、另多保留最多 2 台車 */
   expected?: { n: number; R: number; Y: number } | null,
+  /** 留在現場協助的救護員人數 */
+  helpers = 0,
 ): SceneCapacity {
   const active = vehicles.filter((v) => v.status !== 'offline' && v.status !== 'decon');
   const ready = active.filter((v) => v.status === 'standby' && !v.held).length;
@@ -51,7 +53,7 @@ export function sceneCapacity(
   else if (left >= need && ready >= 2) greenAdvice = 'good';
   else greenAdvice = left >= 1 ? 'tight' : 'early';
   const onScene = active.filter((v) => v.status === 'standby');
-  const staff = onScene.reduce((n, v) => n + (v.emtp ?? 0) + (v.emt2 ?? 0), 0);
+  const staff = onScene.reduce((n, v) => n + (v.emtp ?? 0) + (v.emt2 ?? 0), 0) + helpers;
   const cnt = (c: 'R' | 'Y' | 'G') => waiting.filter((p) => p.color === c).length;
   const staffNeed = cnt('R') / CARE_RATIO.R + Math.ceil(cnt('Y') / CARE_RATIO.Y) + Math.ceil(cnt('G') / CARE_RATIO.G);
   return { ready, soon, urgent, left, need, greenAdvice, staff, staffNeed };
