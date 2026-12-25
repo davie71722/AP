@@ -19,6 +19,8 @@ export interface MatrixElement {
   /** 不含路況的車程（有路況資料時才有） */
   staticSec?: number | null;
   distanceMeters?: number;
+  /** 向 Google 查詢的時間 */
+  queriedAt?: number;
 }
 
 export const ROUTES_PROXY_URL: string = (import.meta.env?.VITE_ROUTES_PROXY_URL as string | undefined) ?? '';
@@ -89,8 +91,10 @@ export async function computeRouteMatrix(
   origins: LatLng[],
   destinations: LatLng[],
   signal?: AbortSignal,
+  /** 略過伺服器暫存，向 Google 重查 */
+  fresh = false,
 ): Promise<MatrixElement[]> {
-  const data = await callMapService<Array<Record<string, unknown>>>({ origins, destinations }, signal);
+  const data = await callMapService<Array<Record<string, unknown>>>({ origins, destinations, ...(fresh ? { fresh: 1 } : {}) }, signal);
   if (!Array.isArray(data)) throw new Error('地圖服務回應格式錯誤');
   return data
     .filter((e) => e.condition === undefined || e.condition === 'ROUTE_EXISTS')
@@ -100,6 +104,7 @@ export async function computeRouteMatrix(
       durationSec: parseDuration(e.duration),
       staticSec: parseDuration(e.staticDuration),
       distanceMeters: e.distanceMeters as number | undefined,
+      queriedAt: typeof e.at === 'number' ? e.at : undefined,
     }));
 }
 
@@ -111,10 +116,10 @@ const RETRY_DELAYS = [1500, 4000];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** 查一批，失敗自動重試；額度用完不重試 */
-async function matrixWithRetry(origins: LatLng[], destinations: LatLng[], signal: AbortSignal): Promise<MatrixElement[]> {
+async function matrixWithRetry(origins: LatLng[], destinations: LatLng[], signal: AbortSignal, fresh: boolean): Promise<MatrixElement[]> {
   for (let i = 0; ; i++) {
     try {
-      return await computeRouteMatrix(origins, destinations, signal);
+      return await computeRouteMatrix(origins, destinations, signal, fresh);
     } catch (e) {
       const msg = String((e as Error)?.message ?? e);
       if (signal.aborted || /quota|too many|unauthorized/i.test(msg) || i >= RETRY_DELAYS.length) throw e;
@@ -139,7 +144,17 @@ export async function fetchOnlineTravel(
   units: { id: string; lat: number; lng: number }[],
   fallback: Record<string, TravelEntry>,
   onProgress?: (p: TravelProgress) => void,
-): Promise<{ byHospital: Record<string, TravelEntry>; unitEta: Record<string, number>; failed: string[] }> {
+  fresh = false,
+): Promise<{
+  byHospital: Record<string, TravelEntry>;
+  unitEta: Record<string, number>;
+  failed: string[];
+  failedUnits: string[];
+  /** 實際向 Google 查詢的時間（多支手機共用伺服器暫存時，會早於現在） */
+  queriedAt: number;
+  /** 部分失敗的原因 */
+  error?: string;
+}> {
   // GAS 可能冷啟動，等候較久
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), isGasBackend() ? 90000 : 20000);
@@ -153,15 +168,18 @@ export async function fetchOnlineTravel(
     // 分隊 → 現場：同樣拆批並行；失敗不影響醫院車程
     const unitTask = Promise.all(
       Array.from({ length: Math.ceil(units.length / 10) }, (_, k) =>
-        matrixWithRetry(units.slice(k * 10, k * 10 + 10), [scene], ctrl.signal)
+        matrixWithRetry(units.slice(k * 10, k * 10 + 10), [scene], ctrl.signal, fresh)
           .then((els) => els.map((e) => ({ ...e, originIndex: e.originIndex + k * 10 })))
-          .catch(() => [] as MatrixElement[]),
+          .catch((e) => {
+            errors.push(e);
+            return [] as MatrixElement[];
+          }),
       ),
     ).then((x) => x.flat());
     await Promise.all(
       chunks.map(async (c) => {
         try {
-          const els = await matrixWithRetry([scene], c.list, ctrl.signal);
+          const els = await matrixWithRetry([scene], c.list, ctrl.signal, fresh);
           els.forEach((e) => goEls.push({ ...e, destinationIndex: e.destinationIndex + c.start }));
         } catch (e) {
           errors.push(e);
@@ -172,7 +190,7 @@ export async function fetchOnlineTravel(
       }),
     );
     const unitEls = await unitTask;
-    if (!goEls.length) throw errors[0] instanceof Error ? errors[0] : new Error(String(errors[0] ?? '地圖服務無回應'));
+    if (!goEls.length && (hospitals.length || !unitEls.length)) throw errors[0] instanceof Error ? errors[0] : new Error(String(errors[0] ?? '地圖服務無回應'));
     const now = new Date();
     /** 救護車車程（秒→分）：有路況時長程延誤只計部分（走路肩）；無路況資料時依時段估 */
     const ambulanceMin = (e: MatrixElement, fallbackKm: number) => {
@@ -198,7 +216,16 @@ export async function fetchOnlineTravel(
       const d = el ? ambulanceMin(el, haversineKm(u.lat, u.lng, scene.lat, scene.lng) * 1.35) : null;
       if (d != null) unitEta[u.id] = d;
     });
-    return { byHospital, unitEta, failed };
+    // 伺服器暫存最長 6 小時；差距更大代表手機時鐘不準，改用手機時間，避免誤判過期而一直重查
+    const ats = [...goEls, ...unitEls].map((e) => e.queriedAt).filter((x): x is number => x !== undefined && now.getTime() - x < 7 * 3600000);
+    return {
+      byHospital,
+      unitEta,
+      failed,
+      failedUnits: units.filter((u) => unitEta[u.id] === undefined).map((u) => u.id),
+      queriedAt: ats.length ? Math.min(now.getTime(), ...ats) : now.getTime(),
+      error: errors.length ? String((errors[0] as Error)?.message ?? errors[0]) : undefined,
+    };
   } finally {
     clearTimeout(timer);
   }

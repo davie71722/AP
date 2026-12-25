@@ -15,14 +15,15 @@
  *      合併（單一病人／車輛欄位以較新者為準）在 App 端完成。
  *
  * 使用 GAS 內建 Maps 服務與 UrlFetchApp，有每日額度：
- *  - 結果暫存在 CacheService（車程 10 分鐘、地點 6 小時），重複查詢不再耗用額度
+ *  - 結果暫存在 CacheService（車程、地點各 6 小時，多支手機共用），重複查詢不再耗用額度
  *  - 額度用完時回傳錯誤，App 會自動改用離線估算
  *
  * 選用：在「專案設定 → 指令碼屬性」新增 TOKEN，App 端 VITE_MAP_TOKEN 設相同值，
  * 未帶正確 TOKEN 的請求一律拒絕（降低網址外流被濫用的機會）。
  */
 
-var ROUTE_CACHE_SEC = 600; // 車程暫存 10 分鐘（v2：含距離與不含路況車程）
+var ROUTE_CACHE_SEC = 21600; // 車程暫存 6 小時（CacheService 上限）；同一地點不重複耗用每日額度
+var ROUTE_NULL_SEC = 600; // 查無路線只暫存 10 分鐘
 var PLACE_CACHE_SEC = 21600; // 地點暫存 6 小時（CacheService 上限）
 var MAX_ELEMENTS = 60; // 單次車程查詢上限（現場→24 家醫院約 24 筆）
 // 搜尋範圍：新竹縣市及周邊（桃園南部、苗栗北部）
@@ -67,7 +68,7 @@ function api(reqText) {
       return JSON.stringify(p ? { lat: p.lat, lng: p.lng, label: p.address } : { error: 'NOT_FOUND' });
     }
     if (typeof req.resolve === 'string') return JSON.stringify({ url: resolve_(req.resolve) });
-    if (req.origins && req.destinations) return JSON.stringify(matrix_(req.origins, req.destinations));
+    if (req.origins && req.destinations) return JSON.stringify(matrix_(req.origins, req.destinations, !!req.fresh));
     if (typeof req.sync === 'string') return JSON.stringify(sync_(req));
     if (Array.isArray(req.audit)) return JSON.stringify(audit_(req.audit));
     return JSON.stringify({ error: 'unknown_request' });
@@ -182,8 +183,9 @@ function resolve_(url) {
   return url;
 }
 
-/** 車程矩陣：逐一查行車路線（含即時路況時用 duration_in_traffic） */
-function matrix_(origins, destinations) {
+/** fresh：使用者要求重查，略過暫存。
+ *  車程矩陣：逐一查行車路線（含即時路況時用 duration_in_traffic） */
+function matrix_(origins, destinations, fresh) {
   if (origins.length * destinations.length > MAX_ELEMENTS) throw new Error('too_many_elements');
   var cache = CacheService.getScriptCache();
   var out = [];
@@ -191,19 +193,20 @@ function matrix_(origins, destinations) {
     for (var j = 0; j < destinations.length; j++) {
       var o = origins[i];
       var d = destinations[j];
-      var key = 'r2:' + o.lat.toFixed(3) + ',' + o.lng.toFixed(3) + '>' + d.lat.toFixed(3) + ',' + d.lng.toFixed(3);
-      var c = cache.get(key);
+      var key = 'r3:' + o.lat.toFixed(3) + ',' + o.lng.toFixed(3) + '>' + d.lat.toFixed(3) + ',' + d.lng.toFixed(3);
+      var c = fresh ? null : cache.get(key);
       var r;
       if (c !== null) {
         r = c === '' ? null : JSON.parse(c);
       } else {
         r = route_(o, d);
-        cache.put(key, r === null ? '' : JSON.stringify(r), ROUTE_CACHE_SEC);
+        if (r) r.at = Date.now(); // 查詢時間：讓手機顯示實際查詢時間，不把暫存當成剛查到
+        cache.put(key, r === null ? '' : JSON.stringify(r), r === null ? ROUTE_NULL_SEC : ROUTE_CACHE_SEC);
       }
       if (r === null) {
         out.push({ originIndex: i, destinationIndex: j, condition: 'ROUTE_NOT_FOUND' });
       } else {
-        var el = { originIndex: i, destinationIndex: j, duration: r.sec + 's', distanceMeters: r.meters, condition: 'ROUTE_EXISTS' };
+        var el = { originIndex: i, destinationIndex: j, duration: r.sec + 's', distanceMeters: r.meters, at: r.at, condition: 'ROUTE_EXISTS' };
         if (r.staticSec !== null) el.staticDuration = r.staticSec + 's';
         out.push(el);
       }

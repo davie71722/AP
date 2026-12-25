@@ -871,7 +871,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
       )}
 
       <h3>
-        醫院 <span className="muted small">車程：{travelSrc === 'online' ? '即時路況' : '離線估算'}（人工修正者另標示）</span>
+        醫院 <span className="muted small">車程：{travelSrc === 'online' ? 'Google 路況' : '離線估算'}（人工修正者另標示）</span>
       </h3>
       <div className="grid">{top.map(hospBtn)}</div>
       {rest.length > 0 && (

@@ -24,6 +24,7 @@ import type { Suggestion } from '../engine/plan';
 import { combineRules } from '../engine/rules';
 import { etaFromPoint, etaFromUnit, offlineTravelState } from '../travel';
 import { fetchOnlineTravel, routesEnabled } from '../travel/routes';
+import { travelPlan } from '../travel/schedule';
 import { timeFactor } from '../travel/traffic';
 import { haversineKm } from '../travel/offline';
 import {
@@ -236,7 +237,8 @@ interface Store extends Persisted {
 
   confirm(s: Suggestion): void;
   undo(): void;
-  refreshTravel(force?: boolean): Promise<void>;
+  /** 查車程：同一地點只查一次、逾 8 小時才更新。fresh 略過暫存重查；user 使用者按下按鈕，不等失敗間隔；retryNow 恢復連線時立即補查 */
+  refreshTravel(opt?: { fresh?: boolean; user?: boolean; retryNow?: boolean }): Promise<void>;
 }
 
 /** 依目前檢傷系統重新產生所有代碼 */
@@ -548,7 +550,9 @@ export const useStore = create<Store>((set, get) => {
       const s = get();
       const now = Date.now();
       // 趕赴中車輛依新地點重估 ETA（自加入起算；即時車程查到後再更新）
-      const travel = offlineTravelState(loc, now);
+      // 地點沒變（重複點選同一地點）：沿用已查到的車程
+      const same = !!s.incident.location && locKey(s.incident.location) === locKey(loc);
+      const travel = same ? s.travel : offlineTravelState(loc, now);
       const vehicles = s.vehicles.map((v) => {
         if (v.status !== 'enroute') return v;
         const eta = sourceEtaMin(v.unit, loc, travel, manualFactor(s.incident.settings));
@@ -556,7 +560,7 @@ export const useStore = create<Store>((set, get) => {
       });
       set({ incident: { ...s.incident, location: loc }, travel, vehicles });
       if (s.incident.startAt) log(`事發地點變更：${loc.label}`);
-      void get().refreshTravel(true);
+      void get().refreshTravel();
     },
 
     setCaseInfo: (p) =>
@@ -577,8 +581,9 @@ export const useStore = create<Store>((set, get) => {
       // 事件發生當下估算車程（時段、路況）
       if (s.incident.location) {
         const loc = s.incident.location;
-        if (s.travel.source !== 'online') set({ travel: offlineTravelState(loc, now) });
-        setTimeout(() => void get().refreshTravel(true), 0);
+        // 選地點時已開始查詢：只更新離線估算，不重複查
+        if (s.travel.source !== 'online') set({ travel: { ...s.travel, ...offlineTravelState(loc, now) } });
+        setTimeout(() => void get().refreshTravel(), 0);
       }
       set({ incident: { ...s.incident, startAt: now }, now, ...(goToInput ? { tab: 'scene' as Tab } : {}) });
       const names = s.incident.types.map((t) => INCIDENT_TYPE_BY_ID[t]?.name).join('＋') || '未指定';
@@ -1127,50 +1132,67 @@ export const useStore = create<Store>((set, get) => {
       });
     },
 
-    refreshTravel: async (force = false) => {
+    refreshTravel: async ({ fresh = false, user = false, retryNow = false } = {}) => {
       const s = get();
       const loc = s.incident.location;
-      if (!loc || !routesEnabled()) return;
+      // 唯讀觀看者看不到車程；結束的案件不再更新
+      if (!loc || !routesEnabled() || readOnly || (s.incident.endAt && !fresh && !user)) return;
       if (s.travel.running && Date.now() - s.travel.running.startedAt < 120000) return; // 查詢中不重複送出
       const key = locKey(loc);
-      // 事故地點確定後只查一次；地點變更、按「計算車程」或定時更新才再查
-      if (!force && s.travel.source === 'online' && s.travel.forKey === key && !s.travel.failed?.length) return;
+      const startedAt = Date.now();
+      const plan = fresh ? 'full' : travelPlan(user ? { ...s.travel, lastTryAt: undefined } : s.travel, key, startedAt, retryNow);
+      if (plan === 'none') return;
+      const partial = plan === 'partial';
       const units = [
         ...FIRE_UNITS.map((u) => ({ id: u.name, lat: u.lat, lng: u.lng })),
         ...SUPPORT_SOURCES.filter((x) => x.lat !== undefined && x.lng !== undefined).map((x) => ({ id: x.name, lat: x.lat!, lng: x.lng! })),
-      ];
-      const startedAt = Date.now();
-      set((st) => ({ travel: { ...st.travel, error: undefined, running: { done: 0, total: HOSPITALS.length, startedAt } } }));
+      ].filter((u) => !partial || s.travel.failedUnits?.includes(u.id));
+      const hospitals = HOSPITALS.filter((h) => !partial || s.travel.failed?.includes(h.id)).map((h) => ({ id: h.id, lat: h.lat, lng: h.lng }));
+      const sameLoc = () => {
+        const l = get().incident.location;
+        return !!l && locKey(l) === key;
+      };
+      set((st) => ({ travel: { ...st.travel, error: undefined, running: { done: 0, total: hospitals.length, startedAt } } }));
       try {
-        const fallback = offlineTravelState(loc, Date.now()).byHospital;
+        const fallback = offlineTravelState(loc, startedAt).byHospital;
         const res = await fetchOnlineTravel(
           { lat: loc.lat, lng: loc.lng },
-          HOSPITALS.map((h) => ({ id: h.id, lat: h.lat, lng: h.lng })),
+          hospitals,
           units,
           fallback,
           (p) => {
-            if (get().incident.location === loc) set((st) => ({ travel: { ...st.travel, running: { ...p, startedAt } } }));
+            if (sameLoc()) set((st) => ({ travel: { ...st.travel, running: { ...p, startedAt } } }));
           },
+          fresh,
         );
-        const now = Date.now();
         // 地點在查詢期間被變更 → 丟棄結果
-        if (get().incident.location !== loc) return;
+        if (!sameLoc()) return;
+        const missing = res.failed.length + res.failedUnits.length > 0;
         set((st) => ({
-          travel: { byHospital: res.byHospital, unitEta: res.unitEta, forKey: key, updatedAt: now, source: 'online', failed: res.failed },
+          travel: {
+            byHospital: partial ? { ...st.travel.byHospital, ...res.byHospital } : res.byHospital,
+            unitEta: partial ? { ...st.travel.unitEta, ...res.unitEta } : res.unitEta,
+            forKey: key,
+            // 補查不改變查詢時間：8 小時從第一次查詢起算
+            updatedAt: partial ? st.travel.updatedAt : res.queriedAt,
+            source: 'online',
+            failed: res.failed,
+            failedUnits: res.failedUnits,
+            tries: missing ? (partial ? (s.travel.tries ?? 0) : 0) + 1 : 0,
+            lastTryAt: Date.now(),
+            error: res.error,
+          },
           // 趕赴中車輛改用即時到場時間（自出發起算）
           vehicles: st.vehicles.map((v) =>
             v.status === 'enroute' && res.unitEta[v.unit] !== undefined ? { ...v, etaToSceneMin: res.unitEta[v.unit] } : v,
           ),
         }));
-        if (force) log(`車程已計算（Google 即時路況 ${HOSPITALS.length - res.failed.length}/${HOSPITALS.length} 家）`);
-        // 部分醫院沒查到：1 分鐘後自動補查
-        if (res.failed.length) setTimeout(() => void get().refreshTravel(), 60000);
+        if (!partial) log(`車程已計算（Google 路況 ${HOSPITALS.length - res.failed.length}/${HOSPITALS.length} 家）`);
       } catch (e) {
-        if (get().incident.location !== loc) return;
+        if (!sameLoc()) return;
         const msg = String((e as Error).message ?? e);
-        set((st) => ({ travel: { ...st.travel, running: undefined, error: msg } }));
-        // 失敗（非額度用完）：1 分鐘後自動再試；期間先用離線估算
-        if (!/quota|too many/i.test(msg)) setTimeout(() => void get().refreshTravel(), 60000);
+        // 失敗：先用離線估算（或沿用上次結果），由 App 每分鐘檢查 travelPlan 決定何時再試
+        set((st) => ({ travel: { ...st.travel, running: undefined, error: msg, tries: (st.travel.tries ?? 0) + 1, lastTryAt: Date.now() } }));
       }
     },
   };

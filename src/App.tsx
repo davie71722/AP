@@ -4,7 +4,6 @@ import { purgeOldPhotos } from "./store/db";
 import { APP_VERSION } from "./version";
 import { installBackGuard } from "./components/backGuard";
 import { warmUpMapService } from "./travel/routes";
-import { TRAVEL_AUTO_MIN } from "./components/TravelButton";
 import { audit } from "./security/consent";
 import { ConflictBanner } from "./components/ShareSection";
 import { CompositeKeeper } from "./components/Photos";
@@ -48,7 +47,7 @@ export default function App() {
     // 恢復連線時補查（同一地點已查過則略過）
     const onNet = () => {
       tick();
-      void refreshTravel();
+      void refreshTravel({ retryNow: true });
     };
     window.addEventListener("online", onNet);
     window.addEventListener("offline", tick);
@@ -61,10 +60,10 @@ export default function App() {
 
   useEffect(() => {
     if (!hydrated) return;
-    void refreshTravel();
+    // 先確定身分（唯讀觀看者不查車程）再檢查車程
     void bootSync(() =>
       window.confirm("加入交接的案件，會取代本機目前的資料。確定加入？"),
-    );
+    ).finally(() => void refreshTravel());
     warmUpMapService();
     // D15：案件結束超過保存天數的照片自動刪除
     const days = useStore.getState().incident.settings.photoKeepDays;
@@ -77,27 +76,11 @@ export default function App() {
     });
   }, [hydrated, refreshTravel]);
 
-  // 車程自動更新：案件進行中、可編輯、連線中、畫面在前景，逾 20 分自動重算一次
+  // 車程：同一地點只查一次；每分鐘檢查是否需要補查失敗的、或已逾 8 小時（規則在 travelPlan）
   useEffect(() => {
     const check = () => {
-      const s = useStore.getState();
-      if (
-        !s.hydrated ||
-        !s.incident.location ||
-        !s.incident.startAt ||
-        s.incident.endAt
-      )
-        return;
-      if (
-        useSync.getState().role === "view" ||
-        document.visibilityState !== "visible"
-      )
-        return;
-      const age = s.travel.updatedAt
-        ? Date.now() - s.travel.updatedAt
-        : Infinity;
-      if (s.travel.source !== "online" || age > TRAVEL_AUTO_MIN * 60000)
-        void s.refreshTravel(s.travel.source === "online");
+      if (document.visibilityState === "visible" && useStore.getState().hydrated)
+        void useStore.getState().refreshTravel();
     };
     const t = setInterval(check, 60000);
     document.addEventListener("visibilitychange", check);

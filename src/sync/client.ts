@@ -167,7 +167,7 @@ function applyLocalInner(sh: Shared) {
     seq: sh.seq,
     ...(locChanged ? { travel: offlineTravelState(sh.incident.location!, Date.now()) } : {}),
   });
-  if (locChanged) void useStore.getState().refreshTravel(true);
+  if (locChanged) void useStore.getState().refreshTravel();
   if (sh.incident.startAt && before.tab === 'incident' && !before.incident.startAt) useStore.setState({ tab: 'scene' });
 }
 

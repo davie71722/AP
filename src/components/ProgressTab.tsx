@@ -113,7 +113,7 @@ export function ProgressTab() {
         <section className="section" style={{ marginTop: 8 }}>
           <TravelButton compact />
           <div className="muted small" style={{ marginBottom: 6 }}>
-            車程（現場出發）{travel.source === 'online' ? '即時路況' : `估算・${trafficLabel(new Date())}`}｜已後送牌數（含自行到院）｜滿載仍可送；滿載後可再按關閉（不送）
+            車程（現場出發）{travel.source === 'online' ? `Google 路況 ${travel.updatedAt ? clockAfter(travel.updatedAt, 0) : ''}` : `估算・${trafficLabel(new Date())}`}｜已後送牌數（含自行到院）｜滿載仍可送；滿載後可再按關閉（不送）
           </div>
           <div className="hosp-list">{featured.map(row)}</div>
           <button className="btn sm full" style={{ marginTop: 8 }} onClick={() => setMore(!more)}>

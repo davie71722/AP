@@ -373,6 +373,11 @@ export interface TravelState {
   running?: { done: number; total: number; startedAt: number };
   /** 這次沒查到、改用離線估算的醫院 */
   failed?: string[];
+  /** 這次沒查到的分隊／支援來源 */
+  failedUnits?: string[];
+  /** 連續失敗（含部分失敗）次數與最後一次查詢時間：決定何時補查 */
+  tries?: number;
+  lastTryAt?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -489,7 +494,7 @@ export function patNoDuplicates(patients: { id: string; label: string; personal?
 }
 
 export type EtaSource = 'online' | 'offline' | 'manual';
-export const ETA_SOURCE_NAME: Record<EtaSource, string> = { online: '即時路況', offline: '離線估算', manual: '人工修正' };
+export const ETA_SOURCE_NAME: Record<EtaSource, string> = { online: 'Google 路況', offline: '離線估算', manual: '人工修正' };
 
 /** 某醫院車程的來源：有人工修正＞即時查詢＞離線估算 */
 export function etaSourceOf(entry: { source?: string } | undefined, adjustMin = 0): EtaSource {

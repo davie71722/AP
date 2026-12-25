@@ -30,4 +30,18 @@ describe('一鍵計算車程（拆批並行）', () => {
     expect(r.byHospital.h15).toMatchObject({ source: 'offline', go: 30 });
     expect(calls).toBe(2 + 1 + 3); // 第 1 批重試 1 次、第 3 批重試 2 次後放棄
   }, 20000);
+
+  it('查詢時間：沿用伺服器暫存的時間；手機時鐘誤差過大時用手機時間', async () => {
+    const at = (offset: number) => async (_u: string, init: { body: string }) => {
+      const q = JSON.parse(init.body) as { origins: unknown[]; destinations: unknown[] };
+      return { ok: true, json: async () => q.destinations.map((_, j) => ({ originIndex: 0, destinationIndex: j, duration: '600s', at: Date.now() + offset })) };
+    };
+    const ask = () => fetchOnlineTravel({ lat: 24.8, lng: 121 }, hs, [], fb);
+    vi.stubGlobal('fetch', at(-2 * 3600000));
+    expect(Date.now() - (await ask()).queriedAt).toBeGreaterThan(1.9 * 3600000);
+    for (const off of [-9 * 3600000, 9 * 3600000]) {
+      vi.stubGlobal('fetch', at(off));
+      expect(Math.abs(Date.now() - (await ask()).queriedAt)).toBeLessThan(5000);
+    }
+  });
 });

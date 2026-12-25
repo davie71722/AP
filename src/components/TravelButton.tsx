@@ -2,10 +2,8 @@
 import { useStore } from '../store/store';
 import { HOSPITALS } from '../data/hospitals';
 import { routesEnabled, mapServiceConfigured } from '../travel/routes';
-import { clockAfter } from './common';
-
-/** 自動更新間隔（分）：案件進行中，車程逾此時間自動重算一次 */
-export const TRAVEL_AUTO_MIN = 20;
+import { isQuotaError } from '../travel/schedule';
+import { clockAfter, DoubleTapButton } from './common';
 
 export function TravelButton({ compact = false }: { compact?: boolean }) {
   const loc = useStore((s) => s.incident.location);
@@ -30,10 +28,11 @@ export function TravelButton({ compact = false }: { compact?: boolean }) {
     status = '離線中：使用離線估算，恢復連線自動重算';
     cls = 'warn';
   } else if (travel.error && !online) {
-    status = /quota|too many/i.test(travel.error) ? '今日 Google 地圖額度已用完：使用離線估算' : '查詢失敗：使用離線估算，1 分鐘後自動重試';
+    status = isQuotaError(travel.error) ? '今日 Google 地圖額度已用完：使用離線估算' : '查詢失敗：使用離線估算，稍後自動重試';
     cls = 'warn';
   } else if (online && travel.updatedAt) {
-    status = `✔ Google 即時路況 ${okCount}/${HOSPITALS.length} 家｜${clockAfter(travel.updatedAt, 0)}（${age ? `${age} 分前` : '剛剛'}）｜每 ${TRAVEL_AUTO_MIN} 分自動更新`;
+    const ago = !age ? '剛剛' : age < 60 ? `${age} 分前` : `${Math.floor(age / 60)} 小時 ${age % 60} 分前`;
+    status = `✔ Google 路況 ${okCount}/${HOSPITALS.length} 家｜${clockAfter(travel.updatedAt, 0)} 查詢（${ago}）｜超過 8 小時才更新`;
     cls = okCount < HOSPITALS.length ? 'warn' : 'ok';
   } else status = '目前為離線估算';
 
@@ -45,9 +44,18 @@ export function TravelButton({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className={`travel-box ${compact ? 'compact' : ''}`}>
-      <button className={`btn ${compact ? 'sm' : ''} ${online && !running ? '' : 'primary'} full`} disabled={!!running || !can || !netOk} onClick={() => void refresh(true)}>
-        {running ? `🗺 計算中 ${Math.round((running.done / Math.max(1, running.total)) * 100)}%` : online ? '🗺 重新計算車程' : '🗺 計算車程（Google 即時路況）'}
-      </button>
+      {online && !running ? (
+        // 已查過：重查會再用掉約 50 次 Google 每日額度，按兩次才執行
+        netOk && (
+          <DoubleTapButton className="sm full" armedText="再按一次重新查詢（會用掉 Google 每日額度）" onConfirm={() => void refresh({ fresh: true })}>
+            🗺 重新查詢車程
+          </DoubleTapButton>
+        )
+      ) : (
+        <button className={`btn ${compact ? 'sm' : ''} primary full`} disabled={!!running || !can || !netOk} onClick={() => void refresh({ user: true })}>
+          {running ? `🗺 計算中 ${Math.round((running.done / Math.max(1, running.total)) * 100)}%` : '🗺 計算車程（Google 路況）'}
+        </button>
+      )}
       {running && (
         <div className="travel-bar">
           <span style={{ width: `${(running.done / Math.max(1, running.total)) * 100}%` }} />
