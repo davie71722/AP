@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useStore } from '../store/store';
 import { useSync } from '../sync/client';
 import { hazmatText } from '../types';
+import { hazardZones, pointsAtRisk } from '../engine/hazmatZone';
 
 interface Item {
   id: string;
@@ -26,7 +27,17 @@ export function OfficerChecklist() {
   const items: Item[] = [
     { id: 'staging', label: '設定救護車集結區', auto: !!pts.staging, how: '事件頁「救護車動線」' },
     { id: 'loading', label: '指定裝載區（後送出口）', auto: !!pts.loading, how: '事件頁「救護車動線」' },
-    ...(hazmat ? [{ id: 'hazmat', label: '記錄化學物質（通報醫院用）', auto: !!hazmatText(incident.hazmat), how: '事件頁「事件類型」' }] : []),
+    ...(hazmat
+      ? [
+          { id: 'hazmat', label: '記錄化學物質（通報醫院用）', auto: !!hazmatText(incident.hazmat), how: '化災頁' },
+          {
+            id: 'hzzone',
+            label: '確認動線點位不在隔離區、下風區',
+            auto: !hazardZones(incident.location, incident.hazmat).iso && !hazardZones(incident.location, incident.hazmat).down ? undefined : pointsAtRisk(incident).length === 0,
+            how: '化災頁',
+          } as Item,
+        ]
+      : []),
     { id: 'count', label: '與檢傷官核對傷患總數' },
     { id: 'hospital', label: '聯絡收治醫院確認量能', auto: Object.values(runtime).some((r) => r.confirmedAt), how: '送醫進度 → 醫院負荷 → 已聯絡' },
     { id: 'notice', label: '依提示完成通報（衛生局／EOC）', how: '現場上方「待通報」' },

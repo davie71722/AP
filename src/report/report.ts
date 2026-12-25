@@ -1,5 +1,6 @@
 import { googleMapsUrl } from '../data/geo';
 import { debriefLines, type TrackSample } from './debrief';
+import { hazardText, pointsAtRisk, ZONE_NAME } from '../engine/hazmatZone';
 import { computeNotices, noticeLine } from '../engine/notices';
 // 回報文字與匯出（規格書 9.5）
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
@@ -94,7 +95,8 @@ export function hospitalNotice(ps: Patient[], vehicle: Vehicle | undefined, inci
     ['案件', caseTitle(incident)],
     ['車號', vehicle?.name ?? (p0.byDuty ? otherVehicleName(p0) : '')],
     ['事件類型', types],
-    ['化學物質', hazmatText(incident.hazmat)],
+    ['化學物質', hazmatText(incident.hazmat) + (incident.hazmat?.tih ? '（TIH 吸入毒性）' : '')],
+    ['危害範圍', hazardText(incident.hazmat)],
     ['地點', incident.location?.label ?? ''],
     ['出發', p0.sentAt ? fmtClock(p0.sentAt) : ''],
     ['預估抵院', p0.arriveAt ? fmtClock(p0.arriveAt) : ''],
@@ -159,9 +161,11 @@ export function buildReport(
     ['回報時間', `${date} ${fmtClock(now)}`],
     ['事件經過', incident.startAt ? `${elapsedMin(incident, now)} 分（${fmtClock(incident.startAt)} 開始）` : ''],
     ['事件類型', types],
-    ['化學物質', hazmatText(incident.hazmat)],
+    ['化學物質', hazmatText(incident.hazmat) + (incident.hazmat?.tih ? '（TIH 吸入毒性）' : '')],
+    ['危害範圍', hazardText(incident.hazmat)],
     ['地點', incident.location?.label ?? ''],
     ...pointItems(incident),
+    ...(pointsAtRisk(incident).length ? ([['⚠ 動線點位', pointsAtRisk(incident).map((r) => `${r.name}位於${ZONE_NAME[r.zone]}內`).join('、')]] as [string, string][]) : []),
     ['大隊抵達', incident.milestones?.['大隊抵達'] ? fmtClock(incident.milestones['大隊抵達']) : ''],
     ['傷患總數', patients.length ? `${patients.length}（${colors(() => true)}）` : ''],
     ['人數核對', headcountText(patients, N.K)],
@@ -210,7 +214,7 @@ export function dispatchShareText(ps: Patient[], vehicles: Vehicle[], incident?:
   const name = incident?.name?.trim();
   const head = `${incident?.drill ? '【演練】' : ''}【發車】${name ? `${name}｜` : ''}${v ?? ''} ➔ ${h}${p0.arriveAt ? `｜ETA ${fmtClock(p0.arriveAt)}` : ''}${p0.sentAt ? `（${fmtClock(p0.sentAt)} 出發）` : ''}`;
   const hz = hazmatText(incident?.hazmat);
-  return [head, ...(hz ? [`• 化學物質：${hz}`] : []), ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`)].join('\n');
+  return [head, ...(hz ? [`• 化學物質：${hz}${incident?.hazmat?.tih ? '（TIH 吸入毒性）' : ''}`] : []), ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`)].join('\n');
 }
 
 /** 合成照片下方的病人資訊 */
@@ -321,7 +325,8 @@ export function buildSummary(
     ['案件', caseTitle(incident)],
     [incident.endAt ? '結束時間' : '統計時間', `${date} ${fmtClock(end)}`],
     ['事件類型', incident.types.map((t) => INCIDENT_TYPE_BY_ID[t]?.name).join('＋')],
-    ['化學物質', hazmatText(incident.hazmat)],
+    ['化學物質', hazmatText(incident.hazmat) + (incident.hazmat?.tih ? '（TIH 吸入毒性）' : '')],
+    ['危害範圍', hazardText(incident.hazmat)],
     ['地點', incident.location?.label ?? ''],
     ['時間軸', `${timeline.join('、')}${mins ? `（歷時 ${mins} 分）` : ''}`],
     ['傷患總數', patients.length ? `${patients.length}（${colors(patients)}）` : ''],

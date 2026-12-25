@@ -23,6 +23,7 @@ import { missingRequirements } from '../engine/rules';
 import type { Suggestion } from '../engine/plan';
 import { combineRules } from '../engine/rules';
 import { etaFromPoint, etaFromUnit, offlineTravelState } from '../travel';
+import { dirName, hazardText } from '../engine/hazmatZone';
 import { fetchOnlineTravel, routesEnabled } from '../travel/routes';
 import { travelPlan } from '../travel/schedule';
 import { timeFactor } from '../travel/traffic';
@@ -53,12 +54,12 @@ import {
   type TravelState,
   type Vehicle,
   type VehicleStatus,
-  type Wound, POINT_KINDS, hazmatText, type PointKind, type ScenePoint } from '../types';
+  type Wound, POINT_KINDS, hazmatText, type PointKind, type ScenePoint, type Hazmat } from '../types';
 import { keepForColor, type TraumaEntry } from '../data/trauma';
 import { audit, operatorName } from '../security/consent';
 import { deleteDrillArchives, deletePatientMedia, getArchive, loadLatestSnapshot, loadSettingsPref, putArchive, saveSettingsPref, saveSnapshot, saveSnapshotBackup, type ArchiveRow } from './db';
 
-export type Tab = 'incident' | 'scene' | 'progress' | 'report';
+export type Tab = 'incident' | 'hazmat' | 'scene' | 'progress' | 'report';
 export type Theme = 'day' | 'night';
 
 const THEME_KEY = 'zhuxian-mci-theme';
@@ -222,7 +223,9 @@ interface Store extends Persisted {
   setPointNote(kind: PointKind, note: string): void;
   logPointNote(kind: PointKind): void;
   clearPoint(kind: PointKind): void;
-  setHazmat(p: { name?: string; un?: string }): void;
+  setHazmat(p: Partial<Hazmat>): void;
+  /** 風向（風從幾度來）；from 為 null 表示清除 */
+  setHazmatWind(from: number | null, speed?: number, src?: string): void;
   logHazmat(): void;
   /** 後送官檢核表：手動勾選／取消 */
   toggleCheck(id: string, label: string): void;
@@ -436,7 +439,7 @@ export const useStore = create<Store>((set, get) => {
     online: typeof navigator === 'undefined' ? true : navigator.onLine,
 
     setTab: (tab) => {
-      if (tab !== get().tab) audit('查閱', { incident: '事件', scene: '現場', progress: '送醫進度', report: '回報' }[tab]);
+      if (tab !== get().tab) audit('查閱', { incident: '事件', hazmat: '化災', scene: '現場', progress: '送醫進度', report: '回報' }[tab]);
       set({ tab });
     },
     endIncident: () => {
@@ -1037,7 +1040,27 @@ export const useStore = create<Store>((set, get) => {
       });
       log(`${name}：清除`);
     },
-    setHazmat: (p) => set((s) => ({ incident: { ...s.incident, hazmat: { ...(s.incident.hazmat ?? {}), ...p } } })),
+    setHazmat: (p) => {
+      set((s) => ({ incident: { ...s.incident, hazmat: { ...(s.incident.hazmat ?? {}), ...p, at: Date.now() } } }));
+      // 距離變動影響隔離與下風範圍，直接記錄；品名由 logHazmat 在輸入完成時記錄
+      const t = hazardText(get().incident.hazmat);
+      if ((p.isoM !== undefined || p.downM !== undefined || p.basis !== undefined) && t) {
+        const last = [...get().incident.log].reverse().find((l) => l.text.startsWith('危害範圍：'));
+        if (last?.text !== `危害範圍：${t}`) log(`危害範圍：${t}`);
+      }
+    },
+    setHazmatWind: (from, speed, src) => {
+      if (from === null) {
+        if (!get().incident.hazmat?.wind) return;
+        set((s) => ({ incident: { ...s.incident, hazmat: { ...(s.incident.hazmat ?? {}), wind: undefined } } }));
+        log('風向：清除');
+        return;
+      }
+      const f = ((from % 360) + 360) % 360;
+      const wind = { from: f, speed: Number.isFinite(speed) ? speed : undefined, src, at: Date.now() };
+      set((s) => ({ incident: { ...s.incident, hazmat: { ...(s.incident.hazmat ?? {}), wind } } }));
+      log(`風向：${dirName(f)}風 ${Math.round(f)}°${wind.speed != null ? `，${wind.speed} m/s` : '，風速未知'}${src ? `（${src}）` : ''}`);
+    },
     logHazmat: () => {
       const t = hazmatText(get().incident.hazmat);
       const last = [...get().incident.log].reverse().find((l) => l.text.startsWith('化學物質：'));

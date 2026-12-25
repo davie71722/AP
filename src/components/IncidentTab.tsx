@@ -17,15 +17,15 @@ import type { Persisted } from '../store/store';
 import { buildSummary, download } from '../report/report';
 import { fmtClock } from '../engine/actions';
 
-/** 化災：化學物質名稱與 UN 編號（帶入通報醫院與發車分享，讓醫院先準備除污與解毒） */
-export function HazmatInput() {
+/** 化災物質：品名、UN、CAS 與 ERG 指引（接上風界後由它帶入；見 docs/HAZMAT-INTEGRATION.md） */
+export function HazmatSubstance() {
   const hz = useStore((s) => s.incident.hazmat);
   const setHazmat = useStore((s) => s.setHazmat);
   const logHazmat = useStore((s) => s.logHazmat);
-  const viewOnly = useSync((s) => s.role === 'view');
+  const viewOnly = useSync((s) => s.role === 'view') || useStore((s) => !!s.incident.endAt);
   return (
     <div className="hazmat-input">
-      <div className="tr-sub">☣️ 化學物質（會帶入通報醫院與發車分享）</div>
+      <div className="tr-sub">會帶入通報醫院與發車分享，讓醫院先準備除污與解毒</div>
       <div className="hazmat-row">
         <input
           value={hz?.name ?? ''}
@@ -43,6 +43,19 @@ export function HazmatInput() {
           onBlur={logHazmat}
         />
       </div>
+      {(hz?.cas || hz?.guide || hz?.tih || hz?.p) && (
+        <p className="row" style={{ marginTop: 6, gap: 6, flexWrap: 'wrap' }}>
+          {hz.cas && <span className="chip">CAS {hz.cas}</span>}
+          {hz.guide && <span className="chip">ERG 指引 {hz.guide}</span>}
+          {hz.tih && <span className="chip R">TIH 吸入毒性</span>}
+          {hz.p && <span className="chip R">P 可能劇烈聚合</span>}
+          {hz.url && (
+            <a className="btn sm" href={hz.url} target="_blank" rel="noreferrer">
+              原文
+            </a>
+          )}
+        </p>
+      )}
       {!hazmatText(hz) && <p className="warn-line small-line">⚠ 尚未填寫：醫院需要知道物質才能準備除污與解毒劑</p>}
     </div>
   );
@@ -167,7 +180,11 @@ export function IncidentTab() {
             </button>
           ))}
         </div>
-        {incident.types.includes('hazmat') && <HazmatInput />}
+        {incident.types.includes('hazmat') && (
+          <button className="btn full mt8" onClick={() => useStore.getState().setTab('hazmat')}>
+            ☣️ 化災分頁：物質、危害範圍、風向 ➔
+          </button>
+        )}
       </section>
 
       <section className="section">

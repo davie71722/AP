@@ -7,6 +7,7 @@ import { effectiveTravel } from '../engine/plan';
 import { useStore } from '../store/store';
 import { haversineKm } from '../travel/offline';
 import { POINT_KINDS } from '../types';
+import { destination, hazardZones } from '../engine/hazmatZone';
 
 const pin = (icon: string, label: string, cls = '') =>
   L.divIcon({ className: `map-pin ${cls}`, html: `<span class="mp-ic">${icon}</span><span class="mp-lb">${label}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] });
@@ -64,6 +65,7 @@ export function MapView({ picking, onTap, draft }: { picking: boolean; onTap: (l
   const travel = useStore((s) => s.travel.byHospital);
   const runtime = useStore((s) => s.runtime);
   const settings = useStore((s) => s.incident.settings);
+  const hazmat = useStore((s) => s.incident.hazmat);
 
   // 建立地圖（只建一次）
   useEffect(() => {
@@ -106,6 +108,12 @@ export function MapView({ picking, onTap, draft }: { picking: boolean; onTap: (l
     const g = layer.current;
     if (!g) return;
     g.clearLayers();
+    // 化災危害範圍：紅＝初始隔離、橘＝下風防護（風向未知時為整圓）
+    const hz = hazardZones(loc, hazmat);
+    if (hz.down) L.polygon(hz.down, { color: '#c77700', weight: 3, dashArray: hz.allRound ? '3 7' : '9 6', fillOpacity: hz.allRound ? 0.08 : 0.16, interactive: false }).addTo(g);
+    if (hz.iso) L.polygon(hz.iso, { color: '#b52a1c', weight: 3, fillOpacity: 0.22, interactive: false }).addTo(g);
+    if (loc && hazmat?.wind && hz.down)
+      L.polyline([[loc.lat, loc.lng], destination([loc.lat, loc.lng], hazmat.wind.from + 180, hazmat.downM!)], { color: '#16211f', weight: 3, interactive: false }).addTo(g);
     const ms: L.Marker[] = [];
     if (draft) ms.push(mark(draft.lat, draft.lng, pin('📍', '新地點', 'mp-draft'), 900));
     for (const k of POINT_KINDS) {
@@ -123,7 +131,7 @@ export function MapView({ picking, onTap, draft }: { picking: boolean; onTap: (l
     ms.forEach((k) => k.addTo(g));
     marks.current = ms;
     if (map.current) layoutLabels(map.current, ms);
-  }, [loc, points, travel, runtime, settings, draft]);
+  }, [loc, points, travel, runtime, settings, draft, hazmat]);
 
   // 事發地點改變時移過去
   useEffect(() => {

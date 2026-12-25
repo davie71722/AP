@@ -977,7 +977,7 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 /* ===== 現場頁欄位：手機單欄（依 o-N 排序）；平板橫向兩欄 ===== */
 .scene-cols { display: flex; flex-direction: column; }
 .scene-col { display: contents; }
-.o-1 { order: 1; } .o-2 { order: 2; } .o-3 { order: 3; } .o-4 { order: 4; } .o-5 { order: 5; } .o-6 { order: 6; }
+.o-0 { order: 0; } .o-1 { order: 1; } .o-2 { order: 2; } .o-3 { order: 3; } .o-4 { order: 4; } .o-5 { order: 5; } .o-6 { order: 6; }
 .o-7 { order: 7; } .o-8 { order: 8; } .o-9 { order: 9; } .o-10 { order: 10; } .o-11 { order: 11; }
 
 /* ===== 平板（寬 700 以上）：版面放寬、整體字與按鈕放大約 12% ===== */
@@ -1131,3 +1131,21 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 .checklist li.ok .ck-btn { border-color: var(--green); color: var(--green); }
 .ck-text { line-height: 1.4; padding-top: 0.45rem; }
 .ck-how { display: block; }
+
+/* ===== 化災分頁 ===== */
+.tabbar.n5 { grid-template-columns: repeat(5, 1fr); }
+html[data-size='xl'] .tabbar.n5 button { font-size: 0.64rem; }
+.hz-range { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hz-range label, .hz-basis { display: grid; gap: 4px; font-size: 0.875rem; font-weight: 700; color: var(--muted); }
+.hz-basis { margin-top: 8px; }
+.hz-range input, .hz-basis input { min-height: 2.75rem; padding: 0 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; min-width: 0; }
+.dist-line { margin: 8px 0 0; font-size: 1.0625rem; }
+.dist-line b { font-size: 1.25rem; }
+.danger-sec { border-color: var(--red); background: var(--red-bg, var(--panel)); }
+.risk-list { margin: 0 0 8px; padding-left: 1.2em; display: grid; gap: 4px; line-height: 1.45; }
+.hz-tips { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 0.875rem; line-height: 1.45; }
+.link-sec { border-style: dashed; }
+.warn-sec { border-color: var(--orange); }
+.hz-alert { width: 100%; text-align: left; margin-bottom: 10px; }
+.hz-alert.bad { border-color: var(--red); color: var(--red-t, var(--text)); font-weight: 800; }
+.mt8 { margin-top: 8px; }

@@ -1,5 +1,6 @@
 // 現場：加救護車、加病人、選病人＋註解＋選車 → 建議醫院 → 出發
 import { OfficerChecklist } from './OfficerChecklist';
+import { HazmatAlert } from './HazmatTab';
 import { useMemo, useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
@@ -98,6 +99,9 @@ function SceneBody() {
   return (
     <div className="scene-cols">
       <div className="scene-col left">
+        <div className="o-0">
+          <HazmatAlert />
+        </div>
         <div className="o-2">
           <VehicleBar />
         </div>

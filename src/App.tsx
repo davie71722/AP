@@ -7,6 +7,7 @@ import { warmUpMapService } from "./travel/routes";
 import { audit } from "./security/consent";
 import { ConflictBanner } from "./components/ShareSection";
 import { CompositeKeeper } from "./components/Photos";
+import { HazmatTab } from "./components/HazmatTab";
 import { IncidentTab } from "./components/IncidentTab";
 import { ProgressTab } from "./components/ProgressTab";
 import { PrintManifest, ReportTab } from "./components/ReportTab";
@@ -16,6 +17,7 @@ import { bootSync, useSync } from "./sync/client";
 
 const TABS: { id: Tab; name: string; ic: string }[] = [
   { id: "incident", name: "事件", ic: "⚑" },
+  { id: "hazmat", name: "化災", ic: "☣️" },
   { id: "scene", name: "現場", ic: "＋" },
   { id: "progress", name: "送醫進度", ic: "🚑" },
   { id: "report", name: "回報", ic: "📋" },
@@ -30,6 +32,7 @@ export default function App() {
   const theme = useStore((s) => s.theme);
   const role = useSync((s) => s.role);
   const ended = useStore((s) => !!s.incident.endAt);
+  const hazmat = useStore((s) => s.incident.types.includes("hazmat"));
   const enRoute = useStore(
     (s) => s.vehicles.filter((v) => v.status === "transport").length,
   );
@@ -91,10 +94,12 @@ export default function App() {
   }, []);
 
   if (!hydrated) return <div className="empty">載入中…</div>;
-  return <Shell role={role} tab={tab} ended={ended} enRoute={enRoute} setTab={setTab} />;
+  return <Shell role={role} tab={tab} ended={ended} enRoute={enRoute} setTab={setTab} hazmat={hazmat} />;
 }
 
-function Shell({ role, tab, ended, enRoute, setTab }: { role: string | null; tab: Tab; ended: boolean; enRoute: number; setTab: (t: Tab) => void }) {
+function Shell({ role, tab, ended, enRoute, setTab, hazmat }: { role: string | null; tab: Tab; ended: boolean; enRoute: number; setTab: (t: Tab) => void; hazmat: boolean }) {
+  // 化災分頁只在選了化災時出現，平時維持四個分頁
+  const tabs = TABS.filter((t) => t.id !== "hazmat" || hazmat);
   const [toast, setToast] = useState('');
   // 切換分頁時回到最上方：重要提示（案件已結束、尚未建立案件）都在最上面
   useEffect(() => {
@@ -136,6 +141,7 @@ function Shell({ role, tab, ended, enRoute, setTab }: { role: string | null; tab
         ) : (
           <>
             {tab === "incident" && <IncidentTab />}
+            {tab === "hazmat" && <HazmatTab />}
             {tab === "scene" && <SceneTab />}
             {tab === "progress" && <ProgressTab />}
             {tab === "report" && <ReportTab />}
@@ -144,8 +150,8 @@ function Shell({ role, tab, ended, enRoute, setTab }: { role: string | null; tab
       </main>
       {toast && <div className="back-toast">{toast}</div>}
       {role !== "view" && (
-        <nav className="tabbar">
-          {TABS.map((t) => (
+        <nav className={`tabbar n${tabs.length}`}>
+          {tabs.map((t) => (
             <button
               key={t.id}
               className={tab === t.id ? "on" : ""}
