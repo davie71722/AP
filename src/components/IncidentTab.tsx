@@ -1,3 +1,5 @@
+import { LocationMap } from './LocationMap';
+import { ScenePoints } from './ScenePoints';
 import { useSync } from '../sync/client';
 import { useEffect, useState, type ReactNode } from 'react';
 import { TravelButton } from './TravelButton';
@@ -124,6 +126,7 @@ export function IncidentTab() {
         )}
         <TravelButton />
         <LocationInput onPick={setLocation} />
+        <LocationMap />
         <button className={`btn sm full ${showFreeway ? 'on' : ''}`} style={{ marginTop: 8 }} onClick={() => setShowFreeway(!showFreeway)}>
           鄉鎮／國道 {showFreeway ? '▲' : '▼'}
         </button>
@@ -181,6 +184,8 @@ export function IncidentTab() {
           </>
         )}
       </section>
+
+      {loc && <ScenePoints />}
 
       <section className="section">
         <DoubleTapButton className="full" onConfirm={() => (leave(), clear())} armedText="⚠ 再按一次確認清除（會先自動存檔）">

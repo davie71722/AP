@@ -1,5 +1,4 @@
 // 現場：加救護車、加病人、選病人＋註解＋選車 → 建議醫院 → 出發
-import { ScenePoints } from './ScenePoints';
 import { OfficerChecklist } from './OfficerChecklist';
 import { useMemo, useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
@@ -104,7 +103,6 @@ function SceneBody() {
         </div>
         <div className="o-3">{!viewOnly && <TriagePad />}</div>
         <div className="o-8">
-          <ScenePoints />
           <MorgueSection onDispatch={(id) => setSelected([id])} />
         </div>
         <div className="o-9">

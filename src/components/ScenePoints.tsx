@@ -26,7 +26,9 @@ export function ScenePoints() {
   const setNote = useStore((s) => s.setPointNote);
   const logNote = useStore((s) => s.logPointNote);
   const clearPoint = useStore((s) => s.clearPoint);
-  const viewOnly = useSync((s) => s.role === "view");
+  // 唯讀觀看者、案件結束後不可更改
+  const role = useSync((s) => s.role);
+  const viewOnly = role === "view" || !!incident.endAt;
   const [showMap, setShowMap] = useState(false);
   const [pick, setPick] = useState<PointKind | null>(null);
   const [msg, setMsg] = useState("");
@@ -102,9 +104,10 @@ export function ScenePoints() {
           <div ref={mapRef}>
             <Suspense fallback={<div className="empty">地圖載入中…</div>}>
               <MapView
-                pick={pick}
-                onPick={(kind, lat, lng) => {
-                  setPoint(kind, { lat, lng }, "地圖點選");
+                picking={!!pick}
+                onTap={(lat, lng) => {
+                  if (!pick) return;
+                  setPoint(pick, { lat, lng }, "地圖點選");
                   setPick(null);
                 }}
               />

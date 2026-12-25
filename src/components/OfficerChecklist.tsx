@@ -24,8 +24,8 @@ export function OfficerChecklist() {
   const blacks = patients.filter((p) => p.color === 'K').length;
   const hazmat = incident.types.includes('hazmat');
   const items: Item[] = [
-    { id: 'staging', label: '設定救護車集結區', auto: !!pts.staging, how: '下方「救護車動線」' },
-    { id: 'loading', label: '指定裝載區（後送出口）', auto: !!pts.loading, how: '下方「救護車動線」' },
+    { id: 'staging', label: '設定救護車集結區', auto: !!pts.staging, how: '事件頁「救護車動線」' },
+    { id: 'loading', label: '指定裝載區（後送出口）', auto: !!pts.loading, how: '事件頁「救護車動線」' },
     ...(hazmat ? [{ id: 'hazmat', label: '記錄化學物質（通報醫院用）', auto: !!hazmatText(incident.hazmat), how: '事件頁「事件類型」' }] : []),
     { id: 'count', label: '與檢傷官核對傷患總數' },
     { id: 'hospital', label: '聯絡收治醫院確認量能', auto: Object.values(runtime).some((r) => r.confirmedAt), how: '送醫進度 → 醫院負荷 → 已聯絡' },
@@ -40,7 +40,7 @@ export function OfficerChecklist() {
   return (
     <section className="section checklist-sec">
       <button className={`btn sm full ${open ? 'on' : ''}`} onClick={() => setOpen(!open)}>
-        📋 後送官檢核 {done}/{items.length} {open ? '▲' : '▼'}
+        📋 後送官檢核事項 {done}/{items.length} {open ? '▲' : '▼'}
       </button>
       {open && (
         <ul className="checklist">

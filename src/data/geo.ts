@@ -1,4 +1,5 @@
 // 事發地點輸入解析：座標、Google 地圖連結（含座標者可離線解析）
+import { haversineKm } from '../travel/offline';
 import { locate } from './places';
 import type { IncidentLocation } from '../types';
 
@@ -71,6 +72,12 @@ export function pinLocation(lat: number, lng: number, label?: string): IncidentL
     area,
     unit,
   };
+}
+
+/** 地圖點選的新地點：離原地點 1 公里內視為微調，保留原名稱（如「國1 竹北段」）；鄉鎮快選、座標、GPS 不是具體地名，不沿用 */
+export function refineLocation(old: IncidentLocation | null, lat: number, lng: number): IncidentLocation {
+  const named = !!old && old.kind !== 'township' && old.label !== 'GPS' && !/\d+\.\d{4}, \d+\.\d{4}$/.test(old.label);
+  return pinLocation(lat, lng, named && haversineKm(old.lat, old.lng, lat, lng) <= 1 ? old.label : undefined);
 }
 
 /** 在 Google 地圖開啟（用來選點，再把分享連結貼回） */

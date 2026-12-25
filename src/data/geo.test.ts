@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapsShortLink, parseCoords, pinLocation, shareName } from './geo';
+import { mapsShortLink, parseCoords, pinLocation, refineLocation, shareName } from './geo';
 
 describe('地點輸入解析', () => {
   it('座標', () => {
@@ -45,5 +45,15 @@ describe('地點輸入解析', () => {
     expect(pinLocation(24.8265, 121.0745)).toMatchObject({ township: '新埔', unit: '新埔' });
     // 新竹市內（縣外）：取全縣最近分隊
     expect(pinLocation(24.8047, 120.9714).unit).toBeTruthy();
+  });
+});
+
+describe('地圖點選事發地點', () => {
+  it('1 公里內微調保留地名；較遠、鄉鎮快選、GPS、座標改用新座標', () => {
+    const named = pinLocation(24.8136, 121.0236, '竹北交流道');
+    expect(refineLocation(named, 24.815, 121.024)).toMatchObject({ label: '竹北交流道', lat: 24.815, lng: 121.024 });
+    expect(refineLocation(named, 24.84, 121.024).label).toMatch(/24\.8400, 121\.0240$/);
+    for (const old of [null, { ...named, kind: 'township' as const, label: '竹北' }, pinLocation(24.8136, 121.0236, 'GPS'), pinLocation(24.8136, 121.0236)])
+      expect(refineLocation(old, 24.815, 121.024).label).toMatch(/24\.8150, 121\.0240$/);
   });
 });
