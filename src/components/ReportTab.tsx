@@ -6,6 +6,7 @@ import { CaseComposites, DoubleTapButton, ShareButtons } from './common';
 import { useStoredComposites } from './Photos';
 import { fmtClock } from '../engine/actions';
 import { useStore } from '../store/store';
+import { useSync } from '../sync/client';
 import { ShareSection } from './ShareSection';
 import { ArchiveList, SettingsSection } from './IncidentTab';
 import { TimelineChart } from './TimelineChart';
@@ -21,6 +22,31 @@ export function ReportTab() {
   const text = buildReport(incident, patients, vehicles, runtime, now);
   const stamp = new Date(now).toISOString().slice(0, 16).replace(/[:T]/g, '');
   const entries = caseLog(incident);
+  const viewOnly = useSync((s) => s.role === 'view');
+
+  // 唯讀觀看者：只看回報文字、通報狀態、後送去向與案件經過；不能複製分享、匯出
+  if (viewOnly)
+    return (
+      <>
+        <section className="section">
+          <h2>回報文字</h2>
+          <div className="report">{text}</div>
+        </section>
+        <NoticeSection />
+        <TransportReport viewOnly />
+        <section className="section">
+          <h2>案件經過（{entries.length}）</h2>
+          <div className="log">
+            {[...entries].reverse().map((l, i) => (
+              <div key={i}>
+                <time>{fmtClock(l.at)}</time>
+                {l.text}
+              </div>
+            ))}
+          </div>
+        </section>
+      </>
+    );
 
   return (
     <>
@@ -148,17 +174,17 @@ function ArchiveButton() {
 }
 
 /** 後送病患傷情初步報告（回報文字下方） */
-function TransportReport() {
+function TransportReport({ viewOnly = false }: { viewOnly?: boolean }) {
   const patients = useStore((s) => s.patients);
   const vehicles = useStore((s) => s.vehicles);
   const text = buildTransportReport(patients, vehicles);
   return (
     <section className="section">
-      <h2>後送病患傷情初步報告</h2>
+      <h2>{viewOnly ? '後送病患去向' : '後送病患傷情初步報告'}</h2>
       {text ? (
         <>
-          <div className="report">{text}</div>
-          <ShareButtons className="mt8" copyLabel="📋 複製報告" text={text} />
+          <div className="report">{viewOnly ? text.replace('【後送病患傷情初步報告】', '【後送病患去向】') : text}</div>
+          {!viewOnly && <ShareButtons className="mt8" copyLabel="📋 複製報告" text={text} />}
         </>
       ) : (
         <div className="empty">尚無後送病患</div>

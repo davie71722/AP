@@ -1,4 +1,5 @@
 // 交接 QR Code 與多人即時同步（GAS 後端；每 3 秒同步一次，本機修改後 0.4 秒內送出）
+import { redactForView } from './redact';
 import { create } from 'zustand';
 import { callMapService, inGasPage, mapServiceConfigured } from '../travel/routes';
 import { offlineTravelState } from '../travel';
@@ -178,6 +179,7 @@ async function tick() {
       if (r.role !== st.role) setRole(r.role);
       if (r.url || r.keys) useSync.setState({ url: r.url || st.url, keys: r.keys ?? st.keys });
       if (r.state) {
+        if (r.role === 'view') r.state = redactForView(r.state);
         const regressed = r.rev < rev && st.role === 'edit';
         server = r.state;
         rev = r.rev;
@@ -241,7 +243,7 @@ export async function startShare(): Promise<void> {
 export async function join(room: string, key: string): Promise<void> {
   const r = await call<{ rev: number; role: Role; url: string; keys?: SyncState['keys']; state: Wire }>({ sync: 'get', room, key, rev: -1 });
   tracker = new Tracker(deviceId());
-  server = r.state ?? emptyWire();
+  server = r.state ? (r.role === 'view' ? redactForView(r.state) : r.state) : emptyWire();
   rev = r.rev;
   useSync.setState({ room, key, url: r.url, keys: r.keys ?? {}, error: null, lastOk: Date.now() });
   setRole(r.role);

@@ -95,18 +95,25 @@ export default function App() {
       <Header />
       <CompositeKeeper />
       <PrintManifest />
-      <main className={`main tab-${tab}`}>
+      <main className={`main tab-${role === 'view' ? 'report' : tab}`}>
         {ended && tab !== 'report' && <div className="ended-bar">🏁 案件已結束｜總結在「回報」</div>}
-        {role === 'view' && <div className="readonly-bar">👁 唯讀模式：即時觀看，無法操作</div>}
+        {role === 'view' && <div className="readonly-bar">👁 唯讀：只能看回報，不含病患傷勢與處置</div>}
         <ConflictBanner />
         {/* D0：試辦提醒（機關審查完成前） */}
         <div className="trial-bar">試辦版 v{APP_VERSION}：系統建議僅供參考，最終決定以指揮體系與醫療指導為準</div>
-        {tab === 'incident' && <IncidentTab />}
-        {tab === 'scene' && <SceneTab />}
-        {tab === 'progress' && <ProgressTab />}
-        {tab === 'report' && <ReportTab />}
+        {/* 唯讀觀看者只能看回報頁 */}
+        {role === 'view' ? (
+          <ReportTab />
+        ) : (
+          <>
+            {tab === 'incident' && <IncidentTab />}
+            {tab === 'scene' && <SceneTab />}
+            {tab === 'progress' && <ProgressTab />}
+            {tab === 'report' && <ReportTab />}
+          </>
+        )}
       </main>
-      <nav className="tabbar">
+      <nav className="tabbar" hidden={role === 'view'}>
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
             <span className="ic">{t.ic}</span>

@@ -87,7 +87,7 @@ export function ShareSection() {
       {show && link && (
         <div className="qr-box">
           {img ? <img src={img} alt="交接 QR Code" /> : <div className="empty">產生中…</div>}
-          <div className={`qr-mode ${m}`}>{m === 'edit' ? '✎ 可操作：掃描後可一起派車、記錄' : '👁 唯讀：掃描後只能即時觀看'}</div>
+          <div className={`qr-mode ${m}`}>{m === 'edit' ? '✎ 可操作：掃描後可一起派車、記錄' : '👁 唯讀：掃描後只能看回報頁（不含病患傷勢與處置）'}</div>
           <button className="btn sm full" onClick={copy}>
             {copied ? '✔ 已複製連結' : '複製連結'}
           </button>

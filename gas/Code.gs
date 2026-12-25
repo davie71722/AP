@@ -365,6 +365,23 @@ function setupSync() {
   Logger.log('同步備份工作表：' + backupSheet_().getParent().getUrl());
 }
 
+/**
+ * 唯讀觀看者：回傳前遮蔽病人的傷勢、處置、註解、標籤、病人紀錄與個案備註（只保留回報需要的資料）。
+ * 欄位與 src/sync/redact.ts 一致。
+ */
+var VIEW_HIDDEN_ = ['note', 'wounds', 'trauma', 'history', 'injury', 'personal', 'tags', 'triageTagNo', 'reassessedAt', 'readyAt'];
+function viewRedact_(state) {
+  var ps = (state && state.patients) || {};
+  for (var id in ps) {
+    var v = ps[id] && ps[id].v;
+    if (!v) continue;
+    for (var i = 0; i < VIEW_HIDDEN_.length; i++) delete v[VIEW_HIDDEN_[i]];
+    v.tags = [];
+    v.history = [];
+  }
+  return state;
+}
+
 /** 內容雜湊：不加鎖讀取時確認各段來自同一版本 */
 function digest_(text) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text, Utilities.Charset.UTF_8));
@@ -392,7 +409,8 @@ function syncGetFast_(cache, req, url) {
     text += parts[ks[j]];
   }
   if (digest_(text) !== meta.h) return null;
-  return { rev: meta.rev, role: role, url: url, keys: keys, state: JSON.parse(text) };
+  var st = JSON.parse(text);
+  return { rev: meta.rev, role: role, url: url, keys: keys, state: role === 'view' ? viewRedact_(st) : st };
 }
 
 function sync_(req) {
@@ -424,7 +442,8 @@ function sync_(req) {
       // 有人在看就延長保存
       if (Date.now() - (cur.saved || 0) > 1800000) roomSave_(cache, room, cur, cur.state);
       if (req.rev === cur.rev) return { rev: cur.rev, role: role, url: url, keys: keys };
-      return { rev: cur.rev, role: role, url: url, keys: keys, state: JSON.parse(cur.state) };
+      var st = JSON.parse(cur.state);
+      return { rev: cur.rev, role: role, url: url, keys: keys, state: role === 'view' ? viewRedact_(st) : st };
     }
     if (req.sync === 'put') {
       if (role !== 'edit') return { error: 'read_only' };
