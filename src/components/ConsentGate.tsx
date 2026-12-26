@@ -1,4 +1,4 @@
-// 進入系統前：保密暨資通安全使用聲明（必填真實姓名＋勾選同意），進入後全畫面動態浮水印
+// 進入系統前：保密暨資通安全使用聲明（必填真實姓名、員工編號＋勾選同意），進入後全畫面動態浮水印
 import { useEffect, useState, type ReactNode } from 'react';
 import { cleanEid, lastEid, lastName, useConsent, validEid, validName } from '../security/consent';
 import { enteringAsViewer } from '../sync/client';
@@ -86,7 +86,7 @@ function ConsentModal() {
             <li>
               <b>操作者實名登記、防翻拍浮水印及全程稽核留存</b>
               <p>
-                為確保資通安全與資料可歸責性，本系統依據《資通安全管理法》建置完整稽核軌跡（Audit Log）。使用者進入系統前須填寫真實姓名，系統將於所有操作畫面自動生成包含「案件名稱、操作者姓名及當下時間」之防翻拍動態浮水印，並於後端自動記錄使用者之姓名、操作時間、查閱及異動紀錄及連線裝置識別碼。上述紀錄將永久保存並作為資安稽核、政風調查及司法追訴之直接證據。
+                為確保資通安全與資料可歸責性，本系統依據《資通安全管理法》建置完整稽核軌跡（Audit Log）。使用者進入系統前須填寫真實姓名及員工編號（僅唯讀觀看者免填員工編號），系統將於所有操作畫面自動生成包含「案件名稱、操作者姓名及當下時間」之防翻拍動態浮水印，並於後端自動記錄使用者之姓名、員工編號、操作時間、查閱及異動紀錄及連線裝置識別碼。上述紀錄將永久保存並作為資安稽核、政風調查及司法追訴之直接證據。
               </p>
             </li>
             <li>
@@ -119,7 +119,7 @@ function ConsentModal() {
 
         <label className="consent-check">
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-          <span>我已詳閱上述病患個資保護、嚴禁洩漏媒體與通訊軟體轉傳之規範，並完全同意記錄本人姓名、裝置識別碼與操作軌跡，願負一切法律與行政責任。</span>
+          <span>我已詳閱上述病患個資保護、嚴禁洩漏媒體與通訊軟體轉傳之規範，並完全同意記錄本人姓名、{askEid ? '員工編號、' : ''}裝置識別碼與操作軌跡，願負一切法律與行政責任。</span>
         </label>
 
         <div className="consent-actions">

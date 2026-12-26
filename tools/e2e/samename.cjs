@@ -7,6 +7,7 @@ const SHOT = process.env.SHOT; let rows;
   const A = await open('i13', { onSync: spy, name: '王大維', eid: 'a1001' }); const a = A.pg;
   // 同意畫面
   await a.goto(process.env.APP_URL || 'http://localhost:4177/'); await a.locator('.consent-field input').fill('王大維'); await a.locator('.consent-check input').check(); const go = a.locator('.consent-actions .btn.go');
+  c.ok('同意聲明第 4 點與勾選文字都有員工編號', /須填寫真實姓名及員工編號.*記錄使用者之姓名、員工編號、操作時間/.test(await T(a, '.consent-body')) && (await T(a, '.consent-check')).includes('記錄本人姓名、員工編號、裝置識別碼與操作軌跡'));
   c.ok('沒填員編不能進入', await go.isDisabled()); await a.locator('.consent-eid input').fill('員編'); c.ok('員編只收英文字母與數字', (await go.isDisabled()) && (await T(a, '.consent-eid')).includes('2–20 個英文字母或數字')); if (SHOT) { await a.locator('.consent-eid').scrollIntoViewIfNeeded(); await a.locator('.consent-eid input').fill(''); await a.screenshot({ path: `${SHOT}/id-gate.png` }); }
   await A.startCase(); await A.tab('現場'); await A.triage(1, 0, 1, 0); await A.tab('回報'); await A.click('.share .btn.primary.full'); await a.locator('.qr-box').waitFor(); await a.waitForTimeout(700);
   c.ok('浮水印只有姓名，沒有員編', !decodeURIComponent(await a.locator('.watermark').getAttribute('style')).includes('A1001'));
@@ -28,7 +29,7 @@ const SHOT = process.env.SHOT; let rows;
   await B.tab('回報'); await b.locator('.op-names .fix-me').click(); await b.locator('.consent-field input').fill('王大維'); await b.locator('.consent-eid input').fill('B2002'); await b.locator('.consent-check input').check(); await B.click('.consent-actions .btn.go'); await b.waitForTimeout(4200);
   c.ok('加入後才改成別人的姓名：一樣擋下', (await b.locator('.identity-block').count()) === 1); await b.locator('.identity-block .btn', { hasText: '離開這個案件' }).click(); await b.waitForTimeout(200); c.ok('可以離開案件繼續用自己的資料', !(await b.locator('.identity-block').count()));
   // 唯讀
-  const V = await open('i13', { onSync: srv, name: '指揮官' }); await V.pg.goto((process.env.APP_URL || 'http://localhost:4177/') + '?room=r1&k=V&v=1'); await V.pg.locator('.consent-field input').waitFor(); await V.pg.waitForTimeout(150); c.ok('唯讀連結不用填員編', !(await V.pg.locator('.consent-eid').count()));
+  const V = await open('i13', { onSync: srv, name: '指揮官' }); await V.pg.goto((process.env.APP_URL || 'http://localhost:4177/') + '?room=r1&k=V&v=1'); await V.pg.locator('.consent-field input').waitFor(); await V.pg.waitForTimeout(150); c.ok('唯讀連結不用填員編，勾選文字也不寫員編', !(await V.pg.locator('.consent-eid').count()) && !(await T(V.pg, '.consent-check')).includes('員工編號'));
   await V.pg.locator('.consent-field input').fill('王大維'); await V.pg.locator('.consent-check input').check(); await V.click('.consent-actions .btn.go'); await V.pg.waitForTimeout(3500); c.ok('唯讀者同名也能看回報', (await V.pg.locator('.readonly-bar').count()) === 1 && !(await V.pg.locator('.identity-block').count()));
   // 把唯讀標記加到可操作連結：仍要補員編
   const W = await open('i13', { onSync: srv, name: '陳小明' }); await W.pg.goto((process.env.APP_URL || 'http://localhost:4177/') + '?room=r1&k=E&v=1'); await W.pg.locator('.consent-field input').fill('陳小明'); await W.pg.locator('.consent-check input').check(); await W.click('.consent-actions .btn.go'); await W.pg.waitForTimeout(4000); c.ok('用唯讀標記繞過員編：會被要求補填', (await W.pg.locator('.consent-eid input').count()) === 1);
