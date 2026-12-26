@@ -95,6 +95,8 @@ jobs:
           GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
         run: |
           VITE_ROUTES_PROXY_URL="https://script.google.com/macros/s/${GAS_DEPLOYMENT_ID}/exec" npx vite build --base=/AP/mci/ --outDir dist-pages
+          # 使用說明影片只放網站版（GAS 單檔版不放，避免檔案過大）
+          cp docs/video/mci-guide.mp4 docs/video/guide.html dist-pages/
 
       # GitHub Pages 網站目前由 claude/quirky-edison-cs983x 分支發布（DSED、Rehab 頁面也在那裡）；
       # 只更新其中的 mci 資料夾，其他檔案不動。對方同時推送時自動重試。
