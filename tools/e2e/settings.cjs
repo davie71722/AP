@@ -5,7 +5,7 @@ const size = process.argv[2] || 'i13', SHOT = process.env.SHOT; let rows;
   const srv = room(); const A = await open(size, { onSync: srv, name: '王大維' }); const a = A.pg; const c = (rows = checks(`進階設定 ${size}`)); const T = async (p, s) => (await p.locator(s).first().innerText()).replace(/\s+/g, ' ');
   const shot = async (p, n) => { if (SHOT) await p.screenshot({ path: `${SHOT}/st-${n}-${size}.png` }); }; const row = (p, t) => p.locator('.settings-body .setrow', { hasText: t }); const save = (p) => p.locator('.settings-save .btn.go');
   await A.enter(); await A.tab('回報'); c.ok('回報頁不再有進階設定', !(await T(a, '.main')).includes('進階設定')); await A.tab('事件'); c.ok('開始前：事件頁已打開進階設定並提示確認', (await T(a, '.settings-sec')).includes('請確認') && (await row(a, '裝載時間').count()) === 1);
-  c.ok('拿掉沒有作用的項目', !/群送|新車預設|直接開分享/.test(await T(a, '.settings-sec'))); await A.close();
+  c.ok('拿掉沒有作用的項目', !/群送|新車預設|直接開分享|併載|綠傷每車/.test(await T(a, '.settings-sec'))); await A.close();
   const B0 = await open(size, { onSync: srv, name: '王大維' }); const p = B0.pg; await B0.startCase(); await B0.tab('事件'); c.ok('開始後還沒確認：仍打開', (await row(p, '裝載時間').count()) === 1);
   await p.locator('.settings-sec').evaluate((e) => e.scrollIntoView()); await p.waitForTimeout(100); await shot(p, 'open'); const seen = await save(p).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top > 0 && r.bottom <= document.querySelector('.tabbar').getBoundingClientRect().top + 1; }); c.ok('存檔鈕不用捲到底就看得到', seen);
   // 改了沒存：不生效、離開再回來還在

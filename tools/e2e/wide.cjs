@@ -11,6 +11,8 @@ const { open, checks } = require('./lib.cjs');
     const v = await inView(); c.ok('選好病人不用捲動就看得到、按得到出發', v.hit && v.bottom <= v.limit, JSON.stringify(v));
     c.ok('左右兩欄', await pg.evaluate(() => document.querySelector('.scene-col.right').getBoundingClientRect().left > document.querySelector('.scene-col.left').getBoundingClientRect().right - 5));
     c.ok('沒有底部列', !(await pg.locator('.dispatch-bar').isVisible().catch(() => false)));
+    await h.scanAll(); const tip = pg.locator('.add-green'); c.ok('只選 1 名紅傷：可直接出發，並提示可加 1 綠、不強制', !(await pg.locator('.go-inline').isDisabled()) && (await tip.innerText()).includes('可加可不加'));
+    await h.pick('綠1'); c.ok('加 1 綠：不再提示、也不擋', !(await tip.count()) && !(await pg.locator('.go-foot .db-msg').innerText().catch(() => '')).includes('同車')); await h.pick('綠2'); c.ok('加第 2 名綠傷才擋', (await pg.locator('.go-foot .db-msg').innerText()).includes('紅傷最多加 1 名綠傷')); await h.pick('綠2'); await h.pick('綠1');
     await h.pick('黃1'); const w = await inView();
     c.ok('紅黃同車：不用捲動就看到原因，出發停用', (await pg.locator('.go-foot .db-msg').innerText()).includes('同車') && (await pg.locator('.go-inline').isDisabled()) && w.bottom <= w.limit, JSON.stringify(w));
     await h.pick('黃1');

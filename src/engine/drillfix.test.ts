@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, hospitalState, parseAge, POINT_KINDS } from '../types';
 import { useStore } from '../store/store';
 import { computeNotices } from './notices';
+import { canAddGreen, loadProblem } from './loading';
 import { buildReport } from '../report/report';
 import { initialRuntimes } from '../data/hospitals';
 import type { Incident, Patient, Vehicle } from '../types';
@@ -104,5 +105,20 @@ describe('通報對象一律是指揮官', () => {
     const txt = buildReport(i, ps, [], initialRuntimes(), Date.now());
     expect(txt).toContain('• 通報指揮官：醫院收治機制 00:20 已通報');
     expect(txt).not.toContain('衛生局');
+  });
+});
+
+describe('一紅可配一綠，不強制', () => {
+  const R = { color: 'R' }, G = { color: 'G' }, Y = { color: 'Y' };
+  it('紅傷單獨、紅＋1 綠都可以派', () => {
+    expect(loadProblem([R])).toBeNull();
+    expect(loadProblem([R, G])).toBeNull();
+  });
+  it('只在「1 名紅傷、坐得下、現場有綠傷」時提示', () => {
+    expect(canAddGreen([R], 2, 3)).toBe(true);
+    expect(canAddGreen([R], 4, 3)).toBe(false);
+    expect(canAddGreen([R], 2, 0)).toBe(false);
+    expect(canAddGreen([R, G], 2, 3)).toBe(false);
+    expect(canAddGreen([Y], 2, 3)).toBe(false);
   });
 });

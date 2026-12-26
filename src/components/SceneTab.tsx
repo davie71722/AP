@@ -25,7 +25,7 @@ import { PatientChip, PatientSheet, TriagePad, VehicleSheet } from './InputTab';
 import { MciDeclare, NoticeBar } from './NoticePanel';
 import { Stepper } from './common';
 import { sceneCapacity, GREEN_ADVICE_TEXT, SOON_MIN } from '../engine/capacity';
-import { crewOf, loadProblem, seatState, SEAT_HARD_MAX, SEAT_LIMIT } from '../engine/loading';
+import { canAddGreen, crewOf, loadProblem, seatState, SEAT_HARD_MAX, SEAT_LIMIT } from '../engine/loading';
 import { FEATURES } from '../features';
 import { useStoredComposites } from './Photos';
 
@@ -1096,6 +1096,9 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
             留 1 名 {CREW_NAME[spareKind]}
           </button>
         </div>
+      )}
+      {seatV && canAddGreen(chosen, crewOf(seatV), patients.filter((p) => p.color === 'G' && p.status === 'waiting' && !p.trapped).length) && (
+        <p className="muted small add-green">這車還可以再帶 1 名綠傷（可加可不加，直接出發也行）</p>
       )}
       {!loadErr && seat === 'over' && <p className="warn-line">🚫 超過 {SEAT_HARD_MAX} 人，不能派車：請減少同車病人</p>}
       {!loadErr && seat === 'sixth' && (

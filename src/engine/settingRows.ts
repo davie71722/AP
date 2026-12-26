@@ -21,7 +21,7 @@ export interface SettingRow {
 }
 
 type NumKey = 'loadMin' | 'handoverMin' | 'longHaulMin' | 'reserveVehicles' | 'noticeEocAt' | 'photoKeepDays';
-type BoolKey = 'firstVehicleHold' | 'hazmatVehicleDecon' | 'reassessOn' | 'redPlusGreen' | 'yellowPlusGreen';
+type BoolKey = 'firstVehicleHold' | 'hazmatVehicleDecon' | 'reassessOn';
 
 const num = (id: NumKey, group: SettingGroup, label: string, unit: string, min: number, max: number, step = 1): SettingRow => ({
   id, group, label, text: (s) => `${s[id]}${unit}`,
@@ -52,9 +52,6 @@ export const SETTING_ROWS: SettingRow[] = [
   })),
   num('photoKeepDays', 'scene', '照片保存天數（結束後）', '天', 1, 365),
   num('reserveVehicles', 'support', '縣內保留車', '台', 0, 20),
-  { id: 'greensPerVehicle', group: 'support', label: '綠傷每車', text: (s) => `${s.greensPerVehicle}人`, options: ([1, 2, 3] as const).map((v) => ({ name: `${v}人`, patch: { greensPerVehicle: v } })) },
-  bool('redPlusGreen', 'support', '紅傷併載綠傷'),
-  bool('yellowPlusGreen', 'support', '黃傷併載綠傷'),
 ];
 
 /** 這個選項是不是目前的值 */

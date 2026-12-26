@@ -1,7 +1,7 @@
 // 上車規則（依現場實務與法規）：
 // - 救護車行照與保險核定 5 人（含 EMT2、EMTP、義消／役男等隨車人員）
 // - 後送官審核現場狀況後可加到第 6 人，須跳出警示並確認；超過 6 人不可
-// - 紅傷一車一名，可加 1 名綠傷；紅傷不能和黃傷同車；黃傷可加綠傷
+// - 紅傷一車一名，可加 1 名綠傷（不強制，由後送官決定）；紅傷不能和黃傷同車；黃傷可加綠傷
 // - 黑牌：現場狀況允許後才派車，單獨一車（不與傷患同車）
 export const SEAT_LIMIT = 5;
 export const SEAT_HARD_MAX = SEAT_LIMIT + 1;
@@ -13,6 +13,11 @@ export const MAX_PATIENTS_PER_CAR = SEAT_LIMIT - DEFAULT_CREW;
 export function crewOf(v?: { emtp?: number; emt2?: number; aux?: number } | null): number {
   const n = (v?.emtp ?? 0) + (v?.emt2 ?? 0) + (v?.aux ?? 0);
   return n > 0 ? n : DEFAULT_CREW;
+}
+
+/** 這車只有 1 名紅傷、還坐得下、現場也有綠傷：可以再帶 1 名綠傷（只提示，不強制） */
+export function canAddGreen(chosen: { color: string }[], crew: number, greensWaiting: number): boolean {
+  return chosen.length === 1 && chosen[0].color === 'R' && greensWaiting > 0 && seatState(2, crew) === 'ok';
 }
 
 export type SeatState = 'ok' | 'sixth' | 'over';
