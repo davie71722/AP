@@ -20,6 +20,11 @@ const OVERLAY = `(${(() => {
   };
 }).toString()})()`;
 
+
+/** 真正的捲動容器：同意畫面是 .consent-bg，一般頁是 .main（不是 document） */
+const PICK = `(sel) => sel ? document.querySelector(sel)
+  : (document.querySelector('.consent-bg') || document.querySelector('.main') || document.scrollingElement)`;
+
 class Reel {
   constructor(pg, dir) {
     this.pg = pg; this.dir = dir; this.n = 0; this.list = [];
@@ -52,6 +57,18 @@ class Reel {
       await this.shot();
     }
   }
+  /** 點擊前：若目標不在舒適範圍，先平滑捲過去 */
+  async bring(sel, box) {
+    const l = this.pg.locator(sel).first();
+    if (!(await l.count())) return;
+    const need = await l.evaluate((el, [b, src]) => {
+      const c = eval(src)(b);
+      const r = el.getBoundingClientRect(), cr = c.getBoundingClientRect();
+      return r.top < cr.top + 20 || r.bottom > cr.bottom - 20;
+    }, [box ?? null, PICK]).catch(() => false);
+    if (need) await this.scrollToEl(sel, 0.75, box);
+  }
+
   /** 點擊：縮放＋漣漪，中途真的觸發 click */
   async tapHere(doClick) {
     const N = 11;
@@ -67,27 +84,48 @@ class Reel {
   /** 平滑捲動 */
   async scrollBy(dy, sec = 0.9, sel) {
     const N = Math.max(2, Math.round(sec * FPS));
-    const s0 = await this.pg.evaluate((s) => (s ? document.querySelector(s) : document.scrollingElement).scrollTop, sel ?? null);
+    const s0 = await this.pg.evaluate(([s, src]) => eval(src)(s).scrollTop, [sel ?? null, PICK]);
     for (let i = 1; i <= N; i++) {
       const v = s0 + dy * ease(i / N);
-      await this.pg.evaluate(([v, s]) => ((s ? document.querySelector(s) : document.scrollingElement).scrollTop = v), [v, sel ?? null]);
+      await this.pg.evaluate(([v, s, src]) => (eval(src)(s).scrollTop = v), [v, sel ?? null, PICK]);
       // 手指跟著一起移動（模擬滑動）
       await this.setFinger(this.fx, this.fy - (dy > 0 ? 1 : -1) * Math.min(150, Math.abs(dy)) * ease(i / N) / 3, 1);
       await this.shot();
     }
   }
-  /** 平滑捲到某元素（置中），回傳是否找到 */
-  async scrollToEl(sel, sec = 1.0, box) {
+  /** 這個元素現在在畫面上嗎（且不被上下列遮住） */
+  async onScreen(sel, box) {
+    const l = this.pg.locator(sel).first();
+    if (!(await l.count())) return null;
+    return l.evaluate((el, [b, src]) => {
+      const c = eval(src)(b);
+      const r = el.getBoundingClientRect(), cr = c.getBoundingClientRect();
+      return r.bottom > cr.top + 6 && r.top < cr.bottom - 6;
+    }, [box ?? null, PICK]).catch(() => null);
+  }
+
+  /**
+   * 平滑捲到某元素。align：'center' 置中、'top' 靠上。
+   * 已經在舒適範圍內就不動，避免無意義的晃動。
+   */
+  async scrollToEl(sel, sec = 1.0, box, align = 'center') {
     const l = this.pg.locator(sel).first();
     if (!(await l.count())) return false;
-    const d = await l.evaluate((el, b) => {
-      const c = b ? document.querySelector(b) : document.scrollingElement;
-      const r = el.getBoundingClientRect();
-      const cr = b ? c.getBoundingClientRect() : { top: 0, height: innerHeight };
-      return r.top - cr.top - cr.height / 2 + r.height / 2;
-    }, box ?? null);
+    const d = await l.evaluate((el, [b, al, src]) => {
+      const c = eval(src)(b);
+      const r = el.getBoundingClientRect(), cr = c.getBoundingClientRect();
+      return al === 'top' ? r.top - cr.top - 14 : r.top - cr.top - cr.height / 2 + r.height / 2;
+    }, [box ?? null, align, PICK]).catch(() => 0);
+    if (Math.abs(d) < 12) return true;
     await this.scrollBy(d, sec, box);
     return true;
+  }
+
+  /** 捲到某元素並停留，讓觀眾看清楚 */
+  async show(sel, hold = 0.8, sec = 1.0, box, align = 'center') {
+    const ok = await this.scrollToEl(sel, sec, box, align);
+    await this.shot(); this.hold(hold);
+    return ok;
   }
 
   /** 逐字輸入 */
