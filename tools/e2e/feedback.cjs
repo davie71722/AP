@@ -54,7 +54,7 @@ const contrast = (e) => { const p = (c) => c.match(/[\d.]+/g).map(Number); const
   await h.tab('事件'); const pts = await p.locator('.point-row').allInnerTexts(); c.ok('圖3 動線有指揮站、大體安置區', pts.some((x) => x.includes('指揮站')) && pts.some((x) => x.includes('大體安置區')));
   // 通報
   await h.tab('現場'); await h.triage(0, 0, 9, 0); await h.tab('回報'); const nb = p.locator('.notice-item', { hasText: '通知責任醫院' }).first().locator('button'); await nb.click(); await p.waitForTimeout(6600); const back = await nb.innerText(); await nb.click(); await p.waitForTimeout(4000); await nb.click(); await p.waitForTimeout(100);
-  c.ok('Bug1 通報衛生局：逾時會復原、之後仍可記錄', back.includes('已通報') && (await nb.innerText()).includes('✔'), `${back} → ${await nb.innerText()}`);
+  c.ok('Bug1 通報鈕：逾時會復原、之後仍可記錄', back.includes('已通報') && (await nb.innerText()).includes('✔'), `${back} → ${await nb.innerText()}`);
   const code = c.end(h.errs); await h.close();
 
   // 車程：醫院算完、分隊還沒回來時不能停在 100%

@@ -625,7 +625,7 @@ export function SettingsSection() {
             </button>
           </div>
         </SetRow>
-        <SetRow label="通報 EOC（人數達）">
+        <SetRow label="提醒請指揮官通報 EOC（人數達）">
           <Stepper value={st.noticeEocAt} min={10} max={200} step={5} onChange={(v) => update({ noticeEocAt: v })} format={(v) => `${v}人`} />
         </SetRow>
         <SetRow label="照片保存天數（結束後）">

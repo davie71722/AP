@@ -68,7 +68,7 @@ export function HazmatTab() {
           {HOSPITALS.filter((h) => h.tags.includes('hazmat'))
             .map((h) => h.short)
             .join('、')}
-          。傷患量超過其收治能力時，<b>通報衛生局協調非化災責任醫院收治</b>，並先告知對方物質與除污情形。
+          。傷患量超過其收治能力時，<b>通報指揮官，請衛生局協調非化災責任醫院收治</b>，並先告知對方物質與除污情形。
         </p>
         <ul className="hz-tips">
           <li>未除污傷患不可派車；派車面板會擋下。</li>

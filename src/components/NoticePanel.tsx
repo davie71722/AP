@@ -1,6 +1,6 @@
-// 通報與啟動：達門檻自動出現（衛生局、EOC、外縣市醫院、外縣市救護車），點「已通報」記錄時間
+// 通報指揮官：達門檻自動出現（醫院收治機制、EOC、外縣市醫院、外縣市救護車），點「已通報」記錄時間
 import { useState } from 'react';
-import { computeNotices, type Notice } from '../engine/notices';
+import { computeNotices, NOTICE_SHORT, type Notice } from '../engine/notices';
 import { fmtClock } from '../engine/actions';
 import { buildReport } from '../report/report';
 import { usePlan } from '../store/usePlan';
@@ -28,7 +28,7 @@ export function NoticeBar() {
   return (
     <section className={`section notice-box ${pending.length ? 'pending' : ''}`}>
       <button className="notice-head" onClick={() => setOpen(!open)}>
-        {pending.length ? `📣 待通報 ${pending.length}：${pending.map((n) => shortName(n)).join('、')}` : `✔ 已通報：${done.map((n) => shortName(n)).join('、')}`}
+        {pending.length ? `📣 待通報指揮官 ${pending.length}：${pending.map((n) => NOTICE_SHORT[n.id]).join('、')}` : `✔ 已通報指揮官：${done.map((n) => NOTICE_SHORT[n.id]).join('、')}`}
         <span className="spacer" />
         {open ? '▲' : '▼'}
       </button>
@@ -36,10 +36,6 @@ export function NoticeBar() {
       {open && <NoticeCopy />}
     </section>
   );
-}
-
-function shortName(n: Notice): string {
-  return { health: '衛生局', eoc: 'EOC', outbeds: '外縣市醫院', outambulance: '外縣市救護車' }[n.id];
 }
 
 export function NoticeList({ ns }: { ns: Notice[] }) {
@@ -73,7 +69,7 @@ export function NoticeList({ ns }: { ns: Notice[] }) {
   );
 }
 
-/** 通報用文字（與回報文字相同，可複製／分享給衛生局、EOC） */
+/** 通報用文字（與回報文字相同，可複製／分享給指揮官） */
 function NoticeCopy() {
   const incident = useStore((s) => s.incident);
   const patients = useStore((s) => s.patients);
@@ -90,7 +86,7 @@ export function NoticeSection() {
   return (
     <section className="section">
       <h2>
-        通報與啟動 <span className="muted small">衛生局：法定 {MCI_LEGAL_COUNT} 人或宣告｜EOC {s.noticeEocAt} 人（可在設定修改）</span>
+        通報指揮官 <span className="muted small">醫院收治機制：法定 {MCI_LEGAL_COUNT} 人或宣告｜EOC：{s.noticeEocAt} 人（可在設定修改）</span>
       </h2>
       <MciDeclare />
       <NoticeList ns={ns} />
@@ -162,7 +158,7 @@ export function MciDeclare() {
             {ok ? '宣告大量傷病患' : '特殊重大事件須填同意長官'}
           </DoubleTapButton>
           <p className="muted small" style={{ margin: 0 }}>
-            依緊急醫療救護法施行細則第 2 條：傷病患達 {MCI_LEGAL_COUNT} 人以上，或預判可能達 {MCI_LEGAL_COUNT} 人以上。宣告後提醒通報衛生局，並自動開啟收治上限。
+            依緊急醫療救護法施行細則第 2 條：傷病患達 {MCI_LEGAL_COUNT} 人以上，或預判可能達 {MCI_LEGAL_COUNT} 人以上。宣告後會提醒通報指揮官，並自動開啟收治上限。
           </p>
         </div>
       )}

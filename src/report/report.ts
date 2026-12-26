@@ -174,7 +174,7 @@ export function buildReport(
     ['傷患總數', patients.length ? `${patients.length}（${colors(() => true)}）` : ''],
     ['人數核對', headcountText(patients, N.K)],
     ['預告傷患', incident.expected ? `還有 ${incident.expected.n} 名將救出${incident.expected.R || incident.expected.Y ? `（紅 ${incident.expected.R}、黃 ${incident.expected.Y}）` : ''}` : ''],
-    ['通報', noticeLine(computeNotices(incident, patients, runtime, false), fmtClock)],
+    ['通報指揮官', noticeLine(computeNotices(incident, patients, runtime, false), fmtClock)],
     ['黑牌區', morgueText(incident, patients, N.K)],
     ['受困中', join(patients.filter((p) => p.trapped).map((p) => p.label))],
     ['已後送', colors((p) => p.status === 'sent', ['R', 'Y', 'G'])],

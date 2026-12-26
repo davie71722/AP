@@ -54,6 +54,10 @@ let rows = null;
   c.ok('案件經過記下誰沒掃', (await T('.log')).includes('綠1 未掃拍拍尺，後送官確認先出發，待補掃')); await p.locator('.section', { hasText: '後送病患傷情初步報告' }).scrollIntoViewIfNeeded(); await shot('report');
   await h.tab('送醫進度'); await one.locator('.scan-btn input').setInputFiles({ name: 'q.png', mimeType: 'image/png', buffer: await require('qrcode').toBuffer('PP-901', { width: 400 }) }); await p.waitForTimeout(400); c.ok('補掃後按鈕消失，沒有誤開車輛視窗', (await p.locator('.rescan').count()) === 0 && (await p.locator('.sheet').count()) === 0);
   await h.tab('回報'); r = await rep(); c.ok('補掃後報告更新', r.includes('綠1｜拍拍尺 PP-901'));
+  // 通報卡片：對象都是指揮官
+  await h.tab('現場'); await h.triage(0, 0, 9, 0); const bar = await T('.notice-box'); c.ok('待通報卡片改為通報指揮官', bar.includes('待通報指揮官 1：醫院收治機制') && bar.includes('通報指揮官：請衛生局通知責任醫院啟動'), bar); await p.locator('.main').evaluate((e) => (e.scrollTop = 0)); await shot('notice');
+  const nb = p.locator('.notice-box .notice-item .btn').first(); await nb.click(); await nb.click(); await p.waitForTimeout(150); c.ok('記錄後顯示已通報指揮官', (await T('.notice-box')).includes('✔ 已通報指揮官：醫院收治機制'));
+  await h.tab('回報'); const all = await p.locator('.report').first().innerText(); c.ok('回報文字：通報指揮官', /• 通報指揮官：醫院收治機制 \d\d:\d\d 已通報/.test(all), all); const items = await p.locator('.notice-item b').allInnerTexts(); c.ok('四張卡片都是通報指揮官', items.length === 4 && items.every((x) => x.startsWith('通報指揮官：')), items.join('／'));
   // 彙整
   await h.tab('送醫進度'); await p.locator('.btn', { hasText: '多趟分享' }).click(); await p.evaluate(() => { navigator.share = async (d) => { window.__t = d.text; }; }); await p.locator('.multi-share .btn', { hasText: '📤 分享' }).click(); await p.waitForTimeout(150);
   const s = await p.evaluate(() => window.__t); c.ok('彙整：合計與每趟人力', /• 隨車人力合計：TP×1、T2×3、義消\/役男×1/.test(s) && /1\. .*（TP×1、T2×1、義消\/役男×1） ➔/.test(s), s);

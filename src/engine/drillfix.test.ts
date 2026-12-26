@@ -92,3 +92,17 @@ describe('年齡只收 0–99（Bug 6）', () => {
     for (const x of ['abc', '-5', '4.5', '1e1', '45歲', '四十', 'ㄅ', '100', '105', '135', '4 5']) expect(parseAge(x), x).toBeNull();
   });
 });
+
+describe('通報對象一律是指揮官', () => {
+  it('四項都以「通報指揮官：」開頭；回報文字不寫成已通報衛生局', () => {
+    const st = useStore.getState();
+    const i = { ...st.incident, notices: { health: { at: new Date(2026, 11, 27, 0, 20).getTime() } } } as typeof st.incident;
+    const ps = Array.from({ length: 15 }, (_, n) => ({ ...pt(`n${n}`, 'G') }));
+    const ns = computeNotices(i, ps, initialRuntimes(), false);
+    expect(ns).toHaveLength(4);
+    for (const n of ns) expect(n.title.startsWith('通報指揮官：'), n.title).toBe(true);
+    const txt = buildReport(i, ps, [], initialRuntimes(), Date.now());
+    expect(txt).toContain('• 通報指揮官：醫院收治機制 00:20 已通報');
+    expect(txt).not.toContain('衛生局');
+  });
+});

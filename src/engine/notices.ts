@@ -1,4 +1,4 @@
-// 通報與啟動：依傷患人數與新竹縣市醫院剩餘量能，提醒後送官通報衛生局、EOC、請求外縣市支援。
+// 通報與啟動：依傷患人數與新竹縣市醫院剩餘量能，提醒後送官通報指揮官，由指揮官聯繫衛生局、EOC、外縣市支援。
 // 門檻為預設值（可在設定修改），待局內與衛生局確認。
 import { HOSPITALS } from '../data/hospitals';
 import { MCI_BY_NAME, MCI_LEGAL_COUNT, type Hospital, type HospitalRuntime, type Incident, type Patient, type Settings } from '../types';
@@ -51,7 +51,7 @@ export function computeNotices(
   const list: Notice[] = [
     {
       id: 'health',
-      title: '通報衛生局：請通知責任醫院啟動大量傷病患收治機制',
+      title: '通報指揮官：請衛生局通知責任醫院啟動大量傷病患收治機制',
       reason: incident.mci
         ? `大量傷病患成立：${MCI_BY_NAME[incident.mci.by]}${incident.mci.approver ? `（同意：${incident.mci.approver}）` : ''}｜緊急醫療救護法施行細則第 2 條`
         : `傷病患 ${total} 人（法定 ${MCI_LEGAL_COUNT} 人以上為大量傷病患）`,
@@ -59,13 +59,13 @@ export function computeNotices(
     },
     {
       id: 'eoc',
-      title: '通報縣府災害應變中心（EOC）',
+      title: '通報指揮官：請通報縣府災害應變中心（EOC）',
       reason: `傷病患 ${total} 人（達 ${s.noticeEocAt} 人通報）`,
       due: total >= s.noticeEocAt,
     },
     {
       id: 'outbeds',
-      title: '請衛生局／北區緊急醫療應變中心（REMOC）協調外縣市醫院收治',
+      title: '通報指揮官：請衛生局／北區緊急醫療應變中心（REMOC）協調外縣市醫院收治',
       reason: short.length
         ? short.map((c) => `${name[c]}待送 ${waiting[c]}，新竹縣市剩約 ${rem[c]} 床`).join('；')
         : `新竹縣市剩餘：紅 ${rem.R}、黃 ${rem.Y}、綠 ${rem.G}`,
@@ -73,7 +73,7 @@ export function computeNotices(
     },
     {
       id: 'outambulance',
-      title: '請求外縣市救護車支援（新竹市、桃園、苗栗）',
+      title: '通報指揮官：請求外縣市救護車支援（新竹市、桃園、苗栗）',
       reason: needReinforcement ? '已到場與趕赴中的車輛無法在合理時間內送完紅傷' : '車輛足夠',
       // 大量傷病患事件、且已有車輛登錄後才判斷（剛開始還沒登錄車輛時不提醒）
       due: needReinforcement && (!!incident.mci || total >= MCI_LEGAL_COUNT) && vehicleCount > 0,
@@ -82,10 +82,12 @@ export function computeNotices(
   return list.map((n) => ({ ...n, doneAt: done[n.id]?.at }));
 }
 
-/** 回報文字用：已通報與待通報 */
+/** 每一項要請指揮官處理的事（短名） */
+export const NOTICE_SHORT: Record<NoticeId, string> = { health: '醫院收治機制', eoc: 'EOC', outbeds: '外縣市醫院', outambulance: '外縣市救護車' };
+
+/** 回報文字用：哪些事已向指揮官通報、哪些還沒 */
 export function noticeLine(ns: Notice[], fmt: (t: number) => string): string {
   const relevant = ns.filter((n) => n.due || n.doneAt);
   if (!relevant.length) return '';
-  const label: Record<NoticeId, string> = { health: '衛生局', eoc: 'EOC', outbeds: '外縣市醫院協調', outambulance: '外縣市救護車' };
-  return relevant.map((n) => `${label[n.id]} ${n.doneAt ? `${fmt(n.doneAt)} 已通報` : '未通報'}`).join('、');
+  return relevant.map((n) => `${NOTICE_SHORT[n.id]} ${n.doneAt ? `${fmt(n.doneAt)} 已通報` : '未通報'}`).join('、');
 }

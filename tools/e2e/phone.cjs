@@ -85,6 +85,6 @@ const { open, checks } = require('./lib.cjs');
   await g.tab('現場'); await g.triage(0, 0, 7, 0); await g.tab('回報');
   const nb = p.locator('.notice-item', { hasText: '通知責任醫院' }).first().locator('button');
   await nb.click(); await p.waitForTimeout(4500); await nb.click(); await p.waitForTimeout(150);
-  c.ok('通報衛生局：隔 4.5 秒按第二次仍可記錄', (await nb.innerText()).includes('✔'), await nb.innerText());
+  c.ok('通報鈕：隔 4.5 秒按第二次仍可記錄', (await nb.innerText()).includes('✔'), await nb.innerText());
   const code = c.end([...h.errs, ...g.errs]); await g.close(); process.exit(code);
 })().catch((e) => { console.log('FATAL', e.message.split('\n').slice(0, 4).join(' | ')); process.exit(1); });
