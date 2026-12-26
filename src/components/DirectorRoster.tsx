@@ -50,7 +50,7 @@ function RosterSheet({ onClose }: { onClose: () => void }) {
       <Sheet plain onClose={onClose}>
         <h2>🩺 指導醫師名冊</h2>
         <p className="muted small" style={{ marginTop: 0 }}>名冊含個人電話，第一次使用請輸入名冊密碼（由業務單位提供）；之後會存在這支手機，離線也能用。</p>
-        <input className="roster-code" value={code} placeholder="名冊密碼" autoCapitalize="none" autoComplete="off" onChange={(e) => setCode(e.target.value)} />
+        <input className="roster-code" type="password" value={code} placeholder="名冊密碼" autoCapitalize="none" autoComplete="current-password" onChange={(e) => setCode(e.target.value)} />
         {err && <p className="warn-line small-line">{err}</p>}
         <button className="btn go full" style={{ marginTop: 8 }} disabled={busy} onClick={() => void refresh()}>
           {busy ? '下載中…' : '下載名冊'}

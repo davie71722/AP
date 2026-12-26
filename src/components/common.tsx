@@ -74,7 +74,13 @@ export function Stepper({
  * 彈出視窗：左「返回（不存檔）」還原開啟前的資料，右「確認」保留；點視窗外等同確認。
  * 視窗內直接完成的動作（如出發、刪除）呼叫 onClose 視同確認。
  */
-export function Sheet({ onClose, children, plain = false }: { onClose: () => void; children: ReactNode; plain?: boolean }) {
+export function Sheet({ onClose, children, plain = false, ownAction = false, cancelText }: {
+  onClose: () => void; children: ReactNode; plain?: boolean;
+  /** 視窗內已有自己的存檔鈕時設 true：底部只留一顆按鈕，避免兩個「確認」互相矛盾 */
+  ownAction?: boolean;
+  /** 已經存過檔時改成「✔ 完成」，不要再說「不存檔」 */
+  cancelText?: string;
+}) {
   const token = useRef<number | null>(null);
   useEffect(() => {
     // plain：查閱用（如名冊），不是編輯表單，不需要「返回不存檔」
@@ -109,6 +115,12 @@ export function Sheet({ onClose, children, plain = false }: { onClose: () => voi
           <div className="sheet-actions single">
             <button className="btn primary" onClick={onClose}>
               關閉
+            </button>
+          </div>
+        ) : ownAction ? (
+          <div className="sheet-actions single">
+            <button className={`btn ${cancelText ? 'primary' : ''}`} onClick={cancelText ? confirm : cancel}>
+              {cancelText ?? '← 返回（不存檔）'}
             </button>
           </div>
         ) : (

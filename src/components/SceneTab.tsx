@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
 import { computePlan, effectiveTravel, localFirst } from '../engine/plan';
-import { manualFactor, sourceEtaMin, useStore } from '../store/store';
+import { commitOpenEdits, manualFactor, sourceEtaMin, useStore } from '../store/store';
 import { useRules, useTriage } from '../store/usePlan';
 import { useSync } from '../sync/client';
 import { reassessDue } from '../engine/care';
@@ -472,6 +472,8 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   const save = () => {
     if (!unit || num === null || tp + t2 === 0) return;
     add(unit, num, tp, t2);
+    // 已按「存入」就是確定要留下：清掉還原點，之後按返回不會把車倒回去
+    commitOpenEdits();
     setSaved((xs) => [...xs, `${prefix}${num} ${crew({ emtp: tp, emt2: t2 } as Vehicle)}`]);
     setUnit(null);
     setNum(null);
@@ -486,9 +488,9 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <Sheet onClose={onClose}>
+    <Sheet onClose={onClose} ownAction cancelText={saved.length ? '✔ 完成' : undefined}>
       <h2>
-        救護車到場 {saved.map((s) => <span key={s} className="chip dim">{s}</span>)}
+        救護車到場 {saved.map((s) => <span key={s} className="chip ok-chip">{s}</span>)}
       </h2>
       {near.length > 0 && (
         <>
@@ -520,17 +522,14 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
-          <h3>人員（按幾次就幾人）</h3>
-          <div className="grid g3">
-            <button className="btn crew-btn" onClick={() => setTp(tp + 1)}>
-              TP <b>{tp}</b>
-            </button>
-            <button className="btn crew-btn" onClick={() => setT2(t2 + 1)}>
-              T2 <b>{t2}</b>
-            </button>
-            <button className="btn sm" onClick={() => (setTp(0), setT2(0))}>
-              重設
-            </button>
+          <h3>人員</h3>
+          <div className="setrow">
+            <span>TP（高級）</span>
+            <Stepper min={0} max={6} value={tp} onChange={setTp} format={(n) => `${n}人`} />
+          </div>
+          <div className="setrow">
+            <span>T2（中級）</span>
+            <Stepper min={0} max={6} value={t2} onChange={setT2} format={(n) => `${n}人`} />
           </div>
           <button className="btn go full" style={{ marginTop: 10 }} disabled={num === null || tp + t2 === 0} onClick={save}>
             存入 {num !== null ? `${prefix}${num}` : ''}
@@ -710,7 +709,10 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
   // 留守車預設不可派，剩最後 2 位傷患才開放
   const holdOpen = holdUnlocked(patients);
   const picked = vehicleId ? vehicles.find((v) => v.id === vehicleId) : undefined;
-  const vid = (picked && !(picked.held && !holdUnlocked(patients)) ? vehicleId : null) ?? ready[0]?.id ?? null;
+  // 有紅傷時優先預選有 EMTP 的車（高級處置能力），其餘仍依待命最久
+  const needTp = chosen.some((p) => p.color === 'R');
+  const auto = (needTp ? ready.find((v) => (v.emtp ?? 0) > 0) : undefined) ?? ready[0];
+  const vid = (picked && !(picked.held && !holdUnlocked(patients)) ? vehicleId : null) ?? auto?.id ?? null;
   const trappedSel = chosen.filter((p) => p.trapped);
   // 其他車輛（勤務車、民間救護車、巴士）僅限全部為綠牌
   const allGreen = chosen.length > 0 && chosen.every((p) => p.color === 'G');
@@ -721,6 +723,8 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
     const m = standbyMin(v, now);
     return m !== null ? `待命 ${m}′` : '';
   };
+  // 選車鈕上直接看得到人力組成，避免紅傷誤派給沒有 EMTP 的車
+  const vCrew = (v: Vehicle) => `TP${v.emtp ?? 0}·T2${v.emt2 ?? 0}`;
   // 出發時直接分享：預先準備好文字與合成照片（含醫院、出發時間、ETA）
   const minute = Math.floor(now / 60000) * 60000;
   const goMin = ranking.find((r) => r.hospitalId === hid)?.goMin ?? 0;
@@ -740,6 +744,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
   const shareFiles = usePreparedComposites(settings.autoShare && !realEvent ? predicted : [], vehicles);
   const cap = sceneCapacity(patients, vehicles, now, incident.expected, incident.helpers?.length ?? 0);
   // 上車規則（紅黃不同車、紅傷最多加 1 名綠傷）；座位：隨車人員＋傷患核定 5 人，第 6 人須確認
+  const setLeft = useStore((st) => st.setLeft);
   const loadErr = otherKind ? null : loadProblem(chosen);
   const seatV = otherKind ? undefined : vehicles.find((x) => x.id === vid);
   const seat = seatV ? seatState(chosen.length, crewOf(seatV)) : 'ok';
@@ -838,6 +843,9 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
 
       <h3>車輛</h3>
       {ready.length === 0 && held.length === 0 && <p className="muted small">尚無可派車輛，先按「＋救護車」</p>}
+      {!allGreen && chosen.length > 0 && (
+        <p className="muted small" style={{ margin: '0 0 6px' }}>整車都是綠牌時，還可以用勤務車、民間救護車、巴士</p>
+      )}
       <div className="grid g3">
         {[...ready, ...held].map((v) => (
           <button
@@ -847,6 +855,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
             onClick={() => (setVehicleId(v.id), setOther(null))}
           >
             {v.name}
+            <span className={`vcrew ${needTp && !(v.emtp ?? 0) ? 'notp' : ''}`}>{vCrew(v)}</span>
             {vSub(v) && <span className="muted"> {vSub(v)}</span>}
           </button>
         ))}
@@ -868,6 +877,14 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
               <span>已確認：可自行乘坐、無需醫護隨車（D8）</span>
             </label>
           )}
+          {/* 綠牌不一定要後送：可逕行離開，不佔用救護車 */}
+          <DoubleTapButton
+            className="sm full"
+            armedText={`再按一次確認：${chosen.length} 位自行離開`}
+            onConfirm={() => { chosen.forEach((p) => setLeft(p.id, true)); onClear(); }}
+          >
+            🚶 自行離開（不後送）
+          </DoubleTapButton>
         </>
       )}
       {held.length > 0 && !holdOpen && (
@@ -893,6 +910,11 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
         </p>
       )}
       {loadErr && <p className="warn-line">🚫 {loadErr}</p>}
+      {!otherKind && needTp && seatV && !(seatV.emtp ?? 0) && (
+        <p className="warn-line small-line">
+          ⚠ {seatV.name} 隨車沒有 EMTP，這趟有紅傷：確認可行再出發，或改派有 TP 的車
+        </p>
+      )}
       {!loadErr && seatV && (
         <p className={`seat-line ${seat}`}>
           🚑 {seatV.name}：隨車 {crewOf(seatV)} 人＋傷患 {chosen.length} 人＝<b>{crewOf(seatV) + chosen.length}</b> 人（核定 {SEAT_LIMIT} 人）

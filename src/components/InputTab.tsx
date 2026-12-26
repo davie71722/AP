@@ -626,7 +626,19 @@ function PersonalSection({ p }: { p: Patient }) {
   const field = (k: 'name' | 'age' | 'phone', label: string, mode: 'text' | 'numeric' | 'tel' = 'text', max = 30) => (
     <label className="pf">
       <span>{label}</span>
-      <input value={v[k] ?? ''} inputMode={mode} onChange={(e) => setPersonal(p.id, { [k]: e.target.value.slice(0, max) })} />
+      <input
+        value={v[k] ?? ''}
+        inputMode={mode}
+        onChange={(e) => {
+          let t = e.target.value.slice(0, max);
+          // 年齡只收 0–130 的數字（避免輸入 -5、abc）
+          if (k === 'age') {
+            t = t.replace(/\D/g, '').slice(0, 3);
+            if (t && Number(t) > 130) t = '130';
+          }
+          setPersonal(p.id, { [k]: t });
+        }}
+      />
     </label>
   );
   return (

@@ -1301,6 +1301,10 @@ export function cancelEdit(id: number) {
   if (!snap || readOnly) return;
   useStore.setState({ ...snap });
 }
+/** 已明確存檔：清掉所有還原點，按「返回」不會把存好的資料倒回去 */
+export function commitOpenEdits() {
+  editSnaps.clear();
+}
 /** 是否有視窗正在編輯（同步時暫不送出） */
 export function isEditing(): boolean {
   return editSnaps.size > 0;

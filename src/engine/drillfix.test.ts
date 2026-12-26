@@ -1,0 +1,56 @@
+// 2026/12/26 演練回饋的修正：用測試鎖住，避免日後改壞
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, POINT_KINDS } from '../types';
+import { computeNotices } from './notices';
+import { buildReport } from '../report/report';
+import { initialRuntimes } from '../data/hospitals';
+import type { Incident, Patient, Vehicle } from '../types';
+
+const inc = (over: Partial<Incident> = {}): Incident =>
+  ({ id: 'i1', drill: true, name: '測試', startAt: 1, settings: DEFAULT_SETTINGS, log: [], types: [], ...over }) as Incident;
+const pt = (id: string, color: Patient['color'], n = 1): Patient =>
+  ({ id, num: n, label: id, prevLabels: [], seq: n, history: [], color, status: 'waiting', tags: [], addedAt: 1 }) as unknown as Patient;
+const veh = (id: string, over: Partial<Vehicle> = {}): Vehicle =>
+  ({ id, name: id, unit: '竹北', status: 'standby', trips: 0, addedAt: 1, emtp: 1, emt2: 1, ...over }) as unknown as Vehicle;
+
+describe('通報門檻', () => {
+  it('未達門檻的項目標為 due=false，畫面據此停用按鈕', () => {
+    const few = Array.from({ length: 5 }, (_, i) => pt(`g${i}`, 'G', i + 1));
+    const ns = computeNotices(inc(), few, initialRuntimes(), false, 0);
+    expect(ns.find((n) => n.id === 'health')!.due).toBe(false);
+    expect(ns.find((n) => n.id === 'eoc')!.due).toBe(false);
+  });
+  it('達 15 人時衛生局通報才成立', () => {
+    const many = Array.from({ length: 15 }, (_, i) => pt(`g${i}`, 'G', i + 1));
+    expect(computeNotices(inc(), many, initialRuntimes(), false, 0).find((n) => n.id === 'health')!.due).toBe(true);
+  });
+});
+
+describe('回報人力口徑', () => {
+  it('現場現有與累計到場分開列：運送中的車不算現場人力', () => {
+    const vs = [veh('A'), veh('B', { status: 'transport' })];
+    const txt = buildReport(inc(), [pt('g1', 'G')], vs, initialRuntimes(), Date.now());
+    expect(txt).toContain('現場現有人力');
+    expect(txt).toContain('累計到場人力');
+    // A 在現場（TP1 T2 1）、B 運送中 → 現場 EMTP 1，累計 EMTP 2
+    const scene = txt.split('\n').find((l) => l.includes('現場現有人力'))!;
+    const total = txt.split('\n').find((l) => l.includes('累計到場人力'))!;
+    expect(scene).toContain('EMTP 1');
+    expect(total).toContain('EMTP 2');
+  });
+});
+
+describe('動線點位', () => {
+  it('新增指揮站與大體安置區（黑牌放置區）', () => {
+    const ids = POINT_KINDS.map((k) => k.id);
+    expect(ids).toContain('command');
+    expect(ids).toContain('morgue');
+    expect(POINT_KINDS.find((k) => k.id === 'morgue')!.name).toContain('黑牌');
+  });
+});
+
+describe('出發分享', () => {
+  it('預設不自動跳分享（傷患連續進來時沒空處理）', () => {
+    expect(DEFAULT_SETTINGS.autoShare).toBe(false);
+  });
+});

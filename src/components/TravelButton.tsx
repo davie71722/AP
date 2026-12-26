@@ -20,7 +20,8 @@ export function TravelButton({ compact = false }: { compact?: boolean }) {
 
   let status: string;
   let cls = '';
-  if (running) status = `計算中… ${running.done}/${running.total} 家醫院`;
+  const wrapUp = !!running && running.done >= running.total;
+  if (running) status = wrapUp ? '醫院已算完，正在算各分隊到場時間…' : `計算中… ${running.done}/${running.total} 家醫院`;
   else if (!can) {
     status = '此版本未連地圖服務，使用離線估算';
     cls = 'warn';
@@ -53,7 +54,7 @@ export function TravelButton({ compact = false }: { compact?: boolean }) {
         )
       ) : (
         <button className={`btn ${compact ? 'sm' : ''} primary full`} disabled={!!running || !can || !netOk} onClick={() => void refresh({ user: true })}>
-          {running ? `🗺 計算中 ${Math.round((running.done / Math.max(1, running.total)) * 100)}%` : '🗺 計算車程（Google 路況）'}
+          {running ? (wrapUp ? '🗺 整理結果中…' : `🗺 計算中 ${Math.round((running.done / Math.max(1, running.total)) * 100)}%`) : '🗺 計算車程（Google 路況）'}
         </button>
       )}
       {running && (

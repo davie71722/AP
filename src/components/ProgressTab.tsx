@@ -58,7 +58,8 @@ export function ProgressTab() {
   const tripList = [...trips.entries()].map(([key, ps]) => ({ key, ps, sentAt: ps[0].sentAt!, arriveAt: ps[0].arriveAt })).sort((a, b) => b.sentAt - a.sentAt);
 
   const closedCount = HOSPITALS.filter((h) => runtime[h.id]?.bypass).length;
-  const fullCount = HOSPITALS.filter((h) => (runtime[h.id]?.strain ?? 0) === 2).length;
+  // 已關閉的不再重複算進滿載
+  const fullCount = HOSPITALS.filter((h) => (runtime[h.id]?.strain ?? 0) === 2 && !runtime[h.id]?.bypass).length;
   const row = (h: Hospital) => {
     const rt = runtime[h.id];
     const g = go(h);
@@ -88,11 +89,10 @@ export function ProgressTab() {
           >
             滿載
           </button>
-          {((rt.strain ?? 0) === 2 || rt.bypass) && (
-            <button className={`btn sm close-btn ${rt.bypass ? 'on' : ''}`} onClick={() => toggleBypass(h.id)}>
-              關閉
-            </button>
-          )}
+          {/* 常駐顯示，按下「滿載」時版面不會跳動、也不會誤以為是「已聯絡」被改掉 */}
+          <button className={`btn sm close-btn ${rt.bypass ? 'on' : ''}`} onClick={() => toggleBypass(h.id)}>
+            關閉
+          </button>
         </span>
       </div>
     );
@@ -237,7 +237,7 @@ function TripFixSheet({ ids, onClose }: { ids: string[]; onClose: () => void }) 
   const cars = vehicles.filter((v) => v.id === p0.vehicleId || (v.status === 'standby' && !v.held));
   const changed = hid !== p0.hospitalId || vid !== p0.vehicleId;
   return (
-    <Sheet onClose={onClose}>
+    <Sheet onClose={onClose} ownAction>
       <h2>更正車趟 <span className="muted small">{ps.map((p) => p.label).join('、')}</span></h2>
       <h3>醫院</h3>
       <div className="grid g2">

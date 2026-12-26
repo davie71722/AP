@@ -57,6 +57,11 @@ export function NoticeList({ ns }: { ns: Notice[] }) {
             <button className="btn sm on" disabled={viewOnly} onClick={() => setNotice(n.id, n.title, false)}>
               ✔ {fmtClock(n.doneAt)}
             </button>
+          ) : !n.due ? (
+            // 未達門檻不給按，避免誤標（達門檻後會自動變成可按）
+            <button className="btn sm" disabled title="尚未達通報門檻">
+              未達門檻
+            </button>
           ) : (
             <DoubleTapButton className="sm" armedText="再按記錄" onConfirm={() => setNotice(n.id, n.title, true)}>
               已通報

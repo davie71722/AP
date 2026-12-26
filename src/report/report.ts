@@ -139,7 +139,11 @@ export function buildReport(
     return n ? `${name} ${n}` : '';
   };
   const held = vehicles.filter((v) => v.held).length;
+  // 累計到場：所有未離線車輛的隨車人員總和
   const crew = (k: 'emtp' | 'emt2') => vehicles.filter((v) => v.status !== 'offline').reduce((n, v) => n + (v[k] ?? 0), 0);
+  // 現場現有：只算人還在現場的車（待命、留守），運送中與趕赴中的不算
+  const onScene = (k: 'emtp' | 'emt2') =>
+    vehicles.filter((v) => v.status === 'standby').reduce((n, v) => n + (v[k] ?? 0), 0) + (incident.helpers?.filter((h) => h.kind === k).length ?? 0);
 
   const perHospital = HOSPITALS.map((h) => {
     const sent = patients.filter((p) => p.status === 'sent' && p.hospitalId === h.id);
@@ -180,7 +184,8 @@ export function buildReport(
     ['其他車輛', String(patients.filter((p) => p.byDuty).length || '')],
     ['自行離開', String(patients.filter((p) => p.status === 'left').length || '')],
     ['車輛', join([vs('standby', '現場待命'), held ? `留守 ${held}` : '', vs('transport', '運送中'), vs('enroute', '趕赴中'), vs('decon', '待除污')])],
-    ['人力', join([crew('emtp') ? `EMTP ${crew('emtp')}` : '', crew('emt2') ? `EMT-2 ${crew('emt2')}` : ''])],
+    ['現場現有人力', join([onScene('emtp') ? `EMTP ${onScene('emtp')}` : '', onScene('emt2') ? `EMT-2 ${onScene('emt2')}` : '']) || '0'],
+    ['累計到場人力', join([crew('emtp') ? `EMTP ${crew('emtp')}` : '', crew('emt2') ? `EMT-2 ${crew('emt2')}` : ''])],
     ['各院收治', perHospital.join('；')],
     ['滿載醫院', full.join('、')],
     ['關閉醫院', closed.join('、')],

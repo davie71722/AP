@@ -112,7 +112,7 @@ export interface Patient {
   personal?: Personal;
 }
 
-export type PointKind = 'staging' | 'loading' | 'triage' | 'treatment';
+export type PointKind = 'staging' | 'loading' | 'triage' | 'treatment' | 'command' | 'morgue';
 export interface ScenePoint {
   lat: number;
   lng: number;
@@ -125,6 +125,8 @@ export const POINT_KINDS: { id: PointKind; name: string; icon: string; hint: str
   { id: 'triage', name: '檢傷區', icon: '🏷️', hint: '傷患集中檢傷處' },
   { id: 'treatment', name: '治療區', icon: '⛑️', hint: '待送傷患處置與照顧處' },
   { id: 'loading', name: '裝載區（後送出口）', icon: '🚑', hint: '病人在這裡上車' },
+  { id: 'command', name: '指揮站（前進指揮所）', icon: '🚩', hint: '指揮官位置，外單位到場先報到' },
+  { id: 'morgue', name: '大體安置區（黑牌放置區）', icon: '🏴', hint: '黑牌暫置，需有人看守' },
 ];
 
 /** 化學物質文字：「氯氣（UN 1017）」 */
@@ -434,7 +436,8 @@ export const DEFAULT_SETTINGS: Settings = {
   triageSystem: 'START',
   defaultEmt2: 2,
   defaultEmtp: 0,
-  autoShare: true,
+  // 預設不自動跳分享：傷患連續進來時沒空處理，改到「送醫進度」按需要分享
+  autoShare: false,
   photoKeepDays: 30,
   noticeEocAt: 30,
   reassessOn: false,

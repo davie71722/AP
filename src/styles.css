@@ -1149,3 +1149,9 @@ html[data-size='xl'] .tabbar.n5 button { font-size: 0.64rem; }
 .hz-alert { width: 100%; text-align: left; margin-bottom: 10px; }
 .hz-alert.bad { border-color: var(--red); color: var(--red-t, var(--text)); font-weight: 800; }
 .mt8 { margin-top: 8px; }
+
+/* 選車鈕上的人力組成：紅傷卻沒有 EMTP 時標紅 */
+.vpick .vcrew { display: block; font-size: 0.6875rem; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
+.vpick .vcrew.notp { color: var(--red); }
+/* 救護車到場：已存入的車以綠色標示，和「待確認」區分 */
+.chip.ok-chip { background: var(--green); color: #06230f; font-weight: 700; }
