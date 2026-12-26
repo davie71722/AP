@@ -167,6 +167,10 @@ describe('藥物防呆（2026 救護手冊 P3、T0 註6）', () => {
     expect(actState(aloc, '已給Nalbuphine').reason).toContain('GCS<14');
     expect(TRAUMA_BY_ID['r-pelvis'].acts).not.toContain('已給Nalbuphine');
     expect(actState(fx, '已給Nalbuphine', 'y-fx', { age: '16' }).reason).toContain('≥18');
+    expect(actState(fx, '已給Nalbuphine', 'y-fx', { age: '0' }).reason).toContain('≥18');
+    expect(actState(fx, '已給Nalbuphine', 'y-fx', { age: '17' }).disabled).toBe(true);
+    expect(actState(fx, '已給Nalbuphine', 'y-fx', { age: '18' }).disabled).toBe(false);
+    expect(actState(fx, '已給Nalbuphine', 'y-fx', { age: '' }).disabled).toBe(false);
     expect(actState(fx, '已給Nalbuphine', 'y-fx', { age: '45' }).disabled).toBe(false);
     expect(actState(fx, '已給Nalbuphine', 'y-fx', { age: '' }).disabled).toBe(false);
   });

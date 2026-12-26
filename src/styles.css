@@ -1304,3 +1304,6 @@ html[data-size='xl'] .db-go { min-height: 4rem; }
 .ok-btn.on { background: var(--green-d); border-color: var(--green); color: var(--green-t); }
 .other-cars { margin: 8px 0 0; line-height: 1.5; color: var(--muted); }
 .other-cars b { color: var(--text); }
+.pf.bad > span { color: var(--red-t); font-weight: 900; }
+.pf.bad input { border-color: var(--red); background: var(--red-d); }
+.personal .age-err { margin: 0; }

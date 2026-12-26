@@ -1,6 +1,6 @@
 // 2026/12/26 演練回饋的修正：用測試鎖住，避免日後改壞
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, hospitalState, POINT_KINDS } from '../types';
+import { DEFAULT_SETTINGS, hospitalState, parseAge, POINT_KINDS } from '../types';
 import { useStore } from '../store/store';
 import { computeNotices } from './notices';
 import { buildReport } from '../report/report';
@@ -81,5 +81,14 @@ describe('醫院狀態三選一（Bug 3）', () => {
     useStore.getState().setStrain(id, 2);
     useStore.getState().toggleBypass(id);
     expect(rt().confirmedAt).toBe(at);
+  });
+});
+
+describe('年齡只收 0–99（Bug 6）', () => {
+  it('收 0–99 與空白，全形數字視同半形、去掉前面的 0', () => {
+    expect(['', '0', '7', '07', '99', ' 45 ', '７８'].map(parseAge)).toEqual(['', '0', '7', '7', '99', '45', '78']);
+  });
+  it('文字、負數、小數、超過 99 整個不收，不截成另一個歲數', () => {
+    for (const x of ['abc', '-5', '4.5', '1e1', '45歲', '四十', 'ㄅ', '100', '105', '135', '4 5']) expect(parseAge(x), x).toBeNull();
   });
 });

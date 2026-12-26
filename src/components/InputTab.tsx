@@ -7,7 +7,7 @@ import { effectiveCap, effectiveTravel } from '../engine/plan';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
 import { manualFactor, sourceEtaMin, useStore } from '../store/store';
 import { usePlan, useRules, useTriage } from '../store/usePlan';
-import { holdUnlocked, injuryAtOf, otherVehicleName, patNoDuplicates, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
+import { holdUnlocked, injuryAtOf, otherVehicleName, parseAge, patNoDuplicates, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
 import { DoubleTapButton, Sheet, Stepper, clockAfter } from './common';
 import { fmtClock } from '../engine/actions';
 import { KeyFlags, TraumaPicker, TraumaWarnings } from './TraumaPicker';
@@ -623,21 +623,24 @@ function PersonalSection({ p }: { p: Patient }) {
   const setPersonal = useStore((s) => s.setPersonal);
   const v = p.personal ?? {};
   const [open, setOpen] = useState(!!(v.name || v.age || v.sex || v.phone));
+  const [ageErr, setAgeErr] = useState(false);
   const field = (k: 'name' | 'age' | 'phone', label: string, mode: 'text' | 'numeric' | 'tel' = 'text', max = 30) => (
-    <label className="pf">
-      <span>{label}</span>
+    <label className={`pf ${k === 'age' && ageErr ? 'bad' : ''}`}>
+      <span>{k === 'age' && ageErr ? '⚠ 只能填 0–99' : label}</span>
       <input
         value={v[k] ?? ''}
         inputMode={mode}
+        placeholder={k === 'age' ? '0–99' : undefined}
+        aria-invalid={k === 'age' && ageErr ? true : undefined}
         onChange={(e) => {
-          let t = e.target.value.slice(0, max);
-          // 年齡只收 0–130 的數字（避免輸入 -5、abc）
           if (k === 'age') {
-            t = t.replace(/\D/g, '').slice(0, 3);
-            // 超過 130 的那一碼不收，不要硬改成另一個歲數
-            if (Number(t) > 130) return;
+            // 只收 0–99；不合的整個不收並提示，不默默截成另一個歲數
+            const age = parseAge(e.target.value);
+            setAgeErr(age === null);
+            if (age !== null) setPersonal(p.id, { age });
+            return;
           }
-          setPersonal(p.id, { [k]: t });
+          setPersonal(p.id, { [k]: e.target.value.slice(0, max) });
         }}
       />
     </label>
@@ -651,7 +654,7 @@ function PersonalSection({ p }: { p: Patient }) {
         <div className="personal">
           {field('name', '姓名')}
           <div className="pf-row">
-            {field('age', '年齡', 'numeric', 3)}
+            {field('age', '年齡', 'numeric')}
             <div className="pf">
               <span>性別</span>
               <div className="seg">
@@ -663,6 +666,12 @@ function PersonalSection({ p }: { p: Patient }) {
               </div>
             </div>
           </div>
+          {/* 欄位本身也會變紅；一直留到填對為止：105 只會留下 10，離開欄位也要看得到 */}
+          {ageErr && (
+            <p className="warn-line alert age-err" role="alert">
+              年齡剛才輸入的沒有存入（目前：{v.age ? `${v.age} 歲` : '未填'}）
+            </p>
+          )}
           {field('phone', '電話', 'tel', 20)}
           <p className="muted small" style={{ margin: 0 }}>可留白。姓名、電話只存在系統內；性別、年齡會標在合成照片上。</p>
         </div>

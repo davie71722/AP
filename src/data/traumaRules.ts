@@ -64,7 +64,7 @@ export function drugBlock(list: TraumaEntry[], act: string, ctx: PatientCtx = {}
   const all = patientActs(list);
   const tags = ctx.tags ?? [];
   const age = Number(ctx.age);
-  const minor = tags.includes('peds') || tags.includes('minor') || (ctx.age?.trim() !== '' && Number.isFinite(age) && age > 0 && age < 18);
+  const minor = tags.includes('peds') || tags.includes('minor') || (ctx.age?.trim() !== '' && Number.isFinite(age) && age >= 0 && age < 18);
   if (act === NALB) {
     if (minor) return 'Nalbuphine 限 ≥18 歲（P3）';
     if (tags.includes('pregnant')) return '懷孕為 Nalbuphine 禁忌症（P3）';

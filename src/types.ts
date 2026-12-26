@@ -539,6 +539,18 @@ export function hospitalInfoState(rt: { confirmedAt?: number } | undefined, now:
   return now - rt.confirmedAt > HOSPITAL_STALE_MIN * 60000 ? 'stale' : 'ok';
 }
 
+/**
+ * 年齡輸入：只收 0–99 的整數或空白，其他一律不收（回傳 null，欄位維持原值）。
+ * 不截斷：105 若截成 10，會被當成兒童而影響用藥警示。全形數字視同半形。
+ */
+export function parseAge(raw: string): string | null {
+  const t = raw.normalize('NFKC').trim();
+  if (t === '') return '';
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n <= 99 ? String(n) : null;
+}
+
 /** 拍拍尺號碼重複（R2）：回傳與 p 同號碼的其他病人代碼（不分大小寫、忽略空白） */
 export function patNoDuplicates(patients: { id: string; label: string; personal?: { patNo?: string } }[], p: { id: string; personal?: { patNo?: string } }): string[] {
   const n = p.personal?.patNo?.trim().toUpperCase();

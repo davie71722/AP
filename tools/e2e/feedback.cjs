@@ -44,8 +44,12 @@ const contrast = (e) => { const p = (c) => c.match(/[\d.]+/g).map(Number); const
   c.ok('Bug8 縣內、縣外分組標題', (await p.locator('.hosp-group').count()) >= 2);
   // 年齡
   await h.tab('現場'); await h.pick('綠2'); await p.locator('.note-row .btn', { hasText: '傷勢' }).click(); await p.locator('.sheet .btn', { hasText: '個案備註' }).click(); const age = p.locator('.personal input[inputmode="numeric"]').first();
-  const typed = async (v) => { await age.fill(''); await age.pressSequentially(v); return age.inputValue(); }; const r = [await typed('abc'), await typed('-5'), await typed('135'), await typed('78')];
-  c.ok('Bug6 年齡：abc 進不去、沒有負數、超過 130 不會硬改成別的數字', r[0] === '' && !r[1].includes('-') && r[2] === '13' && r[3] === '78', r.join('/')); await p.locator('.sheet-actions .btn.primary').click();
+  const err = p.locator('.age-err'); const typed = async (v) => { await age.fill(''); await age.pressSequentially(v); return `${await age.inputValue()}${(await err.count()) ? '!' : ''}`; };
+  const pasted = async (v) => { await age.fill('45'); await age.fill(v); return `${await age.inputValue()}${(await err.count()) ? '!' : ''}`; };
+  const r = []; for (const v of ['abc', '四十', '105', '99', '0', '78']) r.push(await typed(v)); for (const v of ['-5', '100', '45歲', '７８']) r.push(await pasted(v));
+  c.ok('Bug6 年齡只收 0–99：文字、負數、超過 99 都不存入並提示（!）', r.join() === '!,!,10!,99,0,78,45!,45!,45!,78', r.join('／'));
+  await typed('105'); await p.locator('.personal input').first().click(); c.ok('Bug6 離開欄位後提示還在，看得到目前存的歲數', (await err.innerText()).includes('目前：10 歲') && (await p.locator('.pf.bad').innerText()).includes('0–99')); if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/age-${size}.png` }); await typed('78');
+  await p.locator('.sheet-actions .btn.primary').click();
   // 動線
   await h.tab('事件'); const pts = await p.locator('.point-row').allInnerTexts(); c.ok('圖3 動線有指揮站、大體安置區', pts.some((x) => x.includes('指揮站')) && pts.some((x) => x.includes('大體安置區')));
   // 通報
