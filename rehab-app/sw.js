@@ -1,1 +1,11 @@
-if(!self.define){let e,s={};const n=(n,i)=>(n=new URL(n+".js",i).href,s[n]||new Promise(s=>{if("document"in self){const e=document.createElement("script");e.src=n,e.onload=s,document.head.appendChild(e)}else e=n,importScripts(n),s()}).then(()=>{let e=s[n];if(!e)throw new Error(`Module ${n} didn’t register its module`);return e}));self.define=(i,r)=>{const o=e||("document"in self?document.currentScript.src:"")||location.href;if(s[o])return;let t={};const l=e=>n(e,o),c={module:{uri:o},exports:t,require:l};s[o]=Promise.all(i.map(e=>c[e]||l(e))).then(e=>(r(...e),t))}}define(["./workbox-35e397ac"],function(e){"use strict";self.addEventListener("message",e=>{e.data&&"SKIP_WAITING"===e.data.type&&self.skipWaiting()}),e.precacheAndRoute([{url:"manifest.webmanifest",revision:"2c48196fa94f7675892040e97646f383"},{url:"index.html",revision:"653730a5733d1ded5744468a29e1a9f1"},{url:"icon.svg",revision:"04e80c7458b9c2b469b158477ef8a0f8"},{url:"icon-512.png",revision:"0d0096a7818b1a6e974ac4778d96a2f2"},{url:"icon-192.png",revision:"96657c4123a57bdee8813114d7f9f2b2"},{url:"assets/workbox-window.prod.es5-XocebZZQ.js",revision:null},{url:"assets/map-vh-t_kPv.css",revision:null},{url:"assets/map-DKzF_73b.js",revision:null},{url:"assets/index-DgLNv9Nk.js",revision:null},{url:"assets/index-D21pIV4g.css",revision:null},{url:"icon-192.png",revision:"96657c4123a57bdee8813114d7f9f2b2"},{url:"icon-512.png",revision:"0d0096a7818b1a6e974ac4778d96a2f2"},{url:"icon.svg",revision:"04e80c7458b9c2b469b158477ef8a0f8"},{url:"manifest.webmanifest",revision:"2c48196fa94f7675892040e97646f383"}],{}),e.cleanupOutdatedCaches(),e.registerRoute(new e.NavigationRoute(e.createHandlerBoundToURL("index.html"))),e.registerRoute(({url:e})=>"https://wmts.nlsc.gov.tw"===e.origin,new e.CacheFirst({cacheName:"nlsc-tiles",plugins:[new e.ExpirationPlugin({maxEntries:600,maxAgeSeconds:2592e3,purgeOnQuotaError:!0}),new e.CacheableResponsePlugin({statuses:[200]})]}),"GET")});
+// 舊版離線快取退場：清除此路徑的快取並重新載入，讓頁面轉到新網址。不影響同網站的其他 App。
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.includes(self.registration.scope)).map((k) => caches.delete(k))))
+      .then(() => self.registration.unregister())
+      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then((list) => list.forEach((c) => c.navigate(c.url))),
+  );
+});
