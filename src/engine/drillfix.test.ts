@@ -49,6 +49,12 @@ describe('動線點位', () => {
   });
 });
 
+describe('黑牌區', () => {
+  it('大體安置區是動線點位之一，黑牌區以它為開關', () => {
+    expect(POINT_KINDS.find((k) => k.id === 'morgue')).toBeTruthy();
+  });
+});
+
 describe('出發分享', () => {
   it('預設不自動跳分享（傷患連續進來時沒空處理）', () => {
     expect(DEFAULT_SETTINGS.autoShare).toBe(false);

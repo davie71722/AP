@@ -1155,3 +1155,7 @@ html[data-size='xl'] .tabbar.n5 button { font-size: 0.64rem; }
 .vpick .vcrew.notp { color: var(--red); }
 /* 救護車到場：已存入的車以綠色標示，和「待確認」區分 */
 .chip.ok-chip { background: var(--green); color: #06230f; font-weight: 700; }
+
+/* 救護車到場：同分隊多台車，每台一張人力小卡 */
+.crew-card { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--well); }
+.crew-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }

@@ -447,15 +447,16 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   const travel = useStore((s) => s.travel);
   const factor = useStore((s) => manualFactor(s.incident.settings));
   const [unit, setUnit] = useState<string | null>(null);
-  const [num, setNum] = useState<number | null>(null);
-  const [tp, setTp] = useState(0);
-  const [t2, setT2] = useState(0);
+  // 同一分隊一次來多台：車號可複選，每台各自設人力
+  const [crews, setCrews] = useState<Record<number, { tp: number; t2: number }>>({});
   const [saved, setSaved] = useState<string[]>([]);
 
   const isSupport = !!unit && SUPPORT_SOURCES.some((s) => s.name === unit);
   const prefix = unit ? (FIRE_UNITS.find((u) => u.name === unit)?.name ?? SUPPORT_SOURCES.find((s) => s.name === unit)?.prefix ?? '') : '';
   const nums = isSupport ? [1, 2, 3, 4] : [91, 92, 93];
   const taken = (n: number) => vehicles.some((v) => v.name === `${prefix}${n}`);
+  const picked = Object.keys(crews).map(Number).sort((a, b) => a - b);
+  const ready = picked.filter((n) => crews[n].tp + crews[n].t2 > 0);
   const near = loc
     ? FIRE_UNITS.map((u) => ({ u, eta: sourceEtaMin(u.name, loc, travel, factor)?.min ?? 99 }))
         .sort((a, b) => Number(b.u.name === loc.unit) - Number(a.u.name === loc.unit) || a.eta - b.eta)
@@ -464,21 +465,31 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
 
   const pickUnit = (name: string) => {
     setUnit(name);
-    const sup = SUPPORT_SOURCES.find((s) => s.name === name);
-    const pre = sup ? sup.prefix : name;
-    const first = (sup ? [1, 2, 3, 4] : [91, 92, 93]).find((n) => !vehicles.some((v) => v.name === `${pre}${n}`));
-    setNum(first ?? null);
+    setCrews({});
   };
+  /** 點車號：加入或移除；新加入的沿用上一台的人力設定，連續登錄比較快 */
+  const toggleNum = (n: number) => {
+    setCrews((c) => {
+      if (c[n]) { const { [n]: _drop, ...rest } = c; return rest; }
+      const prev = Object.values(c).at(-1);
+      return { ...c, [n]: { tp: prev?.tp ?? 0, t2: prev?.t2 ?? 0 } };
+    });
+  };
+  const setCrew = (n: number, k: 'tp' | 't2', v: number) =>
+    setCrews((c) => ({ ...c, [n]: { ...c[n], [k]: v } }));
+
   const save = () => {
-    if (!unit || num === null || tp + t2 === 0) return;
-    add(unit, num, tp, t2);
+    if (!unit || !ready.length) return;
+    const names: string[] = [];
+    for (const n of ready) {
+      add(unit, n, crews[n].tp, crews[n].t2);
+      names.push(`${prefix}${n} ${crew({ emtp: crews[n].tp, emt2: crews[n].t2 } as Vehicle)}`);
+    }
     // 已按「存入」就是確定要留下：清掉還原點，之後按返回不會把車倒回去
     commitOpenEdits();
-    setSaved((xs) => [...xs, `${prefix}${num} ${crew({ emtp: tp, emt2: t2 } as Vehicle)}`]);
+    setSaved((xs) => [...xs, ...names]);
     setUnit(null);
-    setNum(null);
-    setTp(0);
-    setT2(0);
+    setCrews({});
   };
   const unitBtn = (name: string, extra?: string) => (
     <button key={name} className={`btn sm ${unit === name ? 'on' : ''}`} onClick={() => pickUnit(name)}>
@@ -513,28 +524,39 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
       )}
       {unit && (
         <>
-          <h3>車號</h3>
+          <h3>
+            車號 <span className="muted small">一次來幾台就點幾台</span>
+          </h3>
           <div className="grid g4">
             {nums.map((n) => (
-              <button key={n} className={`btn ${num === n ? 'on' : ''}`} disabled={taken(n)} onClick={() => setNum(n)}>
+              <button key={n} className={`btn ${crews[n] ? 'on' : ''}`} disabled={taken(n)} onClick={() => toggleNum(n)}>
                 {prefix}
                 {n}
               </button>
             ))}
           </div>
-          <h3>人員</h3>
-          <div className="setrow">
-            <span>TP（高級）</span>
-            <Stepper min={0} max={6} value={tp} onChange={setTp} format={(n) => `${n}人`} />
-          </div>
-          <div className="setrow">
-            <span>T2（中級）</span>
-            <Stepper min={0} max={6} value={t2} onChange={setT2} format={(n) => `${n}人`} />
-          </div>
-          <button className="btn go full" style={{ marginTop: 10 }} disabled={num === null || tp + t2 === 0} onClick={save}>
-            存入 {num !== null ? `${prefix}${num}` : ''}
+          {picked.length === 0 && <p className="muted small">先點車號，再設每台的人力</p>}
+          {picked.map((n) => (
+            <div key={n} className="crew-card">
+              <div className="crew-head">
+                <b>{prefix}{n}</b>
+                {crews[n].tp + crews[n].t2 === 0 && <span className="warn-line small-line" style={{ margin: 0 }}>請設人力</span>}
+              </div>
+              <div className="setrow">
+                <span>TP（高級）</span>
+                <Stepper min={0} max={6} value={crews[n].tp} onChange={(v) => setCrew(n, 'tp', v)} format={(x) => `${x}人`} />
+              </div>
+              <div className="setrow">
+                <span>T2（中級）</span>
+                <Stepper min={0} max={6} value={crews[n].t2} onChange={(v) => setCrew(n, 't2', v)} format={(x) => `${x}人`} />
+              </div>
+            </div>
+          ))}
+          <button className="btn go full" style={{ marginTop: 10 }} disabled={!ready.length} onClick={save}>
+            存入 {ready.length ? ready.map((n) => `${prefix}${n}`).join('、') : ''}
+            {ready.length > 1 ? `（${ready.length} 台）` : ''}
           </button>
-          <button className="btn sm full" style={{ marginTop: 8 }} onClick={() => setUnit(null)}>
+          <button className="btn sm full" style={{ marginTop: 8 }} onClick={() => (setUnit(null), setCrews({}))}>
             換分隊
           </button>
         </>
@@ -553,8 +575,23 @@ function MorgueSection({ onDispatch }: { onDispatch: (id: string) => void }) {
   const setPolice = useStore((s) => s.setPolice);
   const setDeath = useStore((s) => s.setDeathConfirmed);
   const viewOnly = useSync((s) => s.role === 'view');
+  const hasArea = useStore((s) => !!s.incident.points?.morgue);
+  const setTab = useStore((s) => s.setTab);
   const ks = patients.filter((p) => p.color === 'K');
   if (!ks.length) return null;
+  // 先在動線設了「大體安置區」才展開黑牌區，平常不佔版面
+  if (!hasArea)
+    return (
+      <section className="section morgue warn">
+        <h2>
+          黑牌 <span className="muted small">{ks.length} 位</span>
+        </h2>
+        <p className="warn-line">⚠ 尚未設定大體安置區：設定後才能記錄暫置位置、看守人員與移交警方</p>
+        <button className="btn go full" onClick={() => setTab('incident')}>
+          前往事件頁設定大體安置區 ➔
+        </button>
+      </section>
+    );
   const handed = ks.filter((p) => p.policeAt).length;
   const noGuard = !morgue.guard?.trim();
   return (
