@@ -1250,7 +1250,8 @@ html[data-size='xl'] .db-go { min-height: 4rem; }
   .hosp-row { grid-template-columns: auto auto minmax(0, 1fr); gap: 0 8px; padding: 4px 8px 6px; }
   .hosp-row .hn { min-height: 2rem; }
   .hosp-row .sent-counts { justify-self: end; white-space: nowrap; }
-  .hosp-row .hbtns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hosp-row .hbtns { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); }
+  .hosp-row .hstate { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hosp-row .hbtns .btn { min-height: 2.25rem; white-space: nowrap; }
 }
 /* 手機橫放：高度不夠，底部列只留一行 */
@@ -1293,3 +1294,13 @@ html[data-size='xl'] .db-go { min-height: 4rem; }
 .sheet-actions.ask-leave .warn-line { grid-column: 1 / -1; margin: 0 0 4px; }
 .same-name .grid { margin-top: 6px; }
 .op-names { margin: 10px 0 0; line-height: 1.6; }
+
+/* 醫院狀態三選一：連在一起的一組按鈕，和「已聯絡」分開 */
+.hstate { display: inline-flex; gap: 0; border-radius: 10px; }
+.hstate .btn { border-radius: 0; margin-left: -1px; }
+.hstate .btn:first-child { border-radius: 10px 0 0 10px; margin-left: 0; }
+.hstate .btn:last-child { border-radius: 0 10px 10px 0; }
+.hstate .btn.on { position: relative; z-index: 1; font-weight: 900; }
+.ok-btn.on { background: var(--green-d); border-color: var(--green); color: var(--green-t); }
+.other-cars { margin: 8px 0 0; line-height: 1.5; color: var(--muted); }
+.other-cars b { color: var(--text); }

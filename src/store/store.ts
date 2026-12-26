@@ -36,6 +36,9 @@ import {
   caseMissing,
   caseTitle,
   todayStr,
+  hospitalState,
+  HOSPITAL_STATE_NAME,
+  type HospitalState,
   holdUnlocked,
   patientLabel,
   type RedClass,
@@ -206,6 +209,8 @@ interface Store extends Persisted {
 
   adjustSelfPresented(hid: string, c: TransportColor, delta: number): void;
   toggleBypass(hid: string): void;
+  /** 醫院狀態三選一：正常、滿載（仍可送）、關閉（不送）；不影響「已聯絡」 */
+  setHospitalState(hid: string, state: HospitalState): void;
   setStrain(hid: string, level: 0 | 1 | 2): void;
   setLeft(id: string, left: boolean): void;
   /** 受困中／已脫困 */
@@ -1011,7 +1016,8 @@ export const useStore = create<Store>((set, get) => {
       log(`${HOSPITAL_BY_ID[hid].short} 自行到院 ${TRIAGE_NAMES[get().incident.settings.triageSystem][c]} → ${val}`);
     },
     setStrain: (hid, level) => {
-      patchRuntime(hid, (r) => ({ ...r, strain: level, confirmedAt: Date.now() }));
+      // 只改負荷，不動「已聯絡」：兩件事分開記錄（演練回饋：按滿載時已聯絡被改掉）
+      patchRuntime(hid, (r) => ({ ...r, strain: level }));
       log(`${HOSPITAL_BY_ID[hid].short} 負荷：${['正常', '吃緊', '滿載'][level]}`);
     },
     setLeft: (id, left) => applyDomain(setLeftDomain(domain(), id, left, Date.now())),
@@ -1119,9 +1125,15 @@ export const useStore = create<Store>((set, get) => {
       applyDomain(d);
       if (hid) markEtaSource(ps.map((p) => p.id), hid);
     },
+    setHospitalState: (hid, state) => {
+      const r = get().runtime[hid];
+      if (hospitalState(r) === state) return;
+      patchRuntime(hid, (x) => ({ ...x, bypass: state === 'closed', strain: state === 'full' ? 2 : 0 }));
+      log(`${HOSPITAL_BY_ID[hid].short} 狀態：${HOSPITAL_STATE_NAME[state]}`);
+    },
     toggleBypass: (hid) => {
       const on = !get().runtime[hid].bypass;
-      patchRuntime(hid, (r) => ({ ...r, bypass: on, confirmedAt: Date.now() }));
+      patchRuntime(hid, (r) => ({ ...r, bypass: on }));
       log(`${HOSPITAL_BY_ID[hid].short} ${on ? '關閉（Bypass）' : '重新開啟'}`);
     },
     adjustTravel: (hid, delta) => {

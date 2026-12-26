@@ -634,7 +634,8 @@ function PersonalSection({ p }: { p: Patient }) {
           // 年齡只收 0–130 的數字（避免輸入 -5、abc）
           if (k === 'age') {
             t = t.replace(/\D/g, '').slice(0, 3);
-            if (t && Number(t) > 130) t = '130';
+            // 超過 130 的那一碼不收，不要硬改成另一個歲數
+            if (Number(t) > 130) return;
           }
           setPersonal(p.id, { [k]: t });
         }}

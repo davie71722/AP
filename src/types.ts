@@ -527,6 +527,13 @@ export function injuryAtOf(p: { injury?: { kind: string; at?: number } }): numbe
 export const HOSPITAL_STALE_MIN = 30;
 
 /** 醫院收治資訊狀態：未聯絡／已確認／過期 */
+/** 醫院狀態：三者只會有一個 */
+export type HospitalState = 'normal' | 'full' | 'closed';
+export const HOSPITAL_STATE_NAME: Record<HospitalState, string> = { normal: '正常', full: '滿載', closed: '關閉' };
+export function hospitalState(rt: { strain?: number; bypass?: boolean } | undefined): HospitalState {
+  return rt?.bypass ? 'closed' : (rt?.strain ?? 0) === 2 ? 'full' : 'normal';
+}
+
 export function hospitalInfoState(rt: { confirmedAt?: number } | undefined, now: number): 'none' | 'ok' | 'stale' {
   if (!rt?.confirmedAt) return 'none';
   return now - rt.confirmedAt > HOSPITAL_STALE_MIN * 60000 ? 'stale' : 'ok';

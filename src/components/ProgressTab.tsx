@@ -5,7 +5,7 @@ import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { effectiveTravel } from '../engine/plan';
 import { useTriage } from '../store/usePlan';
 import { useStore } from '../store/store';
-import { ETA_SOURCE_NAME, hospitalInfoState, injuryText, otherVehicleName, type Hospital, type Patient } from '../types';
+import { ETA_SOURCE_NAME, HOSPITAL_STATE_NAME, hospitalInfoState, hospitalState, injuryText, otherVehicleName, type Hospital, type Patient } from '../types';
 import { clockAfter, PhotoActions, SentCounts, ShareButtons, Sheet } from './common';
 import { useSync } from '../sync/client';
 import { TravelButton } from './TravelButton';
@@ -23,8 +23,7 @@ export function ProgressTab() {
   const [more, setMore] = useState(false);
   const { names } = useTriage();
   const [showLoad, setShowLoad] = useState(false);
-  const setStrain = useStore((s) => s.setStrain);
-  const toggleBypass = useStore((s) => s.toggleBypass);
+  const setState = useStore((s) => s.setHospitalState);
   const confirmHospital = useStore((s) => s.confirmHospital);
   const [openH, setOpenH] = useState<string | null>(null);
   const [openV, setOpenV] = useState<string | null>(null);
@@ -108,17 +107,20 @@ export function ProgressTab() {
                 ? '過期'
                 : '已聯絡'}
           </button>
-          <button
-            className={`btn sm full-btn ${(rt.strain ?? 0) === 2 ? 'on' : ''}`}
-            disabled={rt.bypass}
-            onClick={() => setStrain(h.id, (rt.strain ?? 0) === 2 ? 0 : 2)}
-          >
-            滿載
-          </button>
-          {/* 常駐顯示，按下「滿載」時版面不會跳動、也不會誤以為是「已聯絡」被改掉 */}
-          <button className={`btn sm close-btn ${rt.bypass ? 'on' : ''}`} onClick={() => toggleBypass(h.id)}>
-            關閉
-          </button>
+          {/* 三選一：按哪個就是哪個狀態，不會動到旁邊的「已聯絡」 */}
+          <span className="hstate" role="radiogroup" aria-label={`${h.short} 狀態`}>
+            {(['normal', 'full', 'closed'] as const).map((k) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={hospitalState(rt) === k}
+                className={`btn sm ${{ normal: 'ok-btn', full: 'full-btn', closed: 'close-btn' }[k]} ${hospitalState(rt) === k ? 'on' : ''}`}
+                onClick={() => setState(h.id, k)}
+              >
+                {k === 'normal' && rt.strain === 1 ? '吃緊' : HOSPITAL_STATE_NAME[k]}
+              </button>
+            ))}
+          </span>
         </span>
       </div>
     );

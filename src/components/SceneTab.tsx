@@ -389,6 +389,10 @@ function VehicleBar() {
           <VehicleChip key={v.id} v={v} onClick={() => setOpen(v.id)} />
         ))}
       </div>
+      {/* 還沒選傷患也要知道有這些車可用 */}
+      <p className="other-cars small">
+        🚌 也可以用：<b>{OTHER_VEHICLES.join('、')}</b>（只載綠牌，在「待送」點選綠牌後就能選）
+      </p>
       <HelperRow />
       {adding && <AddVehicleSheet onClose={() => setAdding(false)} />}
       {open && <VehicleSheet id={open} onClose={() => setOpen(null)} />}

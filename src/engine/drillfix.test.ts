@@ -1,6 +1,7 @@
 // 2026/12/26 演練回饋的修正：用測試鎖住，避免日後改壞
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, POINT_KINDS } from '../types';
+import { DEFAULT_SETTINGS, hospitalState, POINT_KINDS } from '../types';
+import { useStore } from '../store/store';
 import { computeNotices } from './notices';
 import { buildReport } from '../report/report';
 import { initialRuntimes } from '../data/hospitals';
@@ -58,5 +59,27 @@ describe('黑牌區', () => {
 describe('出發分享', () => {
   it('預設不自動跳分享（傷患連續進來時沒空處理）', () => {
     expect(DEFAULT_SETTINGS.autoShare).toBe(false);
+  });
+});
+
+describe('醫院狀態三選一（Bug 3）', () => {
+  it('關閉優先於滿載，三者只會有一個', () => {
+    expect(hospitalState({ strain: 0, bypass: false })).toBe('normal');
+    expect(hospitalState({ strain: 1 })).toBe('normal');
+    expect(hospitalState({ strain: 2 })).toBe('full');
+    expect(hospitalState({ strain: 2, bypass: true })).toBe('closed');
+  });
+  it('改狀態不會動到「已聯絡」的時間', () => {
+    const id = Object.keys(useStore.getState().runtime)[0];
+    const rt = () => useStore.getState().runtime[id];
+    const at = rt().confirmedAt;
+    for (const s of ['full', 'closed', 'normal'] as const) {
+      useStore.getState().setHospitalState(id, s);
+      expect(hospitalState(rt())).toBe(s);
+      expect(rt().confirmedAt).toBe(at);
+    }
+    useStore.getState().setStrain(id, 2);
+    useStore.getState().toggleBypass(id);
+    expect(rt().confirmedAt).toBe(at);
   });
 });
