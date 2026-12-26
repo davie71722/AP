@@ -1159,3 +1159,62 @@ html[data-size='xl'] .tabbar.n5 button { font-size: 0.64rem; }
 /* 救護車到場：同分隊多台車，每台一張人力小卡 */
 .crew-card { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--well); }
 .crew-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+
+/* ===== 底部固定派車列（手機）：捲到哪裡都看得到能不能走 ===== */
+.dispatch-bar {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: calc(var(--tabbar) + env(safe-area-inset-bottom));
+  z-index: 60;
+  width: min(100%, var(--appw));
+  margin: 0 auto;
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  box-sizing: border-box;
+  background: var(--panel);
+  border-top: 2px solid var(--line);
+  box-shadow: 0 -6px 18px #0009;
+}
+.dispatch-bar.blocked { border-top-color: var(--red); background: var(--red-d); }
+.dispatch-bar.warned { border-top-color: var(--yellow); }
+.db-msg { font-size: 0.875rem; font-weight: 800; color: var(--red-t); line-height: 1.35; }
+.dispatch-bar.warned .db-msg { color: var(--yellow-t); }
+.db-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.db-who {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px;
+  background: none; border: 0; padding: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.db-who b { font-size: 0.9375rem; white-space: nowrap; }
+.db-who span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; color: var(--muted); }
+.db-x { flex: none; }
+.db-pick { flex-wrap: wrap; }
+.db-chip {
+  flex: 1 1 auto; min-width: 0; padding: 5px 9px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--well); color: var(--text);
+  font: inherit; font-size: 0.875rem; font-weight: 700; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
+}
+.db-seat { flex: none; font-size: 0.8125rem; font-weight: 700; color: var(--muted); }
+.db-go { min-height: 3.25rem; margin: 0; }
+/* 底部列會蓋住內容最後一段，捲動區多留一點空間 */
+.main.tab-scene { padding-bottom: calc(var(--tabbar) + 12rem + env(safe-area-inset-bottom)); }
+
+/* 老花放大模式：只留「選了誰」和出發，其餘靠面板 */
+html[data-size='large'] .db-pick, html[data-size='xl'] .db-pick,
+html[data-size='xl'] .db-who span { display: none; }
+html[data-size='xl'] .db-go { min-height: 4rem; }
+
+/* ===== 平板與桌機（820 以上）：左右兩欄，不需要底部列 ===== */
+@media (min-width: 820px) {
+  .scene-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 0 12px; align-items: start; }
+  .scene-col { display: flex; flex-direction: column; min-width: 0; }
+  /* 右欄的派車面板跟著捲動固定，選病人後不用再往下找 */
+  .scene-col.right .dispatch-panel { position: sticky; top: 8px; max-height: calc(100dvh - var(--tabbar) - 7rem); overflow-y: auto; }
+  .dispatch-bar { display: none; }
+  .main.tab-scene { padding-bottom: calc(var(--tabbar) + 20px + env(safe-area-inset-bottom)); }
+}
+/* 手機：出發鈕只留底部列那一顆，避免同一個動作有兩顆按鈕 */
+@media (max-width: 819px) {
+  .dispatch-panel .go-inline { display: none; }
+}

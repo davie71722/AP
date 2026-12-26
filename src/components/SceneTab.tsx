@@ -1,6 +1,7 @@
 // 現場：加救護車、加病人、選病人＋註解＋選車 → 建議醫院 → 出發
 import { OfficerChecklist } from './OfficerChecklist';
 import { HazmatAlert } from './HazmatTab';
+import { DispatchBar } from './DispatchBar';
 import { useMemo, useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
@@ -797,6 +798,31 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
       ? `派走 ${v.name} 後，現場救護員剩 ${after.staff} 名、照顧需要約 ${Math.ceil(after.staffNeed)} 名：建議這台先留在現場協助照顧`
       : '';
   })();
+  // 能不能出發，以及不能的原因：面板與底部列共用同一組判斷
+  const blockReason =
+    trappedSel.length > 0 ? `受困中不能派：${trappedSel.map((p) => p.label).join('、')}`
+    : loadErr ? loadErr
+    : seat === 'over' ? `超過 ${SEAT_HARD_MAX} 人，請減少同車病人`
+    : !otherKind && !vid ? '尚未選車'
+    : otherKind && !fitOk ? '請先勾選：可自行乘坐、無需醫護隨車'
+    : !hid ? '尚未選醫院'
+    : seat === 'sixth' && sixthOk !== sixthKey ? `已超過核定 ${SEAT_LIMIT} 人，需確認加入第 6 人`
+    : '';
+  const canGo = !blockReason;
+  // 軟性警示：不擋，但要看得到
+  const softWarn = !otherKind && needTp && seatV && !(seatV.emtp ?? 0) ? `${seatV.name} 沒有 EMTP，這趟有紅傷` : '';
+  const goTail = hid && (otherKind || vid) ? `：${otherKind ?? vehicles.find((v) => v.id === vid)?.name} ➔ ${HOSPITAL_BY_ID[hid].short}` : '';
+  const doDispatch = () => {
+    if (otherKind) otherTransport(ids, hid!, otherKind);
+    else dispatch(ids, vid!, hid!, { sixth: seat === 'sixth' && sixthOk === sixthKey });
+    if (settings.autoShare && shareText) void systemShare(shareText, shareFiles);
+    setVehicleId(null);
+    setHospitalId(null);
+    setOther(null);
+    setFitOk(false);
+    setSixthOk('');
+    onDone(ids);
+  };
   const travelSrc = useStore((s) => s.travel.source);
   const hosp = hid ? HOSPITAL_BY_ID[hid] : undefined;
   const crossCounty = !!hosp && hosp.county !== '新竹縣' && hosp.county !== '新竹市';
@@ -984,26 +1010,23 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
           </div>
         </div>
       )}
-      <button
-        className="btn go full"
-        style={{ marginTop: 12, minHeight: '4rem' }}
-        disabled={(!otherKind && !vid) || !hid || trappedSel.length > 0 || (!!otherKind && !fitOk) || !!loadErr || seat === 'over' || (seat === 'sixth' && sixthOk !== sixthKey)}
-        onClick={() => {
-          if (otherKind) otherTransport(ids, hid!, otherKind);
-          else dispatch(ids, vid!, hid!, { sixth: seat === 'sixth' && sixthOk === sixthKey });
-          // 同一下開分享選單（選 LINE 一次送出文字＋合成照片）；不想分享按取消即可
-          if (settings.autoShare && shareText) void systemShare(shareText, shareFiles);
-          setVehicleId(null);
-          setHospitalId(null);
-          setOther(null);
-          setFitOk(false);
-          setSixthOk('');
-          onDone(ids);
-        }}
-      >
-        出發
-        {hid && (otherKind || vid) ? `：${otherKind ?? vehicles.find((v) => v.id === vid)?.name} ➔ ${HOSPITAL_BY_ID[hid].short}` : ''}
+      <button className="btn go full go-inline" style={{ marginTop: 12, minHeight: '4rem' }} disabled={!canGo} onClick={doDispatch}>
+        出發{goTail}
       </button>
+      {/* 手機：底部固定派車列，捲到哪裡都看得到「選了誰、哪台車、哪間醫院、能不能走」 */}
+      <DispatchBar
+        labels={chosen.map((p) => p.label)}
+        vehicleName={otherKind ?? vehicles.find((v) => v.id === vid)?.name}
+        vehicleCrew={!otherKind && seatV ? vCrew(seatV) : undefined}
+        hospital={hid ? `${HOSPITAL_BY_ID[hid].short} ${Math.round(ranking.find((r) => r.hospitalId === hid)?.goMin ?? 0)}′` : undefined}
+        seatText={!otherKind && seatV ? `座位 ${crewOf(seatV) + chosen.length}/${SEAT_LIMIT}` : undefined}
+        block={blockReason}
+        warn={softWarn}
+        canGo={canGo}
+        goTail={goTail}
+        onGo={doDispatch}
+        onClear={onClear}
+      />
       {settings.autoShare && shareText && (
         <p className="muted small" style={{ margin: '6px 0 0', textAlign: 'center' }}>
           出發後直接開分享（選 LINE，限指定醫院／指揮群組）

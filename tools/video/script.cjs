@@ -61,7 +61,7 @@ const routes = (q) => { const o = []; q.origins.forEach((_, i) => q.destinations
     for (let i = 0; i < 3; i++) await quick('.triage-btn.Y');
     for (let i = 0; i < 10; i++) await quick('.triage-btn.G');
     await quick('.ptags .ptag.R'); await quick('.ptags .ptag.G');
-    await quick('.dispatch-panel .btn.go.full >> nth=-1'); await pg.waitForTimeout(300);
+    await quick('.db-go'); await pg.waitForTimeout(300);
     if (await pg.locator('.just-sent h2 .btn').count()) await quick('.just-sent h2 .btn');
   };
 
@@ -145,7 +145,7 @@ const routes = (q) => { const o = []; q.origins.forEach((_, i) => q.destinations
       await pg.waitForTimeout(250); await show('.dispatch-panel', 0.4, 1.1, null, 'top'); },
     30: async () => { await show('.dispatch-panel .btn.hit', 0.3, 1.1); await scr(180, 1.0); await scr(-180, 1.0); },
     31: async () => { await show('.dispatch-panel .btn.hit', 1.4, 0.9); },
-    32: async () => { await tap('.dispatch-panel .btn.go.full >> nth=-1', 0.4); await pg.waitForTimeout(450); await show('.just-sent', 1.0, 0.8); },
+    32: async () => { await tap('.db-go', 0.4); await pg.waitForTimeout(450); await show('.just-sent', 1.0, 0.8); },
     33: async () => { if (await pg.locator('.just-sent h2 .btn').count()) await tap('.just-sent h2 .btn', 0.35); await show('.ptags', 0.8, 0.9); },
     34: async () => { await tap('.ptags .ptag.R:not(.sent)', 0.35); await tap('.ptags .ptag.Y:not(.sent)', 0.3); await pg.waitForTimeout(250);
       await show('.dispatch-panel .warn-line', 1.5, 1.1); },

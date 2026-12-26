@@ -36,7 +36,7 @@ const { chromium, devices } = require('playwright');
         車輛: pick('h3'),
         醫院第一家: pick('.btn.hit'),
         座位或警告: pick('.seat-line, .warn-line'),
-        出發鈕: pick('.btn.go.full'),
+        出發鈕: pick('.go-inline'),
       };
     });
     console.log(`\n【${dev}  ${devices[dev].viewport.width}×${devices[dev].viewport.height}】`);
