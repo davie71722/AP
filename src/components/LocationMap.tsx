@@ -7,7 +7,8 @@ import { LazyMap } from './LazyMap';
 export function LocationMap() {
   const loc = useStore((s) => s.incident.location);
   const setLocation = useStore((s) => s.setLocation);
-  const [open, setOpen] = useState(true);
+  // 選地點時展開；案件開始後地點已定，預設收合少佔版面
+  const [open, setOpen] = useState(() => !useStore.getState().incident.startAt);
   // 案件結束後只能看，不能改地點
   const ended = useStore((s) => !!s.incident.endAt);
   const [draft, setDraft] = useState<{ lat: number; lng: number } | null>(null);

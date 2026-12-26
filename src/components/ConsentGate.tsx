@@ -119,6 +119,6 @@ function Watermark({ name, caseName, drill }: { name: string; caseName: string; 
   }, []);
   const text = `${drill ? '【演練】' : ''}${caseName ? caseName + ' ' : ''}${name} ${fmt(now)}`;
   const esc = text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="340" height="200"><text x="10" y="120" transform="rotate(-25 170 100)" font-family="sans-serif" font-size="15" font-weight="700" fill="rgba(128,128,128,0.22)">${esc}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="330"><text x="20" y="190" transform="rotate(-25 200 165)" font-family="sans-serif" font-size="15" font-weight="700" fill="rgba(128,128,128,0.17)">${esc}</text></svg>`;
   return <div className="watermark" aria-hidden="true" style={{ backgroundImage: `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")` }} />;
 }

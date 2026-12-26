@@ -18,5 +18,8 @@ export function redactForView(w: Wire): Wire {
     v.history = [];
     patients[id] = { ...s, v: v as unknown as typeof s.v };
   }
-  return { ...w, patients };
+  // 唯讀者不需要知道操作人員名單
+  const incident = { ...w.incident };
+  delete incident.operators;
+  return { ...w, patients, incident };
 }

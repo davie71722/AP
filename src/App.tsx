@@ -6,6 +6,7 @@ import { installBackGuard } from "./components/backGuard";
 import { warmUpMapService } from "./travel/routes";
 import { audit } from "./security/consent";
 import { ConflictBanner } from "./components/ShareSection";
+import { SameNameBanner } from "./components/OperatorName";
 import { CompositeKeeper } from "./components/Photos";
 import { HazmatTab } from "./components/HazmatTab";
 import { IncidentTab } from "./components/IncidentTab";
@@ -130,6 +131,7 @@ function Shell({ role, tab, ended, enRoute, setTab, hazmat }: { role: string | n
           </div>
         )}
         <ConflictBanner />
+        <SameNameBanner />
         {/* D0：試辦提醒（機關審查完成前） */}
         <div className="trial-bar">
           試辦版 v{APP_VERSION}

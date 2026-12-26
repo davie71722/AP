@@ -1,6 +1,5 @@
 // 新竹縣鄉鎮界線（taiwan-atlas，MIT；源自內政部鄉鎮市區界線開放資料），離線判斷事故現場所在鄉鎮
 import data from './hsinchu-towns.json';
-import villageData from './hsinchu-villages.json';
 
 type Ring = number[][]; // [lng, lat][]
 interface Town {
@@ -9,9 +8,8 @@ interface Town {
 }
 
 export const TOWN_SHAPES: Town[] = data.towns as Town[];
-/** 新竹縣全部村里界線（192 個）：用於依村里判斷救護轄區分隊 */
-export const VILLAGE_SHAPES: (Town & { township: string })[] = villageData.villages as (Town & { township: string })[];
-export const VILLAGE_SOURCE: string = villageData.source;
+/** 有例外轄區的村里界線 */
+export const VILLAGE_SHAPES: (Town & { township: string })[] = (data.villages ?? []) as (Town & { township: string })[];
 export const HSINCHU_CITY_SHAPE: Ring[][] = data.hsinchuCity as Ring[][];
 export const BOUNDARY_SOURCE: string = data.source;
 
@@ -37,7 +35,7 @@ export function townshipAt(lat: number, lng: number): string | null {
   return null;
 }
 
-/** 座標所在的村里（新竹縣內；縣外回傳 null） */
+/** 座標所在的村里（僅限有例外轄區、已收錄界線的村里） */
 export function villageAt(lat: number, lng: number): { township: string; name: string } | null {
   for (const v of VILLAGE_SHAPES) if (v.polygons.some((p) => inPolygon(lng, lat, p))) return { township: v.township, name: v.name };
   return null;

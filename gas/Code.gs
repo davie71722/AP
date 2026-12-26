@@ -382,6 +382,8 @@ function viewRedact_(state) {
     v.tags = [];
     v.history = [];
   }
+  // 唯讀者不需要知道操作人員名單
+  if (state && state.incident) delete state.incident.operators;
   return state;
 }
 

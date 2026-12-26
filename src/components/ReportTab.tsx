@@ -118,13 +118,13 @@ export function ReportTab() {
 }
 
 /** 尚未建立案件的提示（回報、送醫進度共用） */
-export function NotStartedHint() {
+export function NotStartedHint({ what = '回報內容' }: { what?: string }) {
   const setTab = useStore((s) => s.setTab);
   return (
     <section className="section">
       <h2>尚未建立案件</h2>
       <p className="small" style={{ marginTop: 0 }}>
-        請先到「事件」設定案件名稱、真實事件／演練與事發地點，按「確認事件」後才會有回報內容。
+        請先到「事件」設定案件名稱、真實事件／演練與事發地點，按「確認事件」後才會有{what}。
       </p>
       <button className="btn go full" onClick={() => setTab('incident')}>
         前往案件設定 ➔

@@ -222,6 +222,35 @@ export function dispatchShareText(ps: Patient[], vehicles: Vehicle[], incident?:
   return [head, ...(hz ? [`• 化學物質：${hz}${incident?.hazmat?.tih ? '（TIH 吸入毒性）' : ''}`] : []), ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`)].join('\n');
 }
 
+/** 多趟一起分享：案件與化災只寫一次，逐趟列出車、醫院、時間、傷患（不含姓名、電話） */
+export function tripsShareText(trips: Patient[][], vehicles: Vehicle[], incident: Incident): string {
+  const list = trips.filter((ps) => ps.length);
+  if (!list.length) return '';
+  if (list.length === 1) return dispatchShareText(list[0], vehicles, incident);
+  const N = TRIAGE_NAMES[incident.settings.triageSystem ?? 'START'];
+  const all = list.flat();
+  const counts = (['R', 'Y', 'G', 'K'] as const)
+    .map((c) => [c, all.filter((p) => p.color === c).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([c, n]) => `${N[c]}${/\d$/.test(N[c]) ? ' ' : ''}${n}`)
+    .join(' ');
+  const hz = hazmatText(incident.hazmat);
+  const name = incident.name?.trim();
+  return [
+    `${incident.drill ? '【演練】' : ''}【後送彙整】${name ? `${name}｜` : ''}${list.length} 趟 ${all.length} 人（${counts}）`,
+    ...(hz ? [`• 化學物質：${hz}${incident.hazmat?.tih ? '（TIH 吸入毒性）' : ''}`] : []),
+    ...list.flatMap((ps, i) => {
+      const p0 = ps[0];
+      const v = p0.vehicleId ? vehicles.find((x) => x.id === p0.vehicleId)?.name : p0.byDuty ? otherVehicleName(p0) : '';
+      const h = p0.hospitalId ? HOSPITAL_BY_ID[p0.hospitalId]?.short : '未定醫院';
+      return [
+        `${i + 1}. ${v ?? ''} ➔ ${h}${p0.sentAt ? `｜${fmtClock(p0.sentAt)} 出發` : ''}${p0.arriveAt ? `｜ETA ${fmtClock(p0.arriveAt)}` : ''}`,
+        ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`),
+      ];
+    }),
+  ].join('\n');
+}
+
 /** 合成照片下方的病人資訊 */
 export interface PhotoPanel {
   /** 牌色：R Y G K */

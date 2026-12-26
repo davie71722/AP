@@ -26,7 +26,8 @@ export function ScenePoints() {
   // 唯讀觀看者、案件結束後不可更改
   const role = useSync((s) => s.role);
   const viewOnly = role === "view" || !!incident.endAt;
-  const [showMap, setShowMap] = useState(true);
+  // 還沒設點位時展開方便點選；已有點位就先收合，要看再開
+  const [showMap, setShowMap] = useState(() => !Object.values(useStore.getState().incident.points ?? {}).some(Boolean));
   const [pick, setPick] = useState<PointKind | null>(null);
   const [msg, setMsg] = useState("");
   const points = incident.points ?? {};

@@ -6,6 +6,9 @@ import { beginEdit, cancelEdit, commitEdit, useStore } from '../store/store';
 import { audit } from '../security/consent';
 
 /** 連按兩次確認（不使用瀏覽器 confirm） */
+/** 二次確認的等候時間 */
+const ARM_MS = 6000;
+
 export function DoubleTapButton({
   children,
   armedText = '再按一次確認',
@@ -30,7 +33,8 @@ export function DoubleTapButton({
           onConfirm();
         } else {
           setArmed(true);
-          t.current = setTimeout(() => setArmed(false), 3000);
+          // 3 秒對戴手套或看著對講機的人太短：超過就要重按，看起來像按鈕卡住
+          t.current = setTimeout(() => setArmed(false), ARM_MS);
         }
       }}
     >
@@ -74,13 +78,19 @@ export function Stepper({
  * 彈出視窗：左「返回（不存檔）」還原開啟前的資料，右「確認」保留；點視窗外等同確認。
  * 視窗內直接完成的動作（如出發、刪除）呼叫 onClose 視同確認。
  */
-export function Sheet({ onClose, children, plain = false, ownAction = false, cancelText }: {
+export function Sheet({ onClose, children, plain = false, ownAction = false, cancelText, dirty = '' }: {
   onClose: () => void; children: ReactNode; plain?: boolean;
   /** 視窗內已有自己的存檔鈕時設 true：底部只留一顆按鈕，避免兩個「確認」互相矛盾 */
   ownAction?: boolean;
   /** 已經存過檔時改成「✔ 完成」，不要再說「不存檔」 */
   cancelText?: string;
+  /** 有選了但還沒套用的內容時填提醒文字：離開前先問，不會默默丟掉 */
+  dirty?: string;
 }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!dirty) setAsking(false);
+  }, [dirty]);
   const token = useRef<number | null>(null);
   useEffect(() => {
     // plain：查閱用（如名冊），不是編輯表單，不需要「返回不存檔」
@@ -102,13 +112,33 @@ export function Sheet({ onClose, children, plain = false, ownAction = false, can
     token.current = null;
     onClose();
   };
+  /** 離開：有未套用的內容先問一次；回傳是否已關閉 */
+  const leave = (fn: () => void) => {
+    if (dirty) {
+      setAsking(true);
+      return false;
+    }
+    fn();
+    return true;
+  };
+  const leaveFn = cancelText ? confirm : cancel;
   // 手機返回鍵＝返回（不存檔）；查閱面板＝關閉
-  const backRef = useRef<() => void>(() => {});
-  backRef.current = plain ? onClose : cancel;
-  useEffect(() => onBack(() => backRef.current()), []);
+  const backRef = useRef<() => boolean>(() => true);
+  backRef.current = () => (plain ? (onClose(), true) : leave(leaveFn));
+  useEffect(() => {
+    let off = () => {};
+    // 返回鍵只觸發一次登記；沒有真的關閉時要重新登記
+    const reg = () => {
+      off = onBack(() => {
+        if (!backRef.current()) reg();
+      });
+    };
+    reg();
+    return () => off();
+  }, []);
   // 掛在 body 最外層：iPhone 上捲動區內的浮動面板會被裁切、被底部分頁蓋住
   return createPortal(
-    <div className="sheet-bg" onClick={confirm}>
+    <div className="sheet-bg" onClick={() => (plain ? onClose() : ownAction ? leave(leaveFn) : confirm())}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         {children}
         {plain ? (
@@ -117,9 +147,19 @@ export function Sheet({ onClose, children, plain = false, ownAction = false, can
               關閉
             </button>
           </div>
+        ) : asking ? (
+          <div className="sheet-actions ask-leave" role="alertdialog">
+            <p className="warn-line">⚠ {dirty}</p>
+            <button className="btn primary" onClick={() => setAsking(false)}>
+              繼續編輯
+            </button>
+            <button className="btn danger" onClick={leaveFn}>
+              放棄並離開
+            </button>
+          </div>
         ) : ownAction ? (
           <div className="sheet-actions single">
-            <button className={`btn ${cancelText ? 'primary' : ''}`} onClick={cancelText ? confirm : cancel}>
+            <button className={`btn ${cancelText ? 'primary' : ''}`} onClick={() => leave(leaveFn)}>
               {cancelText ?? '← 返回（不存檔）'}
             </button>
           </div>
@@ -187,16 +227,16 @@ export function lineShareUrl(text: string): string {
 }
 
 /** 系統分享（iOS／Android 分享面板）；有照片且支援時一併分享。不支援或被嵌入頁擋下時回傳 false */
-export async function systemShare(text: string, files: File[] = []): Promise<boolean> {
+/** opened＝已開啟並送出、cancelled＝使用者取消、false＝這台裝置不支援 */
+export async function systemShare(text: string, files: File[] = []): Promise<'opened' | 'cancelled' | false> {
   if (typeof navigator === 'undefined' || !navigator.share) return false;
   audit('分享（系統分享選單）', `${text.split('\n')[0]}${files.length ? `｜照片 ${files.map((f) => f.name).join('、')}` : ''}`);
   try {
     const withFiles = files.length > 0 && !!navigator.canShare?.({ text, files });
     await navigator.share(withFiles ? { text, files } : { text });
-    return true;
+    return 'opened';
   } catch (e) {
-    // 使用者取消也算處理完成
-    return (e as Error)?.name === 'AbortError';
+    return (e as Error)?.name === 'AbortError' ? 'cancelled' : false;
   }
 }
 
@@ -207,8 +247,11 @@ export function ShareButtons({
   small = false,
   className = '',
   files = [],
+  onShared,
 }: {
   text: string;
+  /** 已開啟分享（系統分享或 LINE）後呼叫；取消不算 */
+  onShared?: () => void;
   copyLabel?: string;
   small?: boolean;
   className?: string;
@@ -240,14 +283,16 @@ export function ShareButtons({
         className={`btn ${sz}`}
         onClick={async () => {
           // R6：只能確認「已開啟分享」，是否送達以 LINE 為準
-          if (await systemShare(text, files)) return flash(SHARE_OPENED);
+          const r = await systemShare(text, files);
+          if (r === 'opened') onShared?.();
+          if (r) return r === 'opened' ? flash(SHARE_OPENED) : undefined;
           await copyText(text);
           flash('已複製，可貼到 LINE');
         }}
       >
         {msg === '已複製，可貼到 LINE' ? msg : `📤 分享${files.length ? `＋${files.length}📷` : ''}`}
       </button>
-      <a className={`btn ${sz} line-btn`} href={lineShareUrl(text)} target="_blank" rel="noreferrer" onClick={() => audit('LINE 分享文字', text.split('\n')[0])}>
+      <a className={`btn ${sz} line-btn`} href={lineShareUrl(text)} target="_blank" rel="noreferrer" onClick={() => (audit('LINE 分享文字', text.split('\n')[0]), onShared?.())}>
         LINE
       </a>
     </div>

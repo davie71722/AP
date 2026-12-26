@@ -6,6 +6,8 @@ import { offlineTravelState } from '../travel';
 import { isEditing, locKey, noteRemote, setReadOnly, useStore } from '../store/store';
 import { patientLabel } from '../types';
 import { deriveUsed } from '../engine/actions';
+import { operatorName } from '../security/consent';
+import { isDuplicateName, operatorLabel, withOperator } from './operators';
 import { applyChanges, dedupeLabels, emptyWire, hasChanges, Tracker, type Changes, type Shared, type Wire } from './wire';
 
 export type Role = 'edit' | 'view';
@@ -175,6 +177,20 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return callMapService<T>(body);
 }
 
+/** 可操作的裝置登記操作人員姓名（同名時紀錄自動編號，見 operators.ts） */
+function registerOperator() {
+  if (useSync.getState().role !== 'edit') return;
+  const name = operatorName();
+  const inc = useStore.getState().incident;
+  if (!name || isEditing() || inc.endAt) return;
+  const cur = inc.operators;
+  const dev = deviceId();
+  const next = withOperator(cur, dev, name, Date.now());
+  if (next === cur) return;
+  useStore.setState((s) => ({ incident: { ...s.incident, operators: next } }));
+  if (isDuplicateName(next, dev, name)) useStore.getState().logNote(`${operatorLabel(next, dev, name)} 加入共同操作（與另一支裝置同名）`);
+}
+
 function save() {
   const { room, key, role } = useSync.getState();
   try {
@@ -322,6 +338,7 @@ async function tick() {
       if (kick) clearTimeout(kick);
       kick = setTimeout(() => void tick(), 1500);
     }
+    registerOperator();
     pendingFromTracker();
     useSync.setState({ lastOk: Date.now(), error: null, pending: countChanges(tracker.collect(shared(), Date.now())) });
   } catch (e) {
@@ -353,6 +370,9 @@ function setRole(role: Role) {
 /** 產生交接：建立共享，回傳房號 */
 export async function startShare(): Promise<void> {
   if (useSync.getState().room) return;
+  // 新的共享：操作人員名單從自己開始
+  const me = operatorName();
+  if (me) useStore.setState((s) => ({ incident: { ...s.incident, operators: withOperator(undefined, deviceId(), me, Date.now()) } }));
   tracker = new Tracker(deviceId());
   const c = tracker.collect(shared(), Date.now());
   const wire = applyChanges(emptyWire(), c);

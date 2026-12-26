@@ -571,18 +571,20 @@ export function computePlan(input: PlanInput): Plan {
   };
 }
 
-/**
- * 醫院顯示順序：新竹縣市醫院（及該轄區在地常送的外縣市醫院，如關西→桃園國軍）優先，
- * 其餘外縣市醫院排在後面；同一組內維持原本建議順序。
- */
-export function localFirst<T extends { hospitalId: string; preferred?: boolean; fits?: boolean }>(list: T[], hospitals: Hospital[], area?: string): T[] {
+/** 是否屬於「優先顯示」：新竹縣市醫院，或該轄區在地常送的外縣市醫院（如關西→桃園國軍） */
+export function localTest<T extends { hospitalId: string; preferred?: boolean; fits?: boolean }>(hospitals: Hospital[], area?: string): (x: T) => boolean {
   const byId = new Map(hospitals.map((h) => [h.id, h]));
   const preferred = new Set(((area && WEIGHTS.areaPreferred[area]) || []).flatMap((r) => r.hospitals));
   // 只把「適合這位病人、還有量能」的新竹縣市醫院往前排；不適合的（如紅傷送一般級）不得排到適合的外縣市醫院前面
-  const local = (x: T) => {
+  return (x: T) => {
     const h = byId.get(x.hospitalId);
     if (!h || x.preferred === false || x.fits === false) return false;
     return WEIGHTS.localCounties.includes(h.county) || preferred.has(h.id);
   };
+}
+
+/** 醫院顯示順序：優先顯示的在前，其餘在後；同一組內維持原本建議順序 */
+export function localFirst<T extends { hospitalId: string; preferred?: boolean; fits?: boolean }>(list: T[], hospitals: Hospital[], area?: string): T[] {
+  const local = localTest<T>(hospitals, area);
   return [...list.filter(local), ...list.filter((x) => !local(x))];
 }

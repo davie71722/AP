@@ -9,7 +9,8 @@ import { ETA_SOURCE_NAME, hospitalInfoState, injuryText, otherVehicleName, type 
 import { clockAfter, PhotoActions, SentCounts, ShareButtons, Sheet } from './common';
 import { useSync } from '../sync/client';
 import { TravelButton } from './TravelButton';
-import { hospitalNotice } from '../report/report';
+import { hospitalNotice, tripsShareText } from '../report/report';
+import { TimeHelp } from './TimeHelp';
 import { tourniquets, TQ_NOTE } from '../engine/care';
 import { useStoredComposites } from './Photos';
 import { trafficLabel } from '../travel/traffic';
@@ -60,6 +61,30 @@ export function ProgressTab() {
   const closedCount = HOSPITALS.filter((h) => runtime[h.id]?.bypass).length;
   // 已關閉的不再重複算進滿載
   const fullCount = HOSPITALS.filter((h) => (runtime[h.id]?.strain ?? 0) === 2 && !runtime[h.id]?.bypass).length;
+  /** 縣市內外分組顯示：各組內依車程，避免看起來像排序錯誤 */
+  const grouped = (list: Hospital[]) => {
+    const inn = list.filter(local);
+    const out = list.filter((h) => !local(h));
+    return (
+      <>
+        {inn.length > 0 && <div className="hosp-group">新竹縣市（依車程）</div>}
+        <div className="hosp-list">{inn.map(row)}</div>
+        {out.length > 0 && <div className="hosp-group">外縣市（依車程）</div>}
+        <div className="hosp-list">{out.map(row)}</div>
+      </>
+    );
+  };
+  const markShared = useStore((s) => s.markShared);
+  // 多趟一起分享：null＝沒在選
+  const [sel, setSel] = useState<Set<string> | null>(null);
+  const unshared = tripList.filter((t) => !t.ps[0].sharedAt);
+  const picked = sel ? tripList.filter((t) => sel.has(t.key)) : [];
+  const toggleSel = (key: string) =>
+    setSel((s) => {
+      const n = new Set(s);
+      if (!n.delete(key)) n.add(key);
+      return n;
+    });
   const row = (h: Hospital) => {
     const rt = runtime[h.id];
     const g = go(h);
@@ -67,6 +92,7 @@ export function ProgressTab() {
       <div key={h.id} className={`hosp-row ${rt.bypass ? 'closed' : ''} ${(rt.strain ?? 0) === 2 ? 'full' : ''}`}>
         <button className="hn" onClick={() => setOpenH(h.id)}>
           {h.short}
+          {rt.bypass && <span className="no-send">不送</span>}
         </button>
         <span className="hgo">{g !== undefined ? `${Math.round(g)}′` : '—'}</span>
         <SentCounts rt={rt} names={names} />
@@ -98,7 +124,7 @@ export function ProgressTab() {
     );
   };
 
-  if (!started) return <NotStartedHint />;
+  if (!started) return <NotStartedHint what="送醫進度" />;
   return (
     <>
       <button className={`btn full load-btn ${showLoad ? 'on' : ''}`} onClick={() => setShowLoad(!showLoad)}>
@@ -113,29 +139,67 @@ export function ProgressTab() {
         <section className="section" style={{ marginTop: 8 }}>
           <TravelButton compact />
           <div className="muted small" style={{ marginBottom: 6 }}>
-            車程（現場出發）{travel.source === 'online' ? `Google 路況 ${travel.updatedAt ? clockAfter(travel.updatedAt, 0) : ''}` : `估算・${trafficLabel(new Date())}`}｜已後送牌數（含自行到院）｜滿載仍可送；滿載後可再按關閉（不送）
+            車程（現場出發）{travel.source === 'online' ? `Google 路況 ${travel.updatedAt ? clockAfter(travel.updatedAt, 0) : ''}` : `估算・${trafficLabel(new Date())}`}｜已後送牌數（含自行到院）｜滿載仍可送；關閉＝不送
           </div>
-          <div className="hosp-list">{featured.map(row)}</div>
+          {grouped(featured)}
           <button className="btn sm full" style={{ marginTop: 8 }} onClick={() => setMore(!more)}>
             更多醫院 {more ? '▲' : '▼'}
           </button>
-          {more && <div className="hosp-list" style={{ marginTop: 8 }}>{others.map(row)}</div>}
+          {more && grouped(others)}
         </section>
       )}
 
       <section className="section">
         <h2>
-          已出發 <span className="muted small">{tripList.length} 趟</span>
+          已出發 <span className="muted small">{tripList.length} 趟{tripList.length > 0 ? `｜未分享 ${unshared.length}` : ''}</span>
+          <span className="spacer" />
+          {!viewOnly && !sel && tripList.length > 1 && (
+            <button className="btn sm" onClick={() => setSel(new Set(unshared.map((t) => t.key)))}>
+              📤 多趟分享
+            </button>
+          )}
         </h2>
         {tripList.length === 0 && <div className="empty">尚未有車出發</div>}
+        {tripList.length > 0 && <TimeHelp />}
+        {sel && (
+          <div className="multi-share">
+            <div className="row">
+              <b>已選 {picked.length} 趟</b>
+              <span className="spacer" />
+              <button className="btn sm" onClick={() => setSel(new Set(picked.length === tripList.length ? [] : tripList.map((t) => t.key)))}>
+                {picked.length === tripList.length ? '全不選' : '全選'}
+              </button>
+              <button className="btn sm" onClick={() => setSel(null)}>
+                結束
+              </button>
+            </div>
+            {picked.length > 0 ? (
+              <ShareButtons
+                small
+                copyLabel="📋 複製"
+                text={tripsShareText([...picked].reverse().map((t) => t.ps), vehicles, incident)}
+                onShared={() => markShared(picked.flatMap((t) => t.ps.map((p) => p.id)), true)}
+              />
+            ) : (
+              <p className="muted small" style={{ margin: 0 }}>點下面的車趟來選</p>
+            )}
+          </div>
+        )}
         {tripList.map((t) => {
           const v = vehicles.find((x) => x.id === t.ps[0].vehicleId);
           const h = t.ps[0].hospitalId ? HOSPITAL_BY_ID[t.ps[0].hospitalId] : undefined;
           const elapsed = Math.max(0, Math.floor((now - t.sentAt) / 60000));
           const arrived = t.arriveAt ? now >= t.arriveAt : false;
           return (
-            <div key={t.key} className="trip" role="button" tabIndex={0} onClick={() => v && setOpenV(v.id)}>
+            <div
+              key={t.key}
+              className={`trip ${sel?.has(t.key) ? 'picked' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => (sel ? toggleSel(t.key) : v && setOpenV(v.id))}
+            >
               <div className="trip-top">
+                {sel && <span className="pick-box">{sel.has(t.key) ? '☑' : '☐'}</span>}
                 <b>{v ? v.name : t.ps[0].byDuty ? otherVehicleName(t.ps[0]) : '—'}</b>
                 <span className="arrow">➔</span>
                 <b>{h ? h.short : '未定'}</b>
@@ -161,6 +225,23 @@ export function ProgressTab() {
                   {t.arriveAt && t.ps[0].etaSource ? `（${ETA_SOURCE_NAME[t.ps[0].etaSource]}）` : ''}
                 </span>
               </div>
+              {t.ps[0].corrected && (
+                <div className="small corrected">
+                  ✎ 已更正 {clockAfter(t.ps[0].corrected.at, 0)}｜原為 {t.ps[0].corrected.from}｜{t.ps[0].corrected.reason}
+                </div>
+              )}
+              {!sel && !viewOnly && (
+                <button
+                  className={`share-chip ${t.ps[0].sharedAt ? 'yes' : ''}`}
+                  title="分享或按 LINE 後自動標記；也可以點一下手動更改"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    markShared(t.ps.map((p) => p.id), !t.ps[0].sharedAt);
+                  }}
+                >
+                  {t.ps[0].sharedAt ? `✔ 已分享 ${clockAfter(t.ps[0].sharedAt, 0)}` : t.ps[0].corrected ? '未分享更正後內容' : '未分享'}
+                </button>
+              )}
               {t.ps.some((p) => injuryText(p)) && (
                 <div className="small trip-inj">
                   {t.ps
@@ -173,8 +254,8 @@ export function ProgressTab() {
                     ))}
                 </div>
               )}
-              <TripShare ps={t.ps} text={hospitalNotice(t.ps, v, incident)} />
-              {!viewOnly && (
+              {!sel && <TripShare ps={t.ps} text={hospitalNotice(t.ps, v, incident)} />}
+              {!viewOnly && !sel && (
                 <button
                   className="btn sm fix-trip"
                   onClick={(e) => {
@@ -203,13 +284,14 @@ export function ProgressTab() {
 
 /** 每趟通報醫院：文字＋該趟病人的合成照片 */
 function TripShare({ ps, text }: { ps: Patient[]; text: string }) {
+  const markShared = useStore((s) => s.markShared);
   const { files } = useStoredComposites(
     ps.map((p) => p.id),
     (pid) => ps.find((x) => x.id === pid)?.label ?? 'photo',
   );
   return (
     <>
-      <ShareButtons small className="notice-btn" copyLabel="📋 通報醫院" text={text} />
+      <ShareButtons small className="notice-btn" copyLabel="📋 通報醫院" text={text} onShared={() => markShared(ps.map((p) => p.id), true)} />
       <PhotoActions files={files} small />
     </>
   );
@@ -230,6 +312,7 @@ function TripFixSheet({ ids, onClose }: { ids: string[]; onClose: () => void }) 
   const [hid, setHid] = useState<string | undefined>(p0?.hospitalId);
   const [vid, setVid] = useState<string | undefined>(p0?.vehicleId);
   const [reason, setReason] = useState('');
+  const [done, setDone] = useState(false);
   if (!p0) return null;
   const go = (h: Hospital) => effectiveTravel(travel.byHospital[h.id], runtime[h.id], settings)?.go ?? 999;
   const hospitals = [...HOSPITALS].filter((h) => !runtime[h.id]?.bypass).sort((a, b) => go(a) - go(b)).slice(0, 12);
@@ -237,7 +320,7 @@ function TripFixSheet({ ids, onClose }: { ids: string[]; onClose: () => void }) 
   const cars = vehicles.filter((v) => v.id === p0.vehicleId || (v.status === 'standby' && !v.held));
   const changed = hid !== p0.hospitalId || vid !== p0.vehicleId;
   return (
-    <Sheet onClose={onClose} ownAction>
+    <Sheet onClose={onClose} ownAction dirty={done ? '' : changed ? '更正還沒套用，這趟仍是原本的車和醫院' : ''}>
       <h2>更正車趟 <span className="muted small">{ps.map((p) => p.label).join('、')}</span></h2>
       <h3>醫院</h3>
       <div className="grid g2">
@@ -274,6 +357,7 @@ function TripFixSheet({ ids, onClose }: { ids: string[]; onClose: () => void }) 
         disabled={!changed || !reason}
         onClick={() => {
           correct(ids, { hospitalId: hid, vehicleId: vid }, reason);
+          setDone(true);
           onClose();
         }}
       >

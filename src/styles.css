@@ -1205,16 +1205,91 @@ html[data-size='large'] .db-pick, html[data-size='xl'] .db-pick,
 html[data-size='xl'] .db-who span { display: none; }
 html[data-size='xl'] .db-go { min-height: 4rem; }
 
-/* ===== 平板與桌機（820 以上）：左右兩欄，不需要底部列 ===== */
-@media (min-width: 820px) {
+/* ===== 平板與桌機（寬 820、高 560 以上）：左右兩欄，不需要底部列 ===== */
+@media (min-width: 820px) and (min-height: 560px) {
   .scene-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 0 12px; align-items: start; }
   .scene-col { display: flex; flex-direction: column; min-width: 0; }
-  /* 右欄的派車面板跟著捲動固定，選病人後不用再往下找 */
-  .scene-col.right .dispatch-panel { position: sticky; top: 8px; max-height: calc(100dvh - var(--tabbar) - 7rem); overflow-y: auto; }
   .dispatch-bar { display: none; }
   .main.tab-scene { padding-bottom: calc(var(--tabbar) + 20px + env(safe-area-inset-bottom)); }
+  /* 選了病人：右欄剛好一個畫面高，待送名單與派車面板各自捲動，出發鈕固定在最下面。
+     --scene-h 由 SceneTab 依實際可見高度設定（表頭高度會隨文字大小改變） */
+  .scene-col.right:has(.dispatch-panel) { position: sticky; top: 0; height: var(--scene-h, 34rem); }
+  .scene-col.right:has(.dispatch-panel) > .o-1 { flex: 0 1 auto; max-height: 24%; overflow-y: auto; }
+  .scene-col.right:has(.dispatch-panel) > .o-4 { flex: 0 1 auto; min-height: 7rem; max-height: 34%; overflow-y: auto; }
+  .scene-col.right:has(.dispatch-panel) > .o-5 { flex: 1 1 0; min-height: 0; overflow-y: auto; border-radius: 12px; }
+  .scene-col.right:has(.dispatch-panel) .dispatch-panel { margin-bottom: 0; }
+  /* 派車中先不顯示上一趟的分享卡與再評估清單，派完就回來 */
+  .scene-col.right:has(.dispatch-panel) > .o-6, .scene-col.right:has(.dispatch-panel) > .o-7 { display: none; }
+  .scene-col.right:has(.dispatch-panel) .notice-list { display: none; } /* 派車中只留「待通報 N」一行 */
+  .go-foot { position: sticky; bottom: -1px; z-index: 3; margin: 8px -10px -10px; padding: 8px 10px 10px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
+  .go-foot .db-msg { margin-bottom: 6px; }
+  .go-foot .db-msg.soft { color: var(--yellow-t); }
+  .go-foot .go-inline { min-height: 3.5rem; margin: 0; }
+  .scene-col.right:has(.dispatch-panel) .ptag { min-height: 2.75rem; }
+  .scene-col.right .ptags { grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); }
 }
-/* 手機：出發鈕只留底部列那一顆，避免同一個動作有兩顆按鈕 */
-@media (max-width: 819px) {
-  .dispatch-panel .go-inline { display: none; }
+/* 手機（含橫放）：出發鈕只留底部列那一顆，避免同一個動作有兩顆按鈕 */
+@media (max-width: 819px), (max-height: 559px) {
+  .dispatch-panel .go-foot { display: none; }
 }
+/* 桌機、平板橫放：派車面板內再分兩欄，車輛和醫院同時看得到 */
+@media (min-width: 1000px) and (min-height: 560px) {
+  .dp-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
+  .dp-col > h3 { margin: 6px 0 4px; }
+  .dp-col > h3:first-child { margin-top: 0; }
+  .dispatch-panel h2 { margin-bottom: 4px; }
+  .dispatch-panel .clear-sel { min-height: 2.25rem; }
+  .dp-col .note-row { margin-bottom: 4px; }
+  .dp-col .note-row .btn, .dp-col .note-row input { min-height: 2.5rem; }
+  .dp-col .grid.g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dp-col .btn.hit { min-height: 0; padding: 5px 10px; }
+  .dp-col .btn.hit > .small { display: flex; align-items: center; gap: 6px; }
+}
+/* 手機：醫院負荷每家兩行（醫院與牌數／三個按鈕），字不會被擠成直排 */
+@media (max-width: 480px) {
+  .hosp-row { grid-template-columns: auto auto minmax(0, 1fr); gap: 0 8px; padding: 4px 8px 6px; }
+  .hosp-row .hn { min-height: 2rem; }
+  .hosp-row .sent-counts { justify-self: end; white-space: nowrap; }
+  .hosp-row .hbtns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hosp-row .hbtns .btn { min-height: 2.25rem; white-space: nowrap; }
+}
+/* 手機橫放：高度不夠，底部列只留一行 */
+@media (max-height: 480px) {
+  .dispatch-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; }
+  .dispatch-bar .db-msg { grid-column: 1 / -1; }
+  .dispatch-bar .db-pick { display: none; }
+  .db-go { min-height: 2.75rem; }
+  .main.tab-scene { padding-bottom: calc(var(--tabbar) + 6rem + env(safe-area-inset-bottom)); }
+}
+
+/* ===== 2026/12/26 演練回饋：第三批 ===== */
+.link-btn { background: none; border: 0; padding: 6px 0; min-height: 2.25rem; color: var(--blue); font: inherit; font-size: 0.875rem; font-weight: 700; cursor: pointer; }
+.time-help ul { margin: 0 0 8px; padding: 8px 10px 8px 26px; border-radius: 8px; background: var(--well); font-size: 0.875rem; line-height: 1.6; }
+
+/* 醫院分組標題 */
+.hosp-group { margin: 8px 0 4px; font-size: 0.8125rem; font-weight: 800; color: var(--muted); }
+
+/* 關閉的醫院：中性灰底、文字維持清楚，用「不送」標示（原本滿載紅底＋半透明＋刪除線，看不到字） */
+.hosp-row.closed { background: var(--well); border-color: var(--line); border-style: dashed; }
+.hosp-row.closed .hn, .hosp-row.closed .hgo, .hosp-row.closed .hcap, .hosp-row.closed .sent-counts { opacity: 1; text-decoration: none; }
+.hosp-row.closed .hn, .hosp-row.closed .hgo { color: var(--muted); }
+.no-send { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 6px; background: var(--k-btn); color: #fff; font-size: 0.75rem; font-weight: 800; }
+
+/* 分享狀態、更正標示、多趟分享 */
+.share-chip { justify-self: start; min-height: 2.25rem; padding: 4px 12px; border-radius: 999px; border: 2px dashed var(--orange); background: none; color: var(--text); font: inherit; font-size: 0.875rem; font-weight: 800; cursor: pointer; }
+.share-chip.yes { border: 1px solid var(--green); color: var(--green-t); background: var(--green-d); }
+.corrected { padding: 4px 8px; border-left: 4px solid var(--orange); background: var(--well); border-radius: 6px; }
+.multi-share { position: sticky; top: -10px; z-index: 5; display: grid; gap: 8px; margin: 0 0 10px; padding: 10px; border: 2px solid var(--blue); border-radius: 12px; background: var(--panel); }
+.multi-share .row { display: flex; align-items: center; gap: 6px; }
+.trip.picked { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.pick-box { font-size: 1.375rem; line-height: 1; }
+
+/* 隨車 3 人以上：留 1 人協助現場 */
+.spare-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--well); font-size: 0.9375rem; }
+.spare-line .btn { flex: none; }
+.db-spare { flex: none; min-height: 2.25rem; }
+
+/* 離開前確認 */
+.sheet-actions.ask-leave .warn-line { grid-column: 1 / -1; margin: 0 0 4px; }
+.same-name .grid { margin-top: 6px; }
+.op-names { margin: 10px 0 0; line-height: 1.6; }

@@ -1,4 +1,5 @@
 // 交接 QR Code：可操作（編輯）／唯讀（檢視）
+import { OperatorNames } from './OperatorName';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { clearConflicts, leave, shareUrl, startShare, syncAvailable, useSync, type Role } from '../sync/client';
@@ -94,6 +95,7 @@ export function ShareSection() {
         </div>
       )}
       {error && <p className="small" style={{ color: 'var(--red)' }}>{error}</p>}
+      {room && <OperatorNames />}
       {room && (
         <div style={{ marginTop: 10, textAlign: 'right' }}>
           <DoubleTapButton className="sm del-sm" armedText="再按一次離開" onConfirm={() => (leave(), setShow(false))}>

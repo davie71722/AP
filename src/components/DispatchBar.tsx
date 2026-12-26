@@ -9,7 +9,7 @@ function scrollTo(sel: string) {
 }
 
 export function DispatchBar({
-  labels, vehicleName, vehicleCrew, hospital, seatText, block, warn, canGo, goTail, onGo, onClear,
+  labels, vehicleName, vehicleCrew, hospital, seatText, block, warn, canGo, goTail, onGo, onClear, onSixth, spare, onSpare,
 }: {
   labels: string[];
   vehicleName?: string;
@@ -24,6 +24,11 @@ export function DispatchBar({
   goTail: string;
   onGo: () => void;
   onClear: () => void;
+  /** 只差確認第 6 人時提供：按一次確認，再按出發 */
+  onSixth?: () => void;
+  /** 隨車 3 人以上：留 1 人協助現場的按鈕文字 */
+  spare?: string;
+  onSpare: () => void;
 }) {
   // 面板裡的輸入框取得焦點時先收起，免得被手機鍵盤頂上來疊在一起
   const [typing, setTyping] = useState(false);
@@ -42,8 +47,8 @@ export function DispatchBar({
   if (!labels.length || typing) return null;
 
   return createPortal(
-    <div className={`dispatch-bar ${block ? 'blocked' : warn ? 'warned' : ''}`} role="region" aria-label="派車">
-      {block && <div className="db-msg">🚫 {block}</div>}
+    <div className={`dispatch-bar ${onSixth ? 'warned' : block ? 'blocked' : warn ? 'warned' : ''}`} role="region" aria-label="派車">
+      {block && <div className="db-msg">{onSixth ? '⚠' : '🚫'} {block}</div>}
       {!block && warn && <div className="db-msg">⚠ {warn}</div>}
       <div className="db-row">
         <button className="db-who" onClick={() => scrollTo('.note-row')}>
@@ -53,7 +58,7 @@ export function DispatchBar({
         <button className="btn sm db-x" onClick={onClear} aria-label="取消選取">✕</button>
       </div>
       <div className="db-row db-pick">
-        <button className="db-chip" onClick={() => scrollTo('h3')}>
+        <button className="db-chip" onClick={() => scrollTo('.vpick')}>
           🚑 {vehicleName ?? '選車'}
           {vehicleCrew && <span className="muted"> {vehicleCrew}</span>}
         </button>
@@ -61,10 +66,21 @@ export function DispatchBar({
           🏥 {hospital ?? '選醫院'}
         </button>
         {seatText && <span className="db-seat">{seatText}</span>}
+        {spare && (
+          <button className="btn sm db-spare" onClick={onSpare}>
+            {spare}
+          </button>
+        )}
       </div>
-      <button className="btn go full db-go" disabled={!canGo} onClick={onGo}>
-        出發{goTail}
-      </button>
+      {onSixth ? (
+        <button className="btn warn full db-go" onClick={onSixth}>
+          確定加入第 6 人
+        </button>
+      ) : (
+        <button className="btn go full db-go" disabled={!canGo} onClick={onGo}>
+          出發{goTail}
+        </button>
+      )}
     </div>,
     document.body,
   );

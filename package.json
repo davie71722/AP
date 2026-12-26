@@ -29,8 +29,6 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.7.0",
     "fake-indexeddb": "^6.2.8",
-    "taiwan-atlas": "^2021.9.20",
-    "topojson-client": "^3.1.0",
     "typescript": "^5.9.3",
     "vite": "^5.4.21",
     "vite-plugin-pwa": "^0.20.5",

@@ -275,7 +275,7 @@ export function deriveUsed(runtime: Record<string, HospitalRuntime>, patients: P
 export function correctTrip(
   s: DomainState,
   patientIds: string[],
-  change: { hospitalId?: string; vehicleId?: string; arriveAt?: number },
+  change: { hospitalId?: string; vehicleId?: string; arriveAt?: number; returnAt?: number },
   reason: string,
   now: number,
 ): DomainState {
@@ -298,6 +298,9 @@ export function correctTrip(
           hospitalId: newHid,
           vehicleId: newV?.id ?? p.vehicleId,
           arriveAt: change.arriveAt ?? p.arriveAt,
+          // 醫院或車改了，先前分享的內容已不正確：改回未分享，提醒重新通報
+          sharedAt: undefined,
+          corrected: { at: now, from: `${vName(oldV)} ➔ ${oldH}`, reason: reason.trim() },
           history: [...p.history, { at: now, action: text }],
         }
       : p,
@@ -308,11 +311,13 @@ export function correctTrip(
       if (v.id === oldV.id && v.status === 'transport')
         return { ...v, status: 'standby' as const, returnAt: undefined, trips: Math.max(0, v.trips - 1), standbySince: now };
       if (v.id === newV.id)
-        return { ...v, status: 'transport' as const, returnAt: oldV.returnAt, trips: v.trips + 1, lastHospitalId: newHid, standbySince: undefined };
+        return { ...v, status: 'transport' as const, returnAt: change.returnAt ?? oldV.returnAt, trips: v.trips + 1, lastHospitalId: newHid, standbySince: undefined };
       return v;
     });
   } else if (newV && newHid !== p0.hospitalId) {
-    vehicles = s.vehicles.map((v) => (v.id === newV.id ? { ...v, lastHospitalId: newHid } : v));
+    vehicles = s.vehicles.map((v) =>
+      v.id === newV.id ? { ...v, lastHospitalId: newHid, returnAt: v.status === 'transport' ? change.returnAt ?? v.returnAt : v.returnAt } : v,
+    );
   }
   return { patients, vehicles, runtime: deriveUsed(s.runtime, patients), log: [...s.log, { at: now, text }] };
 }

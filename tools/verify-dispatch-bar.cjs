@@ -53,7 +53,7 @@ const DEV = { 'iPhone SE': devices['iPhone SE'], 'iPhone 13': devices['iPhone 13
       ck.push(['離開輸入框後回來', await pg.locator('.dispatch-bar').isVisible()]);
       // 紅＋黃同車 → 擋下並寫原因
       await q('.ptags .ptag.Y:not(.sent)'); await pg.waitForTimeout(400);
-      const msg = await pg.locator('.db-msg').innerText().catch(() => '');
+      const msg = await pg.locator('.dispatch-bar .db-msg').innerText().catch(() => '');
       ck.push(['紅黃同車→底部列轉紅並說明', /同車/.test(msg) && (await pg.locator('.dispatch-bar.blocked').count()) > 0]);
       ck.push(['出發停用', await pg.locator('.db-go').isDisabled()]);
       await q('.db-x'); await pg.waitForTimeout(300);

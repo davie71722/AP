@@ -56,7 +56,8 @@ import {
   type VehicleStatus,
   type Wound, POINT_KINDS, hazmatText, type PointKind, type ScenePoint, type Hazmat } from '../types';
 import { keepForColor, type TraumaEntry } from '../data/trauma';
-import { audit, operatorName } from '../security/consent';
+import { audit, deviceId, operatorName } from '../security/consent';
+import { operatorLabel } from '../sync/operators';
 import { deleteDrillArchives, deletePatientMedia, getArchive, loadLatestSnapshot, loadSettingsPref, putArchive, saveSettingsPref, saveSnapshot, saveSnapshotBackup, type ArchiveRow } from './db';
 
 export type Tab = 'incident' | 'hazmat' | 'scene' | 'progress' | 'report';
@@ -192,6 +193,8 @@ interface Store extends Persisted {
   setInjury(id: string, injury: Patient['injury']): void;
   /** 更正車趟（R3）：改醫院或改車，須有原因 */
   correctTrip(patientIds: string[], change: { hospitalId?: string; vehicleId?: string }, reason: string): void;
+  /** 標記車趟已分享／未分享（系統只知道已開啟分享，是否送達以 LINE 為準） */
+  markShared(patientIds: string[], on: boolean): void;
   /** 寫入一筆案件經過（同步衝突等系統訊息） */
   logNote(text: string): void;
   /** 留守車強制解鎖（D2）：未到最後 2 位也可，須記錄原因 */
@@ -340,7 +343,8 @@ export const useStore = create<Store>((set, get) => {
   const stamp = (entries: LogEntry[]): LogEntry[] =>
     entries.map((e) => {
       if (e.by !== undefined) return e;
-      const by = operatorName();
+      // 同一案件有同名的人在操作時，以「王大維(2)」分辨
+      const by = operatorLabel(get().incident.operators, deviceId(), operatorName());
       audit('異動', e.text);
       return { ...e, by };
     });
@@ -937,11 +941,20 @@ export const useStore = create<Store>((set, get) => {
       const p0 = s.patients.find((p) => patientIds.includes(p.id));
       // 改送醫院時依新醫院車程重估抵院時間
       let arriveAt: number | undefined;
+      let returnAt: number | undefined;
       if (p0?.sentAt && change.hospitalId && change.hospitalId !== p0.hospitalId) {
         const tr = effectiveTravel(s.travel.byHospital[change.hospitalId], s.runtime[change.hospitalId], s.incident.settings);
-        if (tr) arriveAt = p0.sentAt + (s.incident.settings.loadMin + tr.go) * 60000;
+        if (tr) {
+          arriveAt = p0.sentAt + (s.incident.settings.loadMin + tr.go) * 60000;
+          returnAt = arriveAt + (s.incident.settings.handoverMin + tr.back) * 60000;
+        }
       }
-      applyDomain(correctTripDomain(domain(), patientIds, { ...change, arriveAt }, reason, Date.now()));
+      applyDomain(correctTripDomain(domain(), patientIds, { ...change, arriveAt, returnAt }, reason, Date.now()));
+    },
+    markShared: (patientIds, on) => {
+      const ids = new Set(patientIds);
+      const at = on ? Date.now() : undefined;
+      set((s) => ({ patients: s.patients.map((p) => (ids.has(p.id) && p.status === 'sent' ? { ...p, sharedAt: at } : p)) }));
     },
     setHold: (id, on) => {
       const v = get().vehicles.find((x) => x.id === id);

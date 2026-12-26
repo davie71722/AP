@@ -70,6 +70,12 @@ export const useConsent = create<ConsentState>((set) => ({
   },
 }));
 
+/** 改填姓名：回到同意聲明重新填寫（案件資料不變） */
+export function reenterName() {
+  safeSet('session', AGREED_KEY, 'null');
+  useConsent.setState({ operator: null });
+}
+
 export function lastName(): string {
   return safeGet('local', NAME_KEY) ?? '';
 }

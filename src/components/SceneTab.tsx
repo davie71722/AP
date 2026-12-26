@@ -2,10 +2,11 @@
 import { OfficerChecklist } from './OfficerChecklist';
 import { HazmatAlert } from './HazmatTab';
 import { DispatchBar } from './DispatchBar';
-import { useMemo, useState } from 'react';
+import { TimeHelp } from './TimeHelp';
+import { useEffect, useMemo, useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
-import { computePlan, effectiveTravel, localFirst } from '../engine/plan';
+import { computePlan, effectiveTravel, localFirst, localTest } from '../engine/plan';
 import { commitOpenEdits, manualFactor, sourceEtaMin, useStore } from '../store/store';
 import { useRules, useTriage } from '../store/usePlan';
 import { useSync } from '../sync/client';
@@ -68,7 +69,32 @@ function SceneMain() {
   return <SceneBody />;
 }
 
+/** 寬螢幕：量出右欄可用的高度（可見區扣掉分頁列與上方提示），讓出發鈕固定在畫面內 */
+function useSceneHeight() {
+  useEffect(() => {
+    const main = document.querySelector<HTMLElement>('.main');
+    if (!main || typeof ResizeObserver === 'undefined') return;
+    const set = () => {
+      const cols = main.querySelector<HTMLElement>('.scene-cols');
+      const bar = document.querySelector<HTMLElement>('.tabbar');
+      if (!cols) return;
+      const above = cols.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+      const h = main.clientHeight - (bar?.offsetHeight ?? 0) - Math.max(0, above) - 8;
+      cols.style.setProperty('--scene-h', `${Math.max(260, Math.round(h))}px`);
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(main);
+    // 上方提示（試辦、衝突、同名）出現或消失時也要重算
+    for (const el of Array.from(main.children)) ro.observe(el);
+    const mo = new MutationObserver(set);
+    mo.observe(main, { childList: true });
+    return () => (ro.disconnect(), mo.disconnect());
+  }, []);
+}
+
 function SceneBody() {
+  useSceneHeight();
   const rules = useRules();
   const [selected, setSelected] = useState<string[]>([]);
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -464,12 +490,23 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
         .slice(0, 6)
     : [];
 
+  /** 系統先幫忙選的第一個空車號；還沒設人力時改點別的車號會直接換過去，不會變成兩台 */
+  const [auto, setAuto] = useState<number | null>(null);
   const pickUnit = (name: string) => {
+    const sup = SUPPORT_SOURCES.find((s) => s.name === name);
+    const pre = sup ? sup.prefix : name;
+    const first = (sup ? [1, 2, 3, 4] : [91, 92, 93]).find((n) => !vehicles.some((v) => v.name === `${pre}${n}`)) ?? null;
     setUnit(name);
-    setCrews({});
+    setAuto(first);
+    setCrews(first === null ? {} : { [first]: { tp: 0, t2: 0 } });
   };
   /** 點車號：加入或移除；新加入的沿用上一台的人力設定，連續登錄比較快 */
   const toggleNum = (n: number) => {
+    const soft = auto !== null && auto !== n && crews[auto] && crews[auto].tp + crews[auto].t2 === 0;
+    setAuto(null);
+    // 系統先選好的車號，第一下點它視為確認，不要反而取消
+    if (auto === n) return;
+    if (soft) return setCrews({ [n]: { tp: 0, t2: 0 } });
     setCrews((c) => {
       if (c[n]) { const { [n]: _drop, ...rest } = c; return rest; }
       const prev = Object.values(c).at(-1);
@@ -500,7 +537,12 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <Sheet onClose={onClose} ownAction cancelText={saved.length ? '✔ 完成' : undefined}>
+    <Sheet
+      onClose={onClose}
+      ownAction
+      cancelText={saved.length ? '✔ 完成' : undefined}
+      dirty={ready.length ? `${ready.map((n) => `${prefix}${n}`).join('、')} 還沒按「存入」` : ''}
+    >
       <h2>
         救護車到場 {saved.map((s) => <span key={s} className="chip ok-chip">{s}</span>)}
       </h2>
@@ -526,7 +568,7 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
       {unit && (
         <>
           <h3>
-            車號 <span className="muted small">一次來幾台就點幾台</span>
+            車號 <span className="muted small">一次來兩台以上，設好人力後再點下一台</span>
           </h3>
           <div className="grid g4">
             {nums.map((n) => (
@@ -657,6 +699,7 @@ function JustSent({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   const patients = useStore((s) => s.patients);
   const vehicles = useStore((s) => s.vehicles);
   const autoShare = useStore((s) => s.incident.settings.autoShare);
+  const markShared = useStore((s) => s.markShared);
   const ps = patients.filter((p) => ids.includes(p.id) && p.status === 'sent');
   const text = dispatchShareText(ps, vehicles, incident);
   const { files, previews } = useStoredComposites(ids, (pid) => patients.find((x) => x.id === pid)?.label ?? 'photo');
@@ -683,7 +726,8 @@ function JustSent({ ids, onClose }: { ids: string[]; onClose: () => void }) {
       )}
       <div className="tr-sub" style={{ marginTop: 10 }}>發車文字</div>
       <div className="report">{text}</div>
-      <ShareButtons className="mt8" copyLabel="📋 複製" text={text} />
+      <ShareButtons className="mt8" copyLabel="📋 複製" text={text} onShared={() => markShared(ids, true)} />
+      <p className="muted small" style={{ margin: '6px 0 0' }}>現在沒空可以先關掉，之後到「送醫進度」分享，也可以多趟一起送</p>
     </section>
   );
 }
@@ -759,10 +803,10 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
     if (v.held) return '留守';
     if (v.status === 'enroute') return '趕赴';
     const m = standbyMin(v, now);
-    return m !== null ? `待命 ${m}′` : '';
+    return m !== null && m > 0 ? `待命 ${m} 分` : '待命';
   };
   // 選車鈕上直接看得到人力組成，避免紅傷誤派給沒有 EMTP 的車
-  const vCrew = (v: Vehicle) => `TP${v.emtp ?? 0}·T2${v.emt2 ?? 0}`;
+  const vCrew = (v: Vehicle) => crew(v);
   // 出發時直接分享：預先準備好文字與合成照片（含醫院、出發時間、ETA）
   const minute = Math.floor(now / 60000) * 60000;
   const goMin = ranking.find((r) => r.hospitalId === hid)?.goMin ?? 0;
@@ -783,6 +827,8 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
   const cap = sceneCapacity(patients, vehicles, now, incident.expected, incident.helpers?.length ?? 0);
   // 上車規則（紅黃不同車、紅傷最多加 1 名綠傷）；座位：隨車人員＋傷患核定 5 人，第 6 人須確認
   const setLeft = useStore((st) => st.setLeft);
+  const leaveHelper = useStore((st) => st.leaveHelper);
+  const markShared = useStore((st) => st.markShared);
   const loadErr = otherKind ? null : loadProblem(chosen);
   const seatV = otherKind ? undefined : vehicles.find((x) => x.id === vid);
   const seat = seatV ? seatState(chosen.length, crewOf(seatV)) : 'ok';
@@ -809,13 +855,21 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
     : seat === 'sixth' && sixthOk !== sixthKey ? `已超過核定 ${SEAT_LIMIT} 人，需確認加入第 6 人`
     : '';
   const canGo = !blockReason;
+  // 只差「確認第 6 人」：底部列直接給確認鈕，不用回面板找
+  const askSixth = seat === 'sixth' && sixthOk !== sixthKey && blockReason.startsWith('已超過核定');
+  // 隨車 3 人以上：可留 1 人在現場協助（先留 T2，讓車上保有 TP）；留下後可再歸隊
+  const spareKind: 'emt2' | 'emtp' | null =
+    seatV && seatV.status === 'standby' && (seatV.emtp ?? 0) + (seatV.emt2 ?? 0) >= 3 ? ((seatV.emt2 ?? 0) > 0 ? 'emt2' : 'emtp') : null;
+  const leaveOne = () => {
+    if (seatV && spareKind) leaveHelper(seatV.id, spareKind);
+  };
   // 軟性警示：不擋，但要看得到
   const softWarn = !otherKind && needTp && seatV && !(seatV.emtp ?? 0) ? `${seatV.name} 沒有 EMTP，這趟有紅傷` : '';
   const goTail = hid && (otherKind || vid) ? `：${otherKind ?? vehicles.find((v) => v.id === vid)?.name} ➔ ${HOSPITAL_BY_ID[hid].short}` : '';
   const doDispatch = () => {
     if (otherKind) otherTransport(ids, hid!, otherKind);
     else dispatch(ids, vid!, hid!, { sixth: seat === 'sixth' && sixthOk === sixthKey });
-    if (settings.autoShare && shareText) void systemShare(shareText, shareFiles);
+    if (settings.autoShare && shareText) void systemShare(shareText, shareFiles).then((r) => r === 'opened' && markShared(ids, true));
     setVehicleId(null);
     setHospitalId(null);
     setOther(null);
@@ -830,6 +884,10 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
   const top = ranking.slice(0, 3);
   // 其他醫院：新竹縣市在前，各組內依當下預估車程由短至長
   const rest = localFirst(ranking.slice(3).sort((a, b) => a.goMin - b.goMin), HOSPITALS, loc?.area ?? loc?.township);
+
+  const isLocal = localTest(HOSPITALS, loc?.area ?? loc?.township);
+  const restIn = rest.filter(isLocal);
+  const restOut = rest.filter((r) => !isLocal(r));
 
   const hospBtn = (r: (typeof ranking)[number]) => {
     const h = HOSPITAL_BY_ID[r.hospitalId];
@@ -874,6 +932,9 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
           {cap.greenAdvice !== 'good' && <span className="small">｜可用勤務車、巴士，或等黃傷順便帶</span>}
         </p>
       )}
+      {/* 寬螢幕：左邊病人與車輛、右邊醫院；手機上下排列 */}
+      <div className="dp-cols">
+      <div className="dp-col">
       {chosen.map((p) => (
         <div key={p.id} className="note-row">
           <span className={`chip ${p.color}`}>{p.label}</span>
@@ -906,9 +967,6 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
 
       <h3>車輛</h3>
       {ready.length === 0 && held.length === 0 && <p className="muted small">尚無可派車輛，先按「＋救護車」</p>}
-      {!allGreen && chosen.length > 0 && (
-        <p className="muted small" style={{ margin: '0 0 6px' }}>整車都是綠牌時，還可以用勤務車、民間救護車、巴士</p>
-      )}
       <div className="grid g3">
         {[...ready, ...held].map((v) => (
           <button
@@ -950,10 +1008,15 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
           </DoubleTapButton>
         </>
       )}
+      {!allGreen && chosen.length > 0 && (
+        <p className="muted small" style={{ margin: '6px 0 0' }}>整車都是綠牌時，還可以用勤務車、民間救護車、巴士</p>
+      )}
       {held.length > 0 && !holdOpen && (
         <p className="muted small hold-note">🔒 留守車最後才走：剩最後 {HOLD_RELEASE_AT} 位傷患時才開放</p>
       )}
 
+      </div>
+      <div className="dp-col">
       <h3>
         醫院 <span className="muted small">車程：{travelSrc === 'online' ? 'Google 路況' : '離線估算'}（人工修正者另標示）</span>
       </h3>
@@ -963,15 +1026,25 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
           <button className="btn sm full" style={{ marginTop: 8 }} onClick={() => setShowAll(!showAll)}>
             其他醫院 {showAll ? '▲' : '▼'}
           </button>
-          {showAll && <div className="grid" style={{ marginTop: 8 }}>{rest.map(hospBtn)}</div>}
+          {showAll && (
+            <>
+              {restIn.length > 0 && <div className="hosp-group">新竹縣市與轄區常送（依車程）</div>}
+              <div className="grid">{restIn.map(hospBtn)}</div>
+              {restOut.length > 0 && <div className="hosp-group">其他（依車程）</div>}
+              <div className="grid">{restOut.map(hospBtn)}</div>
+            </>
+          )}
         </>
       )}
 
+      <TimeHelp />
       {crossCounty && (
         <p className="warn-line small-line" style={{ marginTop: 8 }}>
           ↗ 跨縣市後送（{hosp!.county}）：請通報指揮中心
         </p>
       )}
+      </div>
+      </div>
       {loadErr && <p className="warn-line">🚫 {loadErr}</p>}
       {!otherKind && needTp && seatV && !(seatV.emtp ?? 0) && (
         <p className="warn-line small-line">
@@ -982,6 +1055,16 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
         <p className={`seat-line ${seat}`}>
           🚑 {seatV.name}：隨車 {crewOf(seatV)} 人＋傷患 {chosen.length} 人＝<b>{crewOf(seatV) + chosen.length}</b> 人（核定 {SEAT_LIMIT} 人）
         </p>
+      )}
+      {spareKind && seatV && (
+        <div className="spare-line">
+          <span>
+            🧑‍🚒 {seatV.name} 隨車 {crewOf(seatV)} 人，可留 1 人在現場協助
+          </span>
+          <button className="btn sm" onClick={leaveOne}>
+            留 1 名 {spareKind === 'emt2' ? 'T2' : 'TP'}
+          </button>
+        </div>
       )}
       {!loadErr && seat === 'over' && <p className="warn-line">🚫 超過 {SEAT_HARD_MAX} 人，不能派車：請減少同車病人</p>}
       {!loadErr && seat === 'sixth' && (
@@ -1010,9 +1093,20 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
           </div>
         </div>
       )}
-      <button className="btn go full go-inline" style={{ marginTop: 12, minHeight: '4rem' }} disabled={!canGo} onClick={doDispatch}>
-        出發{goTail}
-      </button>
+      {/* 寬螢幕：固定在面板底部，不能出發時寫出原因 */}
+      <div className="go-foot">
+        {blockReason && <div className="db-msg">{askSixth ? '⚠' : '🚫'} {blockReason}</div>}
+        {!blockReason && softWarn && <div className="db-msg soft">⚠ {softWarn}</div>}
+        {askSixth ? (
+          <button className="btn warn full go-inline" onClick={() => setSixthOk(sixthKey)}>
+            確定加入第 6 人
+          </button>
+        ) : (
+          <button className="btn go full go-inline" disabled={!canGo} onClick={doDispatch}>
+            出發{goTail}
+          </button>
+        )}
+      </div>
       {/* 手機：底部固定派車列，捲到哪裡都看得到「選了誰、哪台車、哪間醫院、能不能走」 */}
       <DispatchBar
         labels={chosen.map((p) => p.label)}
@@ -1026,6 +1120,9 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
         goTail={goTail}
         onGo={doDispatch}
         onClear={onClear}
+        onSixth={askSixth ? () => setSixthOk(sixthKey) : undefined}
+        spare={spareKind ? `留 1 名 ${spareKind === 'emt2' ? 'T2' : 'TP'} 在現場` : undefined}
+        onSpare={leaveOne}
       />
       {settings.autoShare && shareText && (
         <p className="muted small" style={{ margin: '6px 0 0', textAlign: 'center' }}>

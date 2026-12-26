@@ -1,4 +1,5 @@
 import type { TraumaEntry } from './data/trauma';
+import type { Operators } from './sync/operators';
 import { narrative } from './data/narrative';
 // 核心資料模型（對應規格書「三、資料模型」）
 
@@ -108,6 +109,10 @@ export interface Patient {
   deathConfirmed?: boolean;
   /** 最後一次再評估時間 */
   reassessedAt?: number;
+  /** 這趟已開啟分享的時間（未設定＝未分享）；更正車趟後清除，要重新通報 */
+  sharedAt?: number;
+  /** 這趟被更正過：更正前的車與醫院、原因 */
+  corrected?: { at: number; from: string; reason: string };
   /** 個案備註（皆可空白）：不列入任何分享／回報文字 */
   personal?: Personal;
 }
@@ -385,6 +390,8 @@ export interface Incident {
   checklist?: Record<string, number>;
   /** 預告：還有傷患將救出（第二波），全部救出後清除 */
   expected?: { n: number; R: number; Y: number; at: number; note?: string } | null;
+  /** 共同操作人員（可操作的裝置）：分辨同名者；唯讀者看不到 */
+  operators?: Operators;
   /** 通報與啟動：衛生局、EOC 等已通報時間與操作者 */
   notices?: Record<string, { at: number; by?: string }>;
 }
