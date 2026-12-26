@@ -1,5 +1,5 @@
 // 上車規則（依現場實務與法規）：
-// - 救護車行照與保險核定 5 人（含 EMT2、EMTP 隨車人員）
+// - 救護車行照與保險核定 5 人（含 EMT2、EMTP、義消／役男等隨車人員）
 // - 後送官審核現場狀況後可加到第 6 人，須跳出警示並確認；超過 6 人不可
 // - 紅傷一車一名，可加 1 名綠傷；紅傷不能和黃傷同車；黃傷可加綠傷
 // - 黑牌：現場狀況允許後才派車，單獨一車（不與傷患同車）
@@ -10,8 +10,8 @@ export const DEFAULT_CREW = 2;
 /** 建議派車時綠傷每車上限（以 2 名隨車人員計：5 − 2 = 3） */
 export const MAX_PATIENTS_PER_CAR = SEAT_LIMIT - DEFAULT_CREW;
 
-export function crewOf(v?: { emtp?: number; emt2?: number } | null): number {
-  const n = (v?.emtp ?? 0) + (v?.emt2 ?? 0);
+export function crewOf(v?: { emtp?: number; emt2?: number; aux?: number } | null): number {
+  const n = (v?.emtp ?? 0) + (v?.emt2 ?? 0) + (v?.aux ?? 0);
   return n > 0 ? n : DEFAULT_CREW;
 }
 

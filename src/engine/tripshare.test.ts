@@ -34,8 +34,8 @@ describe('多趟一起分享', () => {
   const text = tripsShareText(trips, [V('v1'), V('v2')], inc);
   it('案件只寫一次，逐趟列出', () => {
     expect(text.split('\n')[0]).toBe('【演練】【後送彙整】國1追撞｜2 趟 3 人（紅1 黃1 綠1）');
-    expect(text).toContain('1. 竹北91 ➔ 竹北東元');
-    expect(text).toContain(`2. 光明91 ➔ ${other.short}`);
+    expect(text).toContain('1. 竹北91（TP×1、T2×1） ➔ 竹北東元');
+    expect(text).toContain(`2. 光明91（TP×1、T2×1） ➔ ${other.short}`);
     expect(text.match(/國1追撞/g)).toHaveLength(1);
   });
   it('不含姓名與電話；拍拍尺號碼照帶', () => {

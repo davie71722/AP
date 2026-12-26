@@ -1,6 +1,6 @@
 // 底部固定派車列：手機上捲到任何位置，都看得到「選了誰、哪台車、哪間醫院、能不能走」
 // 寬螢幕（平板、桌機）改用左右兩欄，不需要這條列，由 CSS 隱藏。
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 /** 捲到派車面板的某一區（底部列的晶片點下去用） */
@@ -9,7 +9,7 @@ function scrollTo(sel: string) {
 }
 
 export function DispatchBar({
-  labels, vehicleName, vehicleCrew, hospital, seatText, block, warn, canGo, goTail, onGo, onClear, onSixth, spare, onSpare,
+  labels, vehicleName, vehicleCrew, hospital, seatText, block, warn, canGo, goTail, onGo, onClear, onSixth, spare, onSpare, scan,
 }: {
   labels: string[];
   vehicleName?: string;
@@ -29,6 +29,8 @@ export function DispatchBar({
   /** 隨車 3 人以上：留 1 人協助現場的按鈕文字 */
   spare?: string;
   onSpare: () => void;
+  /** 只差掃拍拍尺時提供：掃描鈕與「掃不到，先出發」 */
+  scan?: ReactNode;
 }) {
   // 面板裡的輸入框取得焦點時先收起，免得被手機鍵盤頂上來疊在一起
   const [typing, setTyping] = useState(false);
@@ -47,8 +49,8 @@ export function DispatchBar({
   if (!labels.length || typing) return null;
 
   return createPortal(
-    <div className={`dispatch-bar ${onSixth ? 'warned' : block ? 'blocked' : warn ? 'warned' : ''}`} role="region" aria-label="派車">
-      {block && <div className="db-msg">{onSixth ? '⚠' : '🚫'} {block}</div>}
+    <div className={`dispatch-bar ${onSixth || scan ? 'warned' : block ? 'blocked' : warn ? 'warned' : ''}`} role="region" aria-label="派車">
+      {block && <div className="db-msg">{onSixth || scan ? '⚠' : '🚫'} {block}</div>}
       {!block && warn && <div className="db-msg">⚠ {warn}</div>}
       <div className="db-row">
         <button className="db-who" onClick={() => scrollTo('.note-row')}>
@@ -72,7 +74,7 @@ export function DispatchBar({
           </button>
         )}
       </div>
-      {onSixth ? (
+      {scan ?? (onSixth ? (
         <button className="btn warn full db-go" onClick={onSixth}>
           確定加入第 6 人
         </button>
@@ -80,7 +82,7 @@ export function DispatchBar({
         <button className="btn go full db-go" disabled={!canGo} onClick={onGo}>
           出發{goTail}
         </button>
-      )}
+      ))}
     </div>,
     document.body,
   );

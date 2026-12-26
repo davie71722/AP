@@ -8,7 +8,7 @@ import { audit } from '../security/consent';
 import { entryName, keyFlags } from '../data/trauma';
 import { INCIDENT_TYPE_BY_ID } from '../data/incidentTypes';
 import { fmtClock } from '../engine/actions';
-import { caseTitle, COLOR_NAME, injuryText, otherVehicleName, RED_CLASSES, trapText, TRIAGE_NAMES, type HospitalRuntime, type Incident, type Patient, type Vehicle, hazmatText, POINT_KINDS } from '../types';
+import { caseTitle, COLOR_NAME, CREW_KINDS, CREW_NAME, crewLine, morguePlace, type CrewKind, type CrewMix, injuryText, otherVehicleName, RED_CLASSES, trapText, TRIAGE_NAMES, type HospitalRuntime, type Incident, type Patient, type Vehicle, hazmatText, POINT_KINDS } from '../types';
 
 export function elapsedMin(incident: Incident, now: number): number {
   return incident.startAt ? Math.max(0, Math.floor((now - incident.startAt) / 60000)) : 0;
@@ -48,7 +48,7 @@ export function morgueText(incident: Incident, patients: Patient[], blackName = 
   const m = incident.morgue ?? {};
   return [
     `${blackName} ${ks.length}（${[wait ? `待移交 ${wait}` : '', handed ? `已移交 ${handed}` : '', confirmed ? `死亡確認 ${confirmed}` : ''].filter(Boolean).join('、')}）`,
-    m.location?.trim() ? `暫置區 ${m.location.trim()}` : '暫置區未指定',
+    morguePlace(incident) ? `暫置區 ${morguePlace(incident)}` : '暫置區未指定',
     m.guard?.trim() ? `看守 ${m.guard.trim()}` : '⚠ 無人看守',
   ].join('｜');
 }
@@ -140,9 +140,9 @@ export function buildReport(
   };
   const held = vehicles.filter((v) => v.held).length;
   // 累計到場：所有未離線車輛的隨車人員總和
-  const crew = (k: 'emtp' | 'emt2') => vehicles.filter((v) => v.status !== 'offline').reduce((n, v) => n + (v[k] ?? 0), 0);
+  const crew = (k: CrewKind) => vehicles.filter((v) => v.status !== 'offline').reduce((n, v) => n + (v[k] ?? 0), 0);
   // 現場現有：只算人還在現場的車（待命、留守），運送中與趕赴中的不算
-  const onScene = (k: 'emtp' | 'emt2') =>
+  const onScene = (k: CrewKind) =>
     vehicles.filter((v) => v.status === 'standby').reduce((n, v) => n + (v[k] ?? 0), 0) + (incident.helpers?.filter((h) => h.kind === k).length ?? 0);
 
   const perHospital = HOSPITALS.map((h) => {
@@ -184,8 +184,8 @@ export function buildReport(
     ['其他車輛', String(patients.filter((p) => p.byDuty).length || '')],
     ['自行離開', String(patients.filter((p) => p.status === 'left').length || '')],
     ['車輛', join([vs('standby', '現場待命'), held ? `留守 ${held}` : '', vs('transport', '運送中'), vs('enroute', '趕赴中'), vs('decon', '待除污')])],
-    ['現場現有人力', join([onScene('emtp') ? `EMTP ${onScene('emtp')}` : '', onScene('emt2') ? `EMT-2 ${onScene('emt2')}` : '']) || '0'],
-    ['累計到場人力', join([crew('emtp') ? `EMTP ${crew('emtp')}` : '', crew('emt2') ? `EMT-2 ${crew('emt2')}` : ''])],
+    ['現場現有人力', join([onScene('emtp') ? `EMTP ${onScene('emtp')}` : '', onScene('emt2') ? `EMT-2 ${onScene('emt2')}` : '', onScene('aux') ? `${CREW_NAME.aux} ${onScene('aux')}` : '']) || '0'],
+    ['累計到場人力', join([crew('emtp') ? `EMTP ${crew('emtp')}` : '', crew('emt2') ? `EMT-2 ${crew('emt2')}` : '', crew('aux') ? `${CREW_NAME.aux} ${crew('aux')}` : ''])],
     ['各院收治', perHospital.join('；')],
     ['滿載醫院', full.join('、')],
     ['關閉醫院', closed.join('、')],
@@ -210,6 +210,27 @@ export function briefInjury(p: Patient): string {
   return s;
 }
 
+/** 這一趟的隨車人力：以出發當下為準；舊資料或尚未出發時用車上目前的 */
+export function tripCrew(p: Patient, vehicles: Vehicle[]): CrewMix | undefined {
+  if (!p.vehicleId) return undefined;
+  return p.crewSent ?? vehicles.find((v) => v.id === p.vehicleId);
+}
+
+/** 各趟隨車人力合計：同一台車跑多趟只算一次（以最後一趟為準） */
+export function crewSumLine(ps: Patient[], vehicles: Vehicle[]): string {
+  const last = new Map<string, Patient>();
+  for (const p of [...ps].sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0))) if (p.vehicleId) last.set(p.vehicleId, p);
+  const sum: CrewMix = {};
+  for (const p of last.values()) for (const k of CREW_KINDS) sum[k] = (sum[k] ?? 0) + (tripCrew(p, vehicles)?.[k] ?? 0);
+  return crewLine(sum);
+}
+
+/** 車號後面的人力：（TP×1、T2×1、義消/役男×1）；沒登錄就不寫 */
+function crewTag(p: Patient, vehicles: Vehicle[]): string {
+  const t = crewLine(tripCrew(p, vehicles));
+  return t ? `（${t}）` : '';
+}
+
 /** 確認發車後分享（LINE）：車輛、醫院、ETA、每位傷患的檢傷與精簡傷勢 */
 export function dispatchShareText(ps: Patient[], vehicles: Vehicle[], incident?: Pick<Incident, 'name' | 'date' | 'drill'> & Partial<Pick<Incident, 'hazmat'>>): string {
   if (!ps.length) return '';
@@ -217,7 +238,7 @@ export function dispatchShareText(ps: Patient[], vehicles: Vehicle[], incident?:
   const v = p0.vehicleId ? vehicles.find((x) => x.id === p0.vehicleId)?.name : p0.byDuty ? otherVehicleName(p0) : '';
   const h = p0.hospitalId ? HOSPITAL_BY_ID[p0.hospitalId]?.short : '未定醫院';
   const name = incident?.name?.trim();
-  const head = `${incident?.drill ? '【演練】' : ''}【發車】${name ? `${name}｜` : ''}${v ?? ''} ➔ ${h}${p0.arriveAt ? `｜ETA ${fmtClock(p0.arriveAt)}` : ''}${p0.sentAt ? `（${fmtClock(p0.sentAt)} 出發）` : ''}`;
+  const head = `${incident?.drill ? '【演練】' : ''}【發車】${name ? `${name}｜` : ''}${v ?? ''}${crewTag(p0, vehicles)} ➔ ${h}${p0.arriveAt ? `｜ETA ${fmtClock(p0.arriveAt)}` : ''}${p0.sentAt ? `（${fmtClock(p0.sentAt)} 出發）` : ''}`;
   const hz = hazmatText(incident?.hazmat);
   return [head, ...(hz ? [`• 化學物質：${hz}${incident?.hazmat?.tih ? '（TIH 吸入毒性）' : ''}`] : []), ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`)].join('\n');
 }
@@ -238,13 +259,14 @@ export function tripsShareText(trips: Patient[][], vehicles: Vehicle[], incident
   const name = incident.name?.trim();
   return [
     `${incident.drill ? '【演練】' : ''}【後送彙整】${name ? `${name}｜` : ''}${list.length} 趟 ${all.length} 人（${counts}）`,
+    ...(crewSumLine(all, vehicles) ? [`• 隨車人力合計：${crewSumLine(all, vehicles)}`] : []),
     ...(hz ? [`• 化學物質：${hz}${incident.hazmat?.tih ? '（TIH 吸入毒性）' : ''}`] : []),
     ...list.flatMap((ps, i) => {
       const p0 = ps[0];
       const v = p0.vehicleId ? vehicles.find((x) => x.id === p0.vehicleId)?.name : p0.byDuty ? otherVehicleName(p0) : '';
       const h = p0.hospitalId ? HOSPITAL_BY_ID[p0.hospitalId]?.short : '未定醫院';
       return [
-        `${i + 1}. ${v ?? ''} ➔ ${h}${p0.sentAt ? `｜${fmtClock(p0.sentAt)} 出發` : ''}${p0.arriveAt ? `｜ETA ${fmtClock(p0.arriveAt)}` : ''}`,
+        `${i + 1}. ${v ?? ''}${crewTag(p0, vehicles)} ➔ ${h}${p0.sentAt ? `｜${fmtClock(p0.sentAt)} 出發` : ''}${p0.arriveAt ? `｜ETA ${fmtClock(p0.arriveAt)}` : ''}`,
         ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`),
       ];
     }),
@@ -288,8 +310,11 @@ export function photoPanel(p: Patient, vehicles: Vehicle[], incident?: Pick<Inci
   };
 }
 
-/** 後送病患傷情初步報告：每位已後送病人的醫院、後送時間、由誰後送與傷情（依出發時間） */
-export function buildTransportReport(patients: Patient[], vehicles: Vehicle[]): string {
+/**
+ * 後送病患傷情初步報告：每位已後送病人的拍拍尺、醫院、後送時間、由誰後送（含隨車人力）與傷情（依出發時間）。
+ * 只寫傷情，不寫處置。唯讀者（view）看不到拍拍尺與傷情，也不提示「未掃」。
+ */
+export function buildTransportReport(patients: Patient[], vehicles: Vehicle[], view = false): string {
   const sent = patients
     .filter((p) => p.status === 'sent')
     .sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0) || a.seq - b.seq);
@@ -297,11 +322,15 @@ export function buildTransportReport(patients: Patient[], vehicles: Vehicle[]): 
   const lines = sent.map((p) => {
     const h = p.hospitalId ? HOSPITAL_BY_ID[p.hospitalId]?.short : '';
     const v = p.vehicleId ? vehicles.find((x) => x.id === p.vehicleId) : undefined;
-    const by = v ? v.name : p.byDuty ? otherVehicleName(p) : '—';
-    const inj = injuryText(p);
-    return `• ${p.label}｜${h || '未定醫院'}｜${p.sentAt ? fmtClock(p.sentAt) : '—'} ${by}後送${inj ? `｜${inj}` : ''}`;
+    const by = v ? `${v.name}${crewTag(p, vehicles)}` : p.byDuty ? otherVehicleName(p) : '—';
+    const inj = injuryText(p, false);
+    const no = p.personal?.patNo?.trim();
+    // 黑牌不使用拍拍尺，沒有就不提示
+    const tag = no ? `｜拍拍尺 ${no}` : view || p.color === 'K' ? '' : '｜拍拍尺未掃';
+    return `• ${p.label}${tag}｜${h || '未定醫院'}｜${p.sentAt ? fmtClock(p.sentAt) : '—'} ${by}後送${inj ? `｜${inj}` : ''}`;
   });
-  return ['【後送病患傷情初步報告】', ...lines].join('\n');
+  const sum = crewSumLine(sent, vehicles);
+  return ['【後送病患傷情初步報告】', ...(sum ? [`隨車人力合計：${sum}`] : []), ...lines].join('\n');
 }
 
 /** 案件結束：統整戰況（條列，沒有的不寫），可複製 */
@@ -371,7 +400,7 @@ export function buildSummary(
     ['自行離開', left.length ? `${left.length}（${left.map((p) => p.label).join('、')}）` : ''],
     ['未後送', waiting.length ? `${waiting.length}（${waiting.map((p) => p.label).join('、')}）` : ''],
     [N.K, black.length ? `${black.length}（${black.map((p) => `${p.label}${p.policeAt ? ` ${fmtClock(p.policeAt)} 移交${p.handoverTo ?? '警方'}` : ' 待移交'}${p.deathConfirmed ? '・死亡已確認' : ''}`).join('、')}）` : ''],
-    ['黑牌暫置區', black.length ? [incident.morgue?.location?.trim(), incident.morgue?.guard?.trim() && `看守 ${incident.morgue.guard.trim()}`].filter(Boolean).join('｜') : ''],
+    ['黑牌暫置區', black.length ? [morguePlace(incident), incident.morgue?.guard?.trim() && `看守 ${incident.morgue.guard.trim()}`].filter(Boolean).join('｜') : ''],
     ['檢傷升級為紅傷', upgraded.length ? `${upgraded.length} 位（${upgraded.join('、')}）` : ''],
     ['各院收治', perHospital.join('；')],
     ['救護車', trips.length ? `${trips.length} 台、共 ${vehicles.reduce((n, v) => n + v.trips, 0)} 趟（${trips.join('、')}）` : ''],

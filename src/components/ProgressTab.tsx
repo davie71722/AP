@@ -5,11 +5,12 @@ import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { effectiveTravel } from '../engine/plan';
 import { useTriage } from '../store/usePlan';
 import { useStore } from '../store/store';
-import { ETA_SOURCE_NAME, HOSPITAL_STATE_NAME, hospitalInfoState, hospitalState, injuryText, otherVehicleName, type Hospital, type Patient } from '../types';
+import { crewLine, ETA_SOURCE_NAME, HOSPITAL_STATE_NAME, hospitalInfoState, hospitalState, injuryText, otherVehicleName, type Hospital, type Patient } from '../types';
 import { clockAfter, PhotoActions, SentCounts, ShareButtons, Sheet } from './common';
 import { useSync } from '../sync/client';
 import { TravelButton } from './TravelButton';
-import { hospitalNotice, tripsShareText } from '../report/report';
+import { hospitalNotice, tripCrew, tripsShareText } from '../report/report';
+import { lacksPatNo, ScanButton } from './PatNo';
 import { TimeHelp } from './TimeHelp';
 import { tourniquets, TQ_NOTE } from '../engine/care';
 import { useStoredComposites } from './Photos';
@@ -24,6 +25,7 @@ export function ProgressTab() {
   const { names } = useTriage();
   const [showLoad, setShowLoad] = useState(false);
   const setState = useStore((s) => s.setHospitalState);
+  const [scanMsg, setScanMsg] = useState<Record<string, string>>({});
   const confirmHospital = useStore((s) => s.confirmHospital);
   const [openH, setOpenH] = useState<string | null>(null);
   const [openV, setOpenV] = useState<string | null>(null);
@@ -222,11 +224,22 @@ export function ProgressTab() {
                   </span>
                 ))}
                 <span className="muted small">
+                  {crewLine(tripCrew(t.ps[0], vehicles)) ? `${crewLine(tripCrew(t.ps[0], vehicles))}｜` : ''}
                   {t.ps[0].crewAtSent ? `隨車 ${t.ps[0].crewAtSent}＋傷患 ${t.ps.length}＝${t.ps[0].crewAtSent + t.ps.length} 人｜` : ''}出發 {clockAfter(t.sentAt, 0)}
                   {t.arriveAt ? `｜${arrived ? '已抵院' : `預估抵院 ${clockAfter(t.arriveAt, 0)}`}` : ''}
                   {t.arriveAt && t.ps[0].etaSource ? `（${ETA_SOURCE_NAME[t.ps[0].etaSource]}）` : ''}
                 </span>
               </div>
+              {!sel && !viewOnly && t.ps.some(lacksPatNo) && (
+                <div className="rescan">
+                  {t.ps.filter(lacksPatNo).map((p) => (
+                    <ScanButton key={p.id} p={p} className="sm warn" onMsg={(m) => setScanMsg((x) => ({ ...x, [t.key]: m }))}>
+                      📷 補掃拍拍尺：{p.label}
+                    </ScanButton>
+                  ))}
+                  {scanMsg[t.key] && <span className="small warn-line">{scanMsg[t.key]}</span>}
+                </div>
+              )}
               {t.ps[0].corrected && (
                 <div className="small corrected">
                   ✎ 已更正 {clockAfter(t.ps[0].corrected.at, 0)}｜原為 {t.ps[0].corrected.from}｜{t.ps[0].corrected.reason}

@@ -7,7 +7,7 @@ import { effectiveCap, effectiveTravel } from '../engine/plan';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
 import { manualFactor, sourceEtaMin, useStore } from '../store/store';
 import { usePlan, useRules, useTriage } from '../store/usePlan';
-import { holdUnlocked, injuryAtOf, otherVehicleName, parseAge, patNoDuplicates, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
+import { CREW_NAME, crewTotal, holdUnlocked, injuryAtOf, otherVehicleName, parseAge, patNoDuplicates, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
 import { DoubleTapButton, Sheet, Stepper, clockAfter } from './common';
 import { fmtClock } from '../engine/actions';
 import { KeyFlags, TraumaPicker, TraumaWarnings } from './TraumaPicker';
@@ -15,7 +15,7 @@ import { DRUG_RULE_NOTE, traumaWarnings } from '../data/traumaRules';
 import { keyFlags } from '../data/trauma';
 import { PhotoSection } from './Photos';
 import { lastAssessed, reassessDue, tourniquets, TQ_ALERT_MIN, TQ_NOTE, TQ_WARN_MIN } from '../engine/care';
-import { decodeQrFromFile, patNoFromQr } from './qr';
+import { ScanButton } from './PatNo';
 
 export function InputTab() {
   const patients = useStore((s) => s.patients);
@@ -476,7 +476,7 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
 
 /** 人力：EMTP（高級）、EMT-2（中級） */
 export function crewText(v: Vehicle): string {
-  return `EMTP ${v.emtp ?? 0}｜EMT-2 ${v.emt2 ?? 0}`;
+  return `EMTP ${v.emtp ?? 0}｜EMT-2 ${v.emt2 ?? 0}${v.aux ? `｜${CREW_NAME.aux} ${v.aux}` : ''}`;
 }
 
 export function vehicleCountdown(v: Vehicle, now: number): string {
@@ -575,11 +575,20 @@ export function VehicleSheet({ id, onClose }: { id: string; onClose: () => void 
         <span>EMT-2（中級）</span>
         <Stepper min={0} max={6} value={v.emt2 ?? 0} onChange={(n) => adjustCrew(v.id, 'emt2', n - (v.emt2 ?? 0))} format={(n) => `${n}人`} />
       </div>
+      <div className="setrow">
+        <span>義消／役男</span>
+        <Stepper min={0} max={6} value={v.aux ?? 0} onChange={(n) => adjustCrew(v.id, 'aux', n - (v.aux ?? 0))} format={(n) => `${n}人`} />
+      </div>
       <p className="muted small" style={{ margin: '2px 0 6px' }}>
-        隨車 {(v.emtp ?? 0) + (v.emt2 ?? 0)} 人；載運以出發當下人數計算，連同傷患核定 5 人
+        隨車 {crewTotal(v)} 人；載運以出發當下人數計算，連同傷患核定 5 人
       </p>
-      {v.status === 'standby' && (v.emtp ?? 0) + (v.emt2 ?? 0) >= 2 && (
+      {v.status === 'standby' && crewTotal(v) >= 2 && (
         <div className="grid g2">
+          {(v.aux ?? 0) > 0 && (
+            <button className="btn sm" onClick={act(() => leaveHelper(v.id, 'aux'))}>
+              留 1 名 義消/役男 協助現場
+            </button>
+          )}
           {(v.emt2 ?? 0) > 0 && (
             <button className="btn sm" onClick={act(() => leaveHelper(v.id, 'emt2'))}>
               留 1 名 EMT-2 協助現場
@@ -687,26 +696,10 @@ function PatNoField({ p }: { p: Patient }) {
   // R2：同一拍拍尺號碼綁到其他病人時提醒核對（不自動合併）
   const dup = patNoDuplicates(patients, p);
   const [msg, setMsg] = useState('');
-  const [busy, setBusy] = useState(false);
-  const scan = async (f: File | undefined) => {
-    if (!f) return;
-    setBusy(true);
-    setMsg('');
-    try {
-      const text = await decodeQrFromFile(f);
-      if (!text) return setMsg('讀不到 QR Code，請靠近一點、對準再拍，或直接輸入號碼');
-      setPersonal(p.id, { patNo: patNoFromQr(text) });
-      setMsg(`✔ 已帶入（QR 內容：${text.slice(0, 40)}）`);
-    } catch {
-      setMsg('照片讀取失敗');
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <>
       <h3>
-        拍拍尺號碼 <span className="muted small">隨發車分享</span>
+        拍拍尺號碼 <span className="muted small">出發前要掃｜隨發車分享</span>
       </h3>
       <div className="patno">
         <input
@@ -714,19 +707,9 @@ function PatNoField({ p }: { p: Patient }) {
           placeholder="輸入或掃描"
           onChange={(e) => setPersonal(p.id, { patNo: e.target.value.slice(0, 30) })}
         />
-        <label className={`btn sm ${busy ? 'dim' : ''}`}>
-          {busy ? '讀取中…' : '📷 掃 QR'}
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            onChange={(e) => {
-              void scan(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-        </label>
+        <ScanButton p={p} onMsg={(m, text) => setMsg(m || (text ? `✔ 已帶入（QR 內容：${text.slice(0, 40)}）` : ''))}>
+          📷 掃 QR
+        </ScanButton>
       </div>
       {dup.length > 0 && <p className="warn-line small-line" style={{ marginTop: 6 }}>⚠ 拍拍尺號碼與 {dup.join('、')} 重複，請核對是否為同一人或登錄錯誤</p>}
       {msg && <p className="small" style={{ margin: '4px 0 0', color: msg.startsWith('✔') ? 'var(--green)' : 'var(--orange)' }}>{msg}</p>}

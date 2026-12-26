@@ -241,7 +241,7 @@ const BURN = ['r-burn', 'y-burn', 'g-burn'];
 
 const TIER: Record<string, number> = { r: 0, y: 1, g: 2 };
 
-export function narrative(trauma: TraumaEntry[] | undefined, wounds: Wound[] = [], note?: string, color?: Color): string {
+export function narrative(trauma: TraumaEntry[] | undefined, wounds: Wound[] = [], note?: string, color?: Color, withActs = true): string {
   // 嚴重度高者先寫（紅牌傷勢 → 黃 → 綠）
   const t = [...(trauma ?? [])].sort((a, b) => (TIER[a.id[0]] ?? 9) - (TIER[b.id[0]] ?? 9));
   // 人形圖傷口與四肢傷勢重複時合併（如「右上肢骨折脫臼」＋「右前臂閉鎖性骨折」→「右前臂閉鎖性骨折」）
@@ -291,7 +291,7 @@ export function narrative(trauma: TraumaEntry[] | undefined, wounds: Wound[] = [
       const v = tq ? `已上止血帶[${sidePrefix(x)}](${tq[1]})` : a;
       if (!acts.includes(v)) acts.push(v);
     }
-  const proc = procedurePhrase(acts);
+  const proc = withActs ? procedurePhrase(acts) : '';
   let s = injuries.join('、');
   if (proc) s = s ? `${s}；處置予${proc}` : `處置予${proc}`;
   if (s) s += '。';

@@ -1,5 +1,6 @@
 // 共用：開瀏覽器、進系統、建演練案件、加車、加傷患
 const { chromium, devices } = require('playwright');
+const QR = require('qrcode');
 const URL = process.env.APP_URL || 'http://localhost:4177/';
 const SIZES = {
   se: { ...devices['iPhone SE'] }, i13: { ...devices['iPhone 13'] },
@@ -26,12 +27,17 @@ async function open(size = 'i13', { name = '王大維', routes = true, onSync } 
     enter: async (query = '') => { await pg.goto(URL + query); await pg.locator('.consent-field input').waitFor(); await pg.locator('.consent-field input').fill(name); await pg.locator('.consent-check input').check(); await click('.consent-actions .btn.go'); },
     startCase: async () => { await h.enter(); await pg.locator('.case-setup input').first().fill('測試案件'); await click('.case-mode .btn:has-text("演練")'); await click(pg.getByText(/鄉鎮／國道/)); await click('.btn:has-text("國1 竹北－新竹")'); await pg.waitForTimeout(700); await click(pg.getByText('確認事件 ➔')); await pg.waitForTimeout(150); },
     car: async (unitIdx, crews) => { await click('.vehicle-add, button:has-text("＋救護車")'); await click('.sheet .grid.g3 .btn', unitIdx); for (let i = 0; i < crews.length; i++) await click('.sheet .grid.g4 .btn', i);
-      for (let i = 0; i < crews.length; i++) for (let k = 0; k < 2; k++) for (let n = 0; n < crews[i][k]; n++) await pg.locator('.crew-card').nth(i).locator('.setrow').nth(k).locator('button').last().click();
+      for (let i = 0; i < crews.length; i++) for (let k = 0; k < 3; k++) for (let n = 0; n < (crews[i][k] ?? 0); n++) await pg.locator('.crew-card').nth(i).locator('.setrow').nth(k).locator('button').last().click();
       await click('.sheet .btn.go.full'); await click('.sheet-actions .btn'); await pg.waitForTimeout(80); },
     triage: async (r = 0, y = 0, g = 0, k = 0) => { for (let i = 0; i < r; i++) await click('.triage-btn.R.abcd', i % 4); for (let i = 0; i < y; i++) await click('.triage-btn.Y'); for (let i = 0; i < g; i++) await click('.triage-btn.G'); for (let i = 0; i < k; i++) await click('.triage-btn.K'); await pg.waitForTimeout(80); },
     tab: async (t) => { await click(`.tabbar button:has-text("${t}")`); await pg.waitForTimeout(120); },
     pick: async (label) => { await click(pg.locator('.ptags .ptag', { hasText: label }).first()); await pg.waitForTimeout(120); },
+    /** 掃拍拍尺：用真的 QR 圖片餵給目前的掃描鈕；不給號碼就依序產生 */
+    scan: async (no = `PP-${++tagNo}`, sel) => { const root = sel ?? (await pg.locator('.dispatch-bar .scan-ask').count() ? '.dispatch-bar .scan-ask' : '.go-foot .scan-ask'); await pg.locator(`${root} .scan-btn input`).first().setInputFiles({ name: 'q.png', mimeType: 'image/png', buffer: await QR.toBuffer(no, { width: 400, margin: 4 }) }); await pg.waitForTimeout(350); return no; },
+    /** 把已選的傷患都掃完 */
+    scanAll: async () => { for (let i = 0; i < 12 && await pg.locator('.scan-ask').count(); i++) await h.scan(); },
     close: () => b.close() };
+  let tagNo = 100;
   return h;
 }
 /** 模擬伺服器的共享房間（與 gas/Code.gs 的 sync_ 相同規則），給多支手機測同步用 */

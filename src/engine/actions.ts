@@ -1,6 +1,6 @@
 import { crewOf } from './loading';
 // 「確認出發」等改變真實狀態的動作（規格書 6.4），以純函式實作便於測試。
-import type { HospitalRuntime, LogEntry, Patient, Settings, Vehicle, VehicleStatus } from '../types';
+import type { CrewMix, HospitalRuntime, LogEntry, Patient, Settings, Vehicle, VehicleStatus } from '../types';
 import { HOSPITAL_BY_ID } from '../data/hospitals';
 import type { CombinedRules } from './rules';
 import { vehicleNeedsDecon, type Suggestion } from './plan';
@@ -16,6 +16,9 @@ export function fmtClock(ts: number): string {
   const d = new Date(ts);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
+
+/** 車上目前的人力組成（出發時存進這一趟） */
+const crewMix = (v: Vehicle): CrewMix => ({ emtp: v.emtp ?? 0, emt2: v.emt2 ?? 0, aux: v.aux ?? 0 });
 
 export function confirmDispatch(
   s: DomainState,
@@ -42,6 +45,7 @@ export function confirmDispatch(
           arriveAt: now + (settings.loadMin + sug.goMin) * 60000,
           // 座位以出發當下的隨車人數計算
           crewAtSent: crewOf(vehicle),
+          crewSent: crewMix(vehicle),
           history: [...p.history, { at: now, action: `確認出發：${vehicle.name} ➔ ${h.short}` }],
         }
       : p,
@@ -297,6 +301,8 @@ export function correctTrip(
           ...p,
           hospitalId: newHid,
           vehicleId: newV?.id ?? p.vehicleId,
+          // 換車：隨車人力改為新車的
+          ...(newV && newV.id !== oldV?.id ? { crewAtSent: crewOf(newV), crewSent: crewMix(newV) } : {}),
           arriveAt: change.arriveAt ?? p.arriveAt,
           // 醫院或車改了，先前分享的內容已不正確：改回未分享，提醒重新通報
           sharedAt: undefined,

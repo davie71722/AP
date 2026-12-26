@@ -29,7 +29,7 @@ const contrast = (e) => { const p = (c) => c.match(/[\d.]+/g).map(Number); const
   c.ok('圖4 自行離開後不在待送', !(await p.locator('.ptags').first().innerText()).includes('綠1'));
   // 出發不跳分享
   await p.evaluate(() => { window.__n = 0; navigator.share = async () => { window.__n++; }; });
-  const go = async () => { await p.locator(size === 'pc' ? '.go-inline' : '.db-go').click(); await p.waitForTimeout(150); await p.locator('.just-sent h2 .btn').click(); };
+  const go = async () => { await h.scanAll(); await p.locator(size === 'pc' ? '.go-inline' : '.db-go').click(); await p.waitForTimeout(150); await p.locator('.just-sent h2 .btn').click(); };
   await h.pick('紅1'); await go(); await h.pick('黃1'); await go(); c.ok('圖3 出發不再跳分享', (await p.evaluate(() => window.__n)) === 0);
   await h.tab('送醫進度'); c.ok('圖3 每趟標未分享、可多趟分享', (await p.locator('.share-chip').count()) === 2 && (await p.locator('.btn', { hasText: '多趟分享' }).count()) === 1);
   // 更正車趟

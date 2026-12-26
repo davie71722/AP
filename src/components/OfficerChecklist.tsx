@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useStore } from '../store/store';
 import { useSync } from '../sync/client';
-import { hazmatText } from '../types';
+import { hazmatText, morguePlace } from '../types';
 import { hazardZones, pointsAtRisk } from '../engine/hazmatZone';
 
 interface Item {
@@ -38,10 +38,10 @@ export function OfficerChecklist() {
           } as Item,
         ]
       : []),
-    { id: 'count', label: '與檢傷官核對傷患總數' },
+    { id: 'count', label: '與醫療官核對傷患總數' },
     { id: 'hospital', label: '聯絡收治醫院確認量能', auto: Object.values(runtime).some((r) => r.confirmedAt), how: '送醫進度 → 醫院負荷 → 已聯絡' },
-    { id: 'notice', label: '依提示完成通報（衛生局／EOC）', how: '現場上方「待通報」' },
-    { id: 'morgue', label: '指定黑牌暫置區與看守人員', auto: blacks === 0 ? 'na' : !!(incident.morgue?.location?.trim() && incident.morgue?.guard?.trim()), how: '黑牌區' },
+    { id: 'notice', label: '依提示向指揮官通報', how: '現場上方「待通報」' },
+    { id: 'morgue', label: '指定黑牌暫置區與看守人員', auto: blacks === 0 ? 'na' : !!(morguePlace(incident) && incident.morgue?.guard?.trim()), how: '事件頁設大體安置區、黑牌區填看守人員' },
     { id: 'handover', label: '多人協作時產生交接 QR', auto: room ? true : undefined, how: '回報 → 交接' },
     { id: 'end', label: '全部後送完成後按「案件結束」', auto: !!incident.endAt, how: '回報' },
   ];

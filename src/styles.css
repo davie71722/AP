@@ -1307,3 +1307,19 @@ html[data-size='xl'] .db-go { min-height: 4rem; }
 .pf.bad > span { color: var(--red-t); font-weight: 900; }
 .pf.bad input { border-color: var(--red); background: var(--red-d); }
 .personal .age-err { margin: 0; }
+
+/* 拍拍尺：派車面板每人一列、出發鈕位置的掃描鈕、送醫進度補掃 */
+.scan-btn { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.patno-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 4px 4px 4px 10px; border-radius: 10px; background: var(--warn-bg); color: var(--orange); font-weight: 800; }
+.patno-line .scan-btn { margin-left: auto; }
+.patno-line.ok { background: transparent; color: var(--green-t); }
+.patno-line b { color: var(--text); overflow-wrap: anywhere; }
+.patno-line .dup { flex-basis: 100%; margin: 0; }
+.scan-ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(5.5rem, auto); gap: 6px; }
+.scan-ask .scan-msg { grid-column: 1 / -1; }
+.scan-ask .skip-tag { margin: 0; max-width: 7.5rem; }
+.nb { white-space: nowrap; }
+.car-head .btn { white-space: nowrap; flex-shrink: 0; }
+.rescan { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.no-tag { margin: 0 0 6px; }
+.morgue-place { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--green-t); font-weight: 800; }

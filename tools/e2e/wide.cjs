@@ -14,7 +14,7 @@ const { open, checks } = require('./lib.cjs');
     await h.pick('黃1'); const w = await inView();
     c.ok('紅黃同車：不用捲動就看到原因，出發停用', (await pg.locator('.go-foot .db-msg').innerText()).includes('同車') && (await pg.locator('.go-inline').isDisabled()) && w.bottom <= w.limit, JSON.stringify(w));
     await h.pick('黃1');
-    await pg.locator('.go-inline').click(); await pg.waitForTimeout(200);
+    await h.scanAll(); await pg.locator('.go-inline').click(); await pg.waitForTimeout(200);
     c.ok('可以出發', (await pg.locator('.just-sent').count()) === 1);
     bad += c.end(h.errs); await h.close();
   }

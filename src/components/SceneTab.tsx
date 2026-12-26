@@ -11,7 +11,9 @@ import { commitOpenEdits, manualFactor, sourceEtaMin, useStore } from '../store/
 import { useRules, useTriage } from '../store/usePlan';
 import { useSync } from '../sync/client';
 import { reassessDue } from '../engine/care';
-import { dispatchOrder, HOLD_RELEASE_AT, OTHER_VEHICLES, holdUnlocked, injuryAtOf, injuryText, standbyMin, type Patient, type Vehicle } from '../types';
+import { CREW_NAME, crewShort, crewTotal, dispatchOrder, emtHelpers, HOLD_RELEASE_AT, OTHER_VEHICLES, holdUnlocked, injuryAtOf, injuryText, patNoDuplicates, spareCrewKind, standbyMin, type CrewKind, type Patient, type Vehicle } from '../types';
+import { googleMapsUrl } from '../data/geo';
+import { lacksPatNo, PatNoLine, ScanButton } from './PatNo';
 import { dispatchShareText, headcountText } from '../report/report';
 import { keyFlags } from '../data/trauma';
 import { KeyFlags, TraumaWarnings } from './TraumaPicker';
@@ -171,6 +173,9 @@ function SceneBody() {
           </h2>
           <SceneCapacityLine />
           {trapped.length > 0 && <p className="warn-line trap">⛓ 受困中：{trapped.map((p) => p.label).join('、')}</p>}
+          {!viewOnly && waiting.some(lacksPatNo) && (
+            <p className="muted small no-tag">📷 拍拍尺未掃 {waiting.filter(lacksPatNo).length} 位：點傷患就能掃，出發前要掃完</p>
+          )}
           {overdue.length > 0 && (
             <p className="warn-line small-line">⏱ 紅傷待送逾 10 分：{overdue.map((x) => `${x.p.label} ${x.min}′`).join('、')}</p>
           )}
@@ -334,7 +339,7 @@ function SceneCapacityLine() {
   const viewOnly = useSync((s) => s.role === 'view');
   const waiting = patients.filter((p) => p.status === 'waiting' && p.color !== 'K');
   if (!waiting.length || !vehicles.length) return null;
-  const cap = sceneCapacity(patients, vehicles, now, expected, helpers.length);
+  const cap = sceneCapacity(patients, vehicles, now, expected, emtHelpers(helpers));
   // 三人以上的車在現場待命、照顧人力不足：建議留 1 人協助
   const three = cap.staff < cap.staffNeed ? vehicles.filter((v) => v.status === 'standby' && crewOf(v) >= 3) : [];
   const greenWaiting = waiting.some((p) => p.color === 'G');
@@ -373,10 +378,11 @@ function VehicleBar() {
   const active = vehicles.filter((v) => v.status !== 'offline');
   const tp = active.reduce((n, v) => n + (v.emtp ?? 0), 0);
   const t2 = active.reduce((n, v) => n + (v.emt2 ?? 0), 0);
+  const aux = active.reduce((n, v) => n + (v.aux ?? 0), 0);
   return (
     <section className="section">
-      <h2>
-        救護車 <span className="muted small">{vehicles.length} 台｜TP {tp}｜T2 {t2}</span>
+      <h2 className="car-head">
+        <span className="nb">救護車</span> <span className="muted small">{vehicles.length} 台｜TP {tp}｜T2 {t2}{aux > 0 && <>｜<span className="nb">義消/役男 {aux}</span></>}</span>
         <span className="spacer" />
         {!viewOnly && (
           <button className="btn sm primary" onClick={() => setAdding(true)}>
@@ -415,7 +421,7 @@ function HelperRow() {
         const alt = home ?? vehicles.find((v) => v.status === 'standby');
         return (
           <span key={h.id} className="helper-chip">
-            {h.kind === 'emtp' ? 'EMTP' : 'EMT-2'}（{h.fromName}）
+            {CREW_NAME[h.kind]}（{h.fromName}）
             {!viewOnly && alt && (
               <button className="btn sm" onClick={() => returnHelper(h.id, alt.id)}>
                 歸隊{alt.id === h.fromId ? '' : ` ${alt.name}`}
@@ -442,8 +448,15 @@ function vehicleRowOrder(vehicles: Vehicle[]): Vehicle[] {
   return [...first, ...rest];
 }
 
-function crew(v: Vehicle) {
-  return `${v.emtp ? `TP${v.emtp > 1 ? '×' + v.emtp : ''}` : ''}${v.emtp && v.emt2 ? '＋' : ''}${v.emt2 ? `T2${v.emt2 > 1 ? '×' + v.emt2 : ''}` : ''}` || '—';
+/** 人力短寫：換行只斷在「＋」，不把「義消/役男」拆成兩半 */
+function CrewText({ v }: { v: Vehicle }) {
+  return (
+    <>
+      {crewShort(v).split('＋').map((x, i) => (
+        <span key={x} className="nb">{i ? '＋' : ''}{x}</span>
+      ))}
+    </>
+  );
 }
 
 function vehicleState(v: Vehicle, now: number): { text: string; cls: string } {
@@ -465,11 +478,15 @@ function VehicleChip({ v, onClick }: { v: Vehicle; onClick: () => void }) {
   return (
     <button className={`vchip ${st.cls}`} onClick={onClick}>
       <b>{v.name}</b>
-      <span>{crew(v)}</span>
+      <span><CrewText v={v} /></span>
       <span className="st">{st.text}</span>
     </button>
   );
 }
+
+interface CrewDraft { tp: number; t2: number; aux: number }
+const NO_CREW: CrewDraft = { tp: 0, t2: 0, aux: 0 };
+const draftTotal = (c: CrewDraft) => c.tp + c.t2 + c.aux;
 
 function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   const add = useStore((s) => s.addVehicle);
@@ -479,7 +496,7 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   const factor = useStore((s) => manualFactor(s.incident.settings));
   const [unit, setUnit] = useState<string | null>(null);
   // 同一分隊一次來多台：車號可複選，每台各自設人力
-  const [crews, setCrews] = useState<Record<number, { tp: number; t2: number }>>({});
+  const [crews, setCrews] = useState<Record<number, CrewDraft>>({});
   const [saved, setSaved] = useState<string[]>([]);
 
   const isSupport = !!unit && SUPPORT_SOURCES.some((s) => s.name === unit);
@@ -487,7 +504,7 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   const nums = isSupport ? [1, 2, 3, 4] : [91, 92, 93];
   const taken = (n: number) => vehicles.some((v) => v.name === `${prefix}${n}`);
   const picked = Object.keys(crews).map(Number).sort((a, b) => a - b);
-  const ready = picked.filter((n) => crews[n].tp + crews[n].t2 > 0);
+  const ready = picked.filter((n) => draftTotal(crews[n]) > 0);
   const near = loc
     ? FIRE_UNITS.map((u) => ({ u, eta: sourceEtaMin(u.name, loc, travel, factor)?.min ?? 99 }))
         .sort((a, b) => Number(b.u.name === loc.unit) - Number(a.u.name === loc.unit) || a.eta - b.eta)
@@ -502,30 +519,30 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
     const first = (sup ? [1, 2, 3, 4] : [91, 92, 93]).find((n) => !vehicles.some((v) => v.name === `${pre}${n}`)) ?? null;
     setUnit(name);
     setAuto(first);
-    setCrews(first === null ? {} : { [first]: { tp: 0, t2: 0 } });
+    setCrews(first === null ? {} : { [first]: { ...NO_CREW } });
   };
   /** 點車號：加入或移除；新加入的沿用上一台的人力設定，連續登錄比較快 */
   const toggleNum = (n: number) => {
-    const soft = auto !== null && auto !== n && crews[auto] && crews[auto].tp + crews[auto].t2 === 0;
+    const soft = auto !== null && auto !== n && crews[auto] && draftTotal(crews[auto]) === 0;
     setAuto(null);
     // 系統先選好的車號，第一下點它視為確認，不要反而取消
     if (auto === n) return;
-    if (soft) return setCrews({ [n]: { tp: 0, t2: 0 } });
+    if (soft) return setCrews({ [n]: { ...NO_CREW } });
     setCrews((c) => {
       if (c[n]) { const { [n]: _drop, ...rest } = c; return rest; }
       const prev = Object.values(c).at(-1);
-      return { ...c, [n]: { tp: prev?.tp ?? 0, t2: prev?.t2 ?? 0 } };
+      return { ...c, [n]: { ...NO_CREW, ...prev } };
     });
   };
-  const setCrew = (n: number, k: 'tp' | 't2', v: number) =>
+  const setCrew = (n: number, k: keyof CrewDraft, v: number) =>
     setCrews((c) => ({ ...c, [n]: { ...c[n], [k]: v } }));
 
   const save = () => {
     if (!unit || !ready.length) return;
     const names: string[] = [];
     for (const n of ready) {
-      add(unit, n, crews[n].tp, crews[n].t2);
-      names.push(`${prefix}${n} ${crew({ emtp: crews[n].tp, emt2: crews[n].t2 } as Vehicle)}`);
+      add(unit, n, crews[n].tp, crews[n].t2, crews[n].aux);
+      names.push(`${prefix}${n} ${crewShort({ emtp: crews[n].tp, emt2: crews[n].t2, aux: crews[n].aux })}`);
     }
     // 已按「存入」就是確定要留下：清掉還原點，之後按返回不會把車倒回去
     commitOpenEdits();
@@ -587,7 +604,7 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
             <div key={n} className="crew-card">
               <div className="crew-head">
                 <b>{prefix}{n}</b>
-                {crews[n].tp + crews[n].t2 === 0 && <span className="warn-line small-line" style={{ margin: 0 }}>請設人力</span>}
+                {draftTotal(crews[n]) === 0 && <span className="warn-line small-line" style={{ margin: 0 }}>請設人力</span>}
               </div>
               <div className="setrow">
                 <span>TP（高級）</span>
@@ -596,6 +613,10 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
               <div className="setrow">
                 <span>T2（中級）</span>
                 <Stepper min={0} max={6} value={crews[n].t2} onChange={(v) => setCrew(n, 't2', v)} format={(x) => `${x}人`} />
+              </div>
+              <div className="setrow">
+                <span>義消／役男</span>
+                <Stepper min={0} max={6} value={crews[n].aux} onChange={(v) => setCrew(n, 'aux', v)} format={(x) => `${x}人`} />
               </div>
             </div>
           ))}
@@ -616,18 +637,21 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
 /** 黑牌區（黑牌不等於法定死亡）：獨立計數、移交對象與時間、死亡確認、暫置區位置與看守人員 */
 function MorgueSection({ onDispatch }: { onDispatch: (id: string) => void }) {
   const patients = useStore((s) => s.patients);
-  const morgue = useStore((s) => s.incident.morgue ?? {});
+  const incident = useStore((s) => s.incident);
+  const morgue = incident.morgue ?? {};
+  const point = incident.points?.morgue;
+  const setPointNote = useStore((s) => s.setPointNote);
+  const logPointNote = useStore((s) => s.logPointNote);
   const setMorgue = useStore((s) => s.setMorgue);
   const logMorgue = useStore((s) => s.logMorgue);
   const setPolice = useStore((s) => s.setPolice);
   const setDeath = useStore((s) => s.setDeathConfirmed);
   const viewOnly = useSync((s) => s.role === 'view');
-  const hasArea = useStore((s) => !!s.incident.points?.morgue);
   const setTab = useStore((s) => s.setTab);
   const ks = patients.filter((p) => p.color === 'K');
   if (!ks.length) return null;
   // 先在動線設了「大體安置區」才展開黑牌區，平常不佔版面
-  if (!hasArea)
+  if (!point)
     return (
       <section className="section morgue warn">
         <h2>
@@ -647,14 +671,19 @@ function MorgueSection({ onDispatch }: { onDispatch: (id: string) => void }) {
         黑牌區 <span className="muted small">{ks.length} 位｜待移交 {ks.length - handed}｜已移交 {handed}</span>
       </h2>
       {noGuard && <p className="warn-line">⚠ 尚未指定看守人員，避免成為無人管理的死角</p>}
-      {!morgue.location?.trim() && <p className="warn-line">⚠ 尚未記錄暫置區位置</p>}
+      <div className="morgue-place">
+        <span>✔ 大體安置區已設定</span>
+        <a className="btn sm" href={googleMapsUrl(point.lat, point.lng)} target="_blank" rel="noreferrer">
+          導航
+        </a>
+      </div>
       <div className="morgue-inputs">
         <input
-          value={morgue.location ?? ''}
-          placeholder="暫置區位置（例：收費站南側空地）"
+          value={point.note ?? morgue.location ?? ''}
+          placeholder="位置說明，可不填（例：收費站南側空地）"
           disabled={viewOnly}
-          onChange={(e) => setMorgue({ location: e.target.value.slice(0, 60) })}
-          onBlur={logMorgue}
+          onChange={(e) => setPointNote('morgue', e.target.value)}
+          onBlur={() => logPointNote('morgue')}
         />
         <input
           value={morgue.guard ?? ''}
@@ -760,6 +789,9 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
   const [hospitalId, setHospitalId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [edit, setEdit] = useState<string | null>(null);
+  // 拍拍尺：出發前要掃；真的掃不到可確認後先出發，之後在「送醫進度」補掃
+  const [tagSkip, setTagSkip] = useState<string[]>([]);
+  const [scanMsg, setScanMsg] = useState('');
 
   const chosen = patients.filter((p) => ids.includes(p.id));
   // 新竹縣市醫院優先出現（轄區在地常送的外縣市醫院視同在地）
@@ -810,7 +842,6 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
     return m !== null && m > 0 ? `待命 ${m} 分` : '待命';
   };
   // 選車鈕上直接看得到人力組成，避免紅傷誤派給沒有 EMTP 的車
-  const vCrew = (v: Vehicle) => crew(v);
   // 出發時直接分享：預先準備好文字與合成照片（含醫院、出發時間、ETA）
   const minute = Math.floor(now / 60000) * 60000;
   const goMin = ranking.find((r) => r.hospitalId === hid)?.goMin ?? 0;
@@ -828,7 +859,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
   // 真實事件出發時只自動分享文字；病患照片須手動並再確認（D11）。演練不變。
   const realEvent = incident.drill === false;
   const shareFiles = usePreparedComposites(settings.autoShare && !realEvent ? predicted : [], vehicles);
-  const cap = sceneCapacity(patients, vehicles, now, incident.expected, incident.helpers?.length ?? 0);
+  const cap = sceneCapacity(patients, vehicles, now, incident.expected, emtHelpers(incident.helpers));
   // 上車規則（紅黃不同車、紅傷最多加 1 名綠傷）；座位：隨車人員＋傷患核定 5 人，第 6 人須確認
   const setLeft = useStore((st) => st.setLeft);
   const leaveHelper = useStore((st) => st.leaveHelper);
@@ -843,12 +874,14 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
     const v = vehicles.find((x) => x.id === vid);
     if (!v || chosen.some((p) => p.color === 'R')) return '';
     const rest = patients.filter((p) => !ids.includes(p.id));
-    const after = sceneCapacity(rest, vehicles.filter((x) => x.id !== v.id), now, incident.expected, incident.helpers?.length ?? 0);
+    const after = sceneCapacity(rest, vehicles.filter((x) => x.id !== v.id), now, incident.expected, emtHelpers(incident.helpers));
     return after.staff < after.staffNeed
       ? `派走 ${v.name} 後，現場救護員剩 ${after.staff} 名、照顧需要約 ${Math.ceil(after.staffNeed)} 名：建議這台先留在現場協助照顧`
       : '';
   })();
   // 能不能出發，以及不能的原因：面板與底部列共用同一組判斷
+  const noTag = chosen.filter(lacksPatNo);
+  const needTag = noTag.filter((p) => !tagSkip.includes(p.id));
   const blockReason =
     trappedSel.length > 0 ? `受困中不能派：${trappedSel.map((p) => p.label).join('、')}`
     : loadErr ? loadErr
@@ -856,31 +889,55 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
     : !otherKind && !vid ? '尚未選車'
     : otherKind && !fitOk ? '請先勾選：可自行乘坐、無需醫護隨車'
     : !hid ? '尚未選醫院'
+    : needTag.length ? `請先掃拍拍尺：${needTag.map((p) => p.label).join('、')}`
     : seat === 'sixth' && sixthOk !== sixthKey ? `已超過核定 ${SEAT_LIMIT} 人，需確認加入第 6 人`
     : '';
   const canGo = !blockReason;
   // 只差「確認第 6 人」：底部列直接給確認鈕，不用回面板找
+  const askTag = blockReason.startsWith('請先掃拍拍尺');
+  const dupTag = chosen.map((p) => [p, patNoDuplicates(patients, p)] as const).filter(([, d]) => d.length).map(([p, d]) => `${p.label} 和 ${d.join('、')}`);
   const askSixth = seat === 'sixth' && sixthOk !== sixthKey && blockReason.startsWith('已超過核定');
-  // 隨車 3 人以上：可留 1 人在現場協助（先留 T2，讓車上保有 TP）；留下後可再歸隊
-  const spareKind: 'emt2' | 'emtp' | null =
-    seatV && seatV.status === 'standby' && (seatV.emtp ?? 0) + (seatV.emt2 ?? 0) >= 3 ? ((seatV.emt2 ?? 0) > 0 ? 'emt2' : 'emtp') : null;
+  // 隨車 3 人以上：可留 1 人在現場協助（先留義消／役男，再來 T2，讓車上保有救護員）；留下後可再歸隊
+  const spareKind: CrewKind | null = seatV && seatV.status === 'standby' && crewTotal(seatV) >= 3 ? spareCrewKind(seatV) : null;
   const leaveOne = () => {
     if (seatV && spareKind) leaveHelper(seatV.id, spareKind);
   };
   // 軟性警示：不擋，但要看得到
-  const softWarn = !otherKind && needTp && seatV && !(seatV.emtp ?? 0) ? `${seatV.name} 沒有 EMTP，這趟有紅傷` : '';
+  const softWarn = [
+    dupTag.length ? `拍拍尺號碼重複，請核對：${dupTag.join('；')}` : '',
+    !otherKind && needTp && seatV && !(seatV.emtp ?? 0) ? `${seatV.name} 沒有 EMTP，這趟有紅傷` : '',
+  ].filter(Boolean).join('｜');
   const goTail = hid && (otherKind || vid) ? `：${otherKind ?? vehicles.find((v) => v.id === vid)?.name} ➔ ${HOSPITAL_BY_ID[hid].short}` : '';
   const doDispatch = () => {
-    if (otherKind) otherTransport(ids, hid!, otherKind);
-    else dispatch(ids, vid!, hid!, { sixth: seat === 'sixth' && sixthOk === sixthKey });
+    if (otherKind) otherTransport(ids, hid!, otherKind, { noTag: noTag.length > 0 });
+    else dispatch(ids, vid!, hid!, { sixth: seat === 'sixth' && sixthOk === sixthKey, noTag: noTag.length > 0 });
     if (settings.autoShare && shareText) void systemShare(shareText, shareFiles).then((r) => r === 'opened' && markShared(ids, true));
     setVehicleId(null);
     setHospitalId(null);
     setOther(null);
     setFitOk(false);
     setSixthOk('');
+    setTagSkip([]);
+    setScanMsg('');
     onDone(ids);
   };
+  // 只差掃拍拍尺：出發鈕的位置直接換成掃描鈕（面板與手機底部列共用）
+  const scanAsk = (cls: string) => (
+    <div className="scan-ask">
+      {scanMsg && <div className="db-msg scan-msg">{scanMsg}</div>}
+      <ScanButton key={needTag[0].id} p={needTag[0]} className={`primary full ${cls}`} onMsg={setScanMsg}>
+        📷 掃拍拍尺：{needTag[0].label}
+        {needTag.length > 1 ? `（還有 ${needTag.length} 位）` : ''}
+      </ScanButton>
+      <DoubleTapButton
+        className="sm skip-tag"
+        armedText="再按一次：先出發"
+        onConfirm={() => (setTagSkip(chosen.map((p) => p.id)), setScanMsg(''))}
+      >
+        掃不到？
+      </DoubleTapButton>
+    </div>
+  );
   const travelSrc = useStore((s) => s.travel.source);
   const hosp = hid ? HOSPITAL_BY_ID[hid] : undefined;
   const crossCounty = !!hosp && hosp.county !== '新竹縣' && hosp.county !== '新竹市';
@@ -954,6 +1011,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
           <button className="btn sm" onClick={() => setEdit(p.id)}>
             傷勢
           </button>
+          <PatNoLine p={p} onMsg={setScanMsg} />
           {FEATURES.readyMark && (
           <button className={`btn sm ready-btn span-all ${p.readyAt ? 'on' : ''}`} onClick={() => setReady(p.id, !p.readyAt)}>
             {p.readyAt ? `🚑 處置完成，可後送（${fmtClock(p.readyAt)}）` : '處置中…（點一下：處置完成可後送）'}
@@ -980,7 +1038,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
             onClick={() => (setVehicleId(v.id), setOther(null))}
           >
             {v.name}
-            <span className={`vcrew ${needTp && !(v.emtp ?? 0) ? 'notp' : ''}`}>{vCrew(v)}</span>
+            <span className={`vcrew ${needTp && !(v.emtp ?? 0) ? 'notp' : ''}`}><CrewText v={v} /></span>
             {vSub(v) && <span className="muted"> {vSub(v)}</span>}
           </button>
         ))}
@@ -1066,7 +1124,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
             🧑‍🚒 {seatV.name} 隨車 {crewOf(seatV)} 人，可留 1 人在現場協助
           </span>
           <button className="btn sm" onClick={leaveOne}>
-            留 1 名 {spareKind === 'emt2' ? 'T2' : 'TP'}
+            留 1 名 {CREW_NAME[spareKind]}
           </button>
         </div>
       )}
@@ -1099,9 +1157,11 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
       )}
       {/* 寬螢幕：固定在面板底部，不能出發時寫出原因 */}
       <div className="go-foot">
-        {blockReason && <div className="db-msg">{askSixth ? '⚠' : '🚫'} {blockReason}</div>}
+        {blockReason && <div className="db-msg">{askSixth || askTag ? '⚠' : '🚫'} {blockReason}</div>}
         {!blockReason && softWarn && <div className="db-msg soft">⚠ {softWarn}</div>}
-        {askSixth ? (
+        {askTag ? (
+          scanAsk('go-inline')
+        ) : askSixth ? (
           <button className="btn warn full go-inline" onClick={() => setSixthOk(sixthKey)}>
             確定加入第 6 人
           </button>
@@ -1115,7 +1175,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
       <DispatchBar
         labels={chosen.map((p) => p.label)}
         vehicleName={otherKind ?? vehicles.find((v) => v.id === vid)?.name}
-        vehicleCrew={!otherKind && seatV ? vCrew(seatV) : undefined}
+        vehicleCrew={!otherKind && seatV ? crewShort(seatV) : undefined}
         hospital={hid ? `${HOSPITAL_BY_ID[hid].short} ${Math.round(ranking.find((r) => r.hospitalId === hid)?.goMin ?? 0)}′` : undefined}
         seatText={!otherKind && seatV ? `座位 ${crewOf(seatV) + chosen.length}/${SEAT_LIMIT}` : undefined}
         block={blockReason}
@@ -1125,8 +1185,9 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
         onGo={doDispatch}
         onClear={onClear}
         onSixth={askSixth ? () => setSixthOk(sixthKey) : undefined}
-        spare={spareKind ? `留 1 名 ${spareKind === 'emt2' ? 'T2' : 'TP'} 在現場` : undefined}
+        spare={spareKind ? `留 1 名 ${CREW_NAME[spareKind]} 在現場` : undefined}
         onSpare={leaveOne}
+        scan={askTag ? scanAsk('db-go') : undefined}
       />
       {settings.autoShare && shareText && (
         <p className="muted small" style={{ margin: '6px 0 0', textAlign: 'center' }}>

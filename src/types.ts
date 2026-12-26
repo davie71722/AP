@@ -97,6 +97,8 @@ export interface Patient {
   policeAt?: number;
   /** 出發時該車的隨車人員數（座位以出發當下計算） */
   crewAtSent?: number;
+  /** 出發當下的人力組成（回報用；之後車上換人也不會改到這一趟） */
+  crewSent?: CrewMix;
   /** 處置完成、可後送的時間（現場人員回報；未設定＝未回報） */
   readyAt?: number;
   /** 預估抵院時間的來源（R5）：即時路況／離線估算／人工修正 */
@@ -235,10 +237,44 @@ export function injuryText(p: {
   color?: Color;
   trapped?: boolean;
   extricatedAt?: number;
-}): string {
+}, withActs = true): string {
   const trap = trapText(p);
-  const s = narrative(p.trauma, p.wounds, p.note, p.color);
+  const s = narrative(p.trauma, p.wounds, p.note, p.color, withActs);
   return trap ? `${trap}。${s}` : s;
+}
+
+/** 隨車人力種類 */
+export type CrewKind = 'emtp' | 'emt2' | 'aux';
+export type CrewMix = Partial<Record<CrewKind, number>>;
+export const CREW_KINDS: CrewKind[] = ['emtp', 'emt2', 'aux'];
+export const CREW_NAME: Record<CrewKind, string> = { emtp: 'TP', emt2: 'T2', aux: '義消/役男' };
+/** 登錄的隨車總人數（沒登錄＝0） */
+export function crewTotal(c?: CrewMix | null): number {
+  return CREW_KINDS.reduce((n, k) => n + (c?.[k] ?? 0), 0);
+}
+/** 畫面用短寫：TP＋T2×2＋義消/役男 */
+export function crewShort(c: CrewMix): string {
+  return CREW_KINDS.filter((k) => c[k]).map((k) => `${CREW_NAME[k]}${c[k]! > 1 ? `×${c[k]}` : ''}`).join('＋') || '—';
+}
+/** 回報用：每種都寫人數（TP×1、T2×2、義消/役男×1），沒有的不寫 */
+export function crewLine(c?: CrewMix | null): string {
+  return CREW_KINDS.filter((k) => c?.[k]).map((k) => `${CREW_NAME[k]}×${c![k]}`).join('、');
+}
+
+/** 留在現場的人員中，算進救護員照顧人力的人數（義消／役男不算） */
+export function emtHelpers(helpers?: { kind: CrewKind }[]): number {
+  return (helpers ?? []).filter((h) => h.kind !== 'aux').length;
+}
+
+/** 要留 1 人在現場時的預設人選：義消／役男 → T2 → TP（讓車上盡量保有救護員） */
+export function spareCrewKind(c: CrewMix): CrewKind {
+  return (c.aux ?? 0) > 0 ? 'aux' : (c.emt2 ?? 0) > 0 ? 'emt2' : 'emtp';
+}
+
+/** 黑牌暫置區位置說明：以動線「大體安置區」為準（舊案件沿用先前填的文字） */
+export function morguePlace(incident: { points?: Partial<Record<PointKind, ScenePoint>>; morgue?: { location?: string } }): string {
+  const pt = incident.points?.morgue;
+  return (pt?.note ?? incident.morgue?.location ?? '').trim() || (pt ? '已設定（見動線點位）' : '');
 }
 
 export type VehicleStatus = 'enroute' | 'standby' | 'transport' | 'decon' | 'offline';
@@ -258,6 +294,8 @@ export interface Vehicle {
   /** 人力：EMT-2（中級）與 EMTP（高級）人數 */
   emt2: number;
   emtp: number;
+  /** 義消／役男人數：佔座位，但不算救護員照顧人力 */
+  aux?: number;
   contaminated?: boolean;
   lastHospitalId?: string;
   /** 第 1 輛到場車：留守現場（指揮／協助檢傷），不列入派遣 */
@@ -381,7 +419,7 @@ export interface Incident {
    */
   mci?: { at: number; by: 'count' | 'predicted' | 'special'; approver?: string };
   /** 留在現場協助照顧的救護員（從救護車留下，不隨車離開） */
-  helpers?: { id: string; fromId: string; fromName: string; kind: 'emt2' | 'emtp'; at: number }[];
+  helpers?: { id: string; fromId: string; fromName: string; kind: CrewKind; at: number }[];
   /** 動線點位：救護車集結區、檢傷區、治療區、裝載區 */
   points?: Partial<Record<PointKind, ScenePoint>>;
   /** 化災：物質、危害範圍與風向（可人工輸入，或由風界 WindLine 帶入；見 docs/HAZMAT-INTEGRATION.md） */

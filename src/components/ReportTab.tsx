@@ -204,7 +204,7 @@ function ArchiveButton() {
 function TransportReport({ viewOnly = false }: { viewOnly?: boolean }) {
   const patients = useStore((s) => s.patients);
   const vehicles = useStore((s) => s.vehicles);
-  const text = buildTransportReport(patients, vehicles);
+  const text = buildTransportReport(patients, vehicles, viewOnly);
   return (
     <section className="section">
       <h2>{viewOnly ? '後送病患去向' : '後送病患傷情初步報告'}</h2>

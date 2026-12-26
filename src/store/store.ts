@@ -37,6 +37,11 @@ import {
   caseTitle,
   todayStr,
   hospitalState,
+  CREW_NAME,
+  crewTotal,
+  morguePlace,
+  spareCrewKind,
+  type CrewKind,
   HOSPITAL_STATE_NAME,
   type HospitalState,
   holdUnlocked,
@@ -113,9 +118,9 @@ interface Store extends Persisted {
   setTheme(t: Theme): void;
   textSize: TextSize;
   setTextSize(t: TextSize): void;
-  adjustCrew(id: string, kind: 'emt2' | 'emtp', delta: number): void;
+  adjustCrew(id: string, kind: CrewKind, delta: number): void;
   /** 救護車留 1 人在現場協助照顧（該車隨車人數減 1） */
-  leaveHelper(vehicleId: string, kind?: 'emt2' | 'emtp'): void;
+  leaveHelper(vehicleId: string, kind?: CrewKind): void;
   /** 現場協助人員歸隊（回到原車；原車不在現場時可指定其他車） */
   returnHelper(helperId: string, vehicleId?: string): void;
   tab: Tab;
@@ -170,10 +175,10 @@ interface Store extends Persisted {
   setWounds(id: string, wounds: Wound[]): void;
   setTrauma(id: string, trauma: TraumaEntry[]): void;
   /** 加入已到場的救護車：分隊、車號、TP／T2 人數 */
-  addVehicle(unit: string, num: number, tp: number, t2: number): void;
+  addVehicle(unit: string, num: number, tp: number, t2: number, aux?: number): void;
   /** 後送官自選：病人、車輛、醫院 → 出發 */
   /** sixth：後送官已確認加入第 6 人（超過核定 5 人） */
-  dispatchManual(patientIds: string[], vehicleId: string, hospitalId: string, opts?: { sixth?: boolean }): void;
+  dispatchManual(patientIds: string[], vehicleId: string, hospitalId: string, opts?: { sixth?: boolean; noTag?: boolean }): void;
   deletePatient(id: string): void;
 
   addUnitVehicle(unit: string): void;
@@ -241,7 +246,7 @@ interface Store extends Persisted {
   logMorgue(): void;
   dutyTransport(id: string, hid: string | undefined): void;
   /** 綠牌由其他車輛（勤務車、民間救護車、巴士）後送；一筆撤銷 */
-  otherTransport(ids: string[], hid: string | undefined, kind: string): void;
+  otherTransport(ids: string[], hid: string | undefined, kind: string, opts?: { noTag?: boolean }): void;
   adjustTravel(hid: string, delta: number): void;
   toggleDecon(hid: string): void;
   adjustCapacity(hid: string, c: TransportColor, delta: number): void;
@@ -382,6 +387,12 @@ export const useStore = create<Store>((set, get) => {
     set((st) => ({ patients: st.patients.map((p) => (ids.includes(p.id) && p.status === 'sent' ? { ...p, etaSource: src } : p)) }));
   };
 
+  /** 後送官確認「掃不到，先出發」：記下還沒掃拍拍尺的人 */
+  const logNoTag = (ps: Patient[]) => {
+    const left = ps.filter((p) => !p.personal?.patNo?.trim());
+    if (left.length) log(`⚠ ${left.map((p) => p.label).join('、')} 未掃拍拍尺，後送官確認先出發，待補掃`);
+  };
+
   const patchRuntime = (hid: string, f: (r: HospitalRuntime) => HospitalRuntime) =>
     set((s) => ({ runtime: { ...s.runtime, [hid]: f(s.runtime[hid]) } }));
 
@@ -419,19 +430,19 @@ export const useStore = create<Store>((set, get) => {
       if (!v) return;
       const val = Math.max(0, (v[kind] ?? 0) + delta);
       set((s) => ({ vehicles: s.vehicles.map((x) => (x.id === id ? { ...x, [kind]: val } : x)) }));
-      log(`${v.name} ${kind === 'emtp' ? 'EMTP' : 'EMT-2'} → ${val} 人`);
+      log(`${v.name} ${CREW_NAME[kind]} → ${val} 人`);
     },
     leaveHelper: (vehicleId, kind) => {
       const v = get().vehicles.find((x) => x.id === vehicleId);
       if (!v) return;
-      const k: 'emt2' | 'emtp' = kind ?? ((v.emt2 ?? 0) > 0 ? 'emt2' : 'emtp');
+      const k: CrewKind = kind ?? spareCrewKind(v);
       if ((v[k] ?? 0) <= 0) return;
       const h = { id: uid(), fromId: v.id, fromName: v.name, kind: k, at: Date.now() };
       set((s) => ({
         vehicles: s.vehicles.map((x) => (x.id === v.id ? { ...x, [k]: (x[k] ?? 0) - 1 } : x)),
         incident: { ...s.incident, helpers: [...(s.incident.helpers ?? []), h] },
       }));
-      log(`${v.name} 留 1 名 ${k === 'emtp' ? 'EMTP' : 'EMT-2'} 在現場協助照顧（車上剩 ${(v.emtp ?? 0) + (v.emt2 ?? 0) - 1} 人）`);
+      log(`${v.name} 留 1 名 ${CREW_NAME[k]} 在現場協助（車上剩 ${crewTotal(v) - 1} 人）`);
     },
     returnHelper: (helperId, vehicleId) => {
       const h = (get().incident.helpers ?? []).find((x) => x.id === helperId);
@@ -441,7 +452,7 @@ export const useStore = create<Store>((set, get) => {
         vehicles: v ? s.vehicles.map((x) => (x.id === v.id ? { ...x, [h.kind]: (x[h.kind] ?? 0) + 1 } : x)) : s.vehicles,
         incident: { ...s.incident, helpers: (s.incident.helpers ?? []).filter((x) => x.id !== helperId) },
       }));
-      log(`現場協助的 ${h.kind === 'emtp' ? 'EMTP' : 'EMT-2'}（原 ${h.fromName}）${v ? `歸隊回 ${v.name}` : '離開現場'}`);
+      log(`現場協助的 ${CREW_NAME[h.kind]}（原 ${h.fromName}）${v ? `歸隊回 ${v.name}` : '離開現場'}`);
     },
     tab: 'incident',
     now: Date.now(),
@@ -736,7 +747,7 @@ export const useStore = create<Store>((set, get) => {
     setPatientNote: (id, note) =>
       set((s) => ({ patients: s.patients.map((p) => (p.id === id ? { ...p, note: note.slice(0, 200) } : p)) })),
 
-    addVehicle: (unitName, num, tp, t2) => {
+    addVehicle: (unitName, num, tp, t2, aux = 0) => {
       if (!get().incident.startAt && !get().startIncident(false)) return;
       const s = get();
       const unit = FIRE_UNITS.find((u) => u.name === unitName);
@@ -761,11 +772,12 @@ export const useStore = create<Store>((set, get) => {
         trips: 0,
         emt2: t2,
         emtp: tp,
+        aux,
         standbySince: now,
         ...(hold ? { held: true, wasHeld: true } : {}),
       };
       set({ vehicles: [...s.vehicles, v] });
-      log(`${name} 到場（TP ${tp}、T2 ${t2}）${hold ? '｜第 1 輛到場：留守現場' : ''}`);
+      log(`${name} 到場（TP ${tp}、T2 ${t2}${aux ? `、${CREW_NAME.aux} ${aux}` : ''}）${hold ? '｜第 1 輛到場：留守現場' : ''}`);
     },
 
     dispatchManual: (patientIds, vehicleId, hospitalId, opts) => {
@@ -805,6 +817,7 @@ export const useStore = create<Store>((set, get) => {
       if (v.status === 'enroute') applyDomain(setVehicleStatus(domain(), v.id, 'standby', Date.now(), false));
       get().confirm(sug);
       markEtaSource(sug.patientIds, hospitalId);
+      if (opts?.noTag) logNoTag(ps);
       if (seat === 'sixth') log(`⚠ ${v.name} 載運 ${crewOf(v) + ps.length} 人（超過核定 ${SEAT_LIMIT} 人），後送官確認加入第 6 人`);
     },
 
@@ -1099,7 +1112,8 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({ incident: { ...s.incident, morgue: { ...(s.incident.morgue ?? {}), ...p } } })),
     logMorgue: () => {
       const m = get().incident.morgue ?? {};
-      const text = [m.location?.trim() && `位置 ${m.location.trim()}`, m.guard?.trim() && `看守 ${m.guard.trim()}`].filter(Boolean).join('｜');
+      const place = morguePlace(get().incident);
+      const text = [place && `位置 ${place}`, m.guard?.trim() && `看守 ${m.guard.trim()}`].filter(Boolean).join('｜');
       const last = [...get().incident.log].reverse().find((l) => l.text.startsWith('黑牌暫置區：'));
       if (text && last?.text !== `黑牌暫置區：${text}`) log(`黑牌暫置區：${text}`);
     },
@@ -1112,7 +1126,7 @@ export const useStore = create<Store>((set, get) => {
       set({ undoStack: [...s.undoStack.slice(-19), { label: `${p?.label ?? ''} 勤務車`, state: before }] });
       applyDomain(after);
     },
-    otherTransport: (ids, hid, kind) => {
+    otherTransport: (ids, hid, kind, opts) => {
       const s = get();
       const ps = s.patients.filter((p) => ids.includes(p.id) && p.status === 'waiting' && p.color === 'G' && !p.trapped);
       if (!ps.length) return;
@@ -1124,6 +1138,7 @@ export const useStore = create<Store>((set, get) => {
       set({ undoStack: [...s.undoStack.slice(-19), { label: `${ps.map((p) => p.label).join('、')} ${kind}`, state: before }] });
       applyDomain(d);
       if (hid) markEtaSource(ps.map((p) => p.id), hid);
+      if (opts?.noTag) logNoTag(ps);
     },
     setHospitalState: (hid, state) => {
       const r = get().runtime[hid];
