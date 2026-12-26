@@ -25,6 +25,7 @@ export function OfficerChecklist() {
   const blacks = patients.filter((p) => p.color === 'K').length;
   const hazmat = incident.types.includes('hazmat');
   const items: Item[] = [
+    { id: 'settings', label: '確認進階設定並存檔', auto: !!incident.settingsSaved, how: '事件頁「進階設定」' },
     { id: 'staging', label: '設定救護車集結區', auto: !!pts.staging, how: '事件頁「救護車動線」' },
     { id: 'loading', label: '指定裝載區（後送出口）', auto: !!pts.loading, how: '事件頁「救護車動線」' },
     ...(hazmat

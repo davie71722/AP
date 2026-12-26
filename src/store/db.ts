@@ -269,17 +269,14 @@ export async function deleteComposite(patientId: string): Promise<void> {
 const SETTINGS_KEY = 'zhuxian-mci-settings';
 export function loadSettingsPref<T>(): Partial<T> {
   try {
-    const { prefVer, ...pref } = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
-    // 第 2 版起預設不自動跳分享：舊版把整包設定存進手機，會把當時的「自動」一起帶來，先拿掉
-    if (prefVer !== 2) delete pref.autoShare;
-    return pref;
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
   } catch {
     return {};
   }
 }
 export function saveSettingsPref(s: unknown) {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...(s as object), prefVer: 2 }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
   } catch {
     /* 忽略 */
   }

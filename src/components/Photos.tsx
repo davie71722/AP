@@ -15,7 +15,6 @@ import {
 import { useStore } from '../store/store';
 import { photoPanel, type PhotoPanel } from '../report/report';
 import { useConsent } from '../security/consent';
-import type { Patient, Vehicle } from '../types';
 import { DoubleTapButton, PhotoActions } from './common';
 
 /** 原始大小保存：JPEG／PNG／WebP 直接存原檔（保留解析度與拍攝方向）；其他格式（如 HEIC）轉成原尺寸 JPEG */
@@ -247,44 +246,6 @@ export function CompositeKeeper() {
     };
   }, [patients, vehicles, photoRev, bump, name, date, drill, operator]);
   return null;
-}
-
-/**
- * 出發前預先合成（含即將送往的醫院、出發時間、ETA），讓按「出發」的同一下就能開分享選單。
- * predicted：假設已出發的病人資料；以分鐘為單位更新。
- */
-export function usePreparedComposites(predicted: Patient[], vehicles: Vehicle[]): File[] {
-  const photoRev = useStore((s) => s.photoRev);
-  const name = useStore((s) => s.incident.name);
-  const date = useStore((s) => s.incident.date);
-  const drill = useStore((s) => s.incident.drill);
-  const operator = useConsent((s) => s.operator?.name ?? '');
-  const [files, setFiles] = useState<File[]>([]);
-  const panels = predicted.map((p) => photoPanel(p, vehicles, { name, date, drill }));
-  const key = predicted.map((p) => p.id).join(',') + '|' + JSON.stringify(panels) + '|' + photoRev + '|' + operator;
-  useEffect(() => {
-    let alive = true;
-    const t = setTimeout(async () => {
-      const out: File[] = [];
-      for (let i = 0; i < predicted.length; i++) {
-        const rows = await listPhotos(predicted[i].id);
-        if (!rows.length) continue;
-        try {
-          const url = await composePhotos(rows.map((r) => r.dataUrl), panels[i], photoWatermark(operator, { name, drill }));
-          out.push(dataUrlToFile(url, `${asciiName(predicted[i].label)}.jpg`));
-        } catch {
-          /* 略過 */
-        }
-      }
-      if (alive) setFiles(out);
-    }, 200);
-    return () => {
-      alive = false;
-      clearTimeout(t);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return files;
 }
 
 /** 讀取已存的合成照片（分享與存檔用；依病人順序） */

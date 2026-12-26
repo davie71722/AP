@@ -4,8 +4,7 @@
 //  3. Cloudflare Worker（proxy/cloudflare-worker.js，Google Routes／Places API，需金鑰）
 // 一律以 text/plain 送 JSON，GAS 才不會因跨網域預檢而失敗。
 import type { TravelEntry } from '../types';
-import { haversineKm } from './offline';
-import { shoulderAdjust, timeFactor } from './traffic';
+import { timeFactor } from './traffic';
 
 export interface LatLng {
   lat: number;
@@ -192,19 +191,17 @@ export async function fetchOnlineTravel(
     const unitEls = await unitTask;
     if (!goEls.length && (hospitals.length || !unitEls.length)) throw errors[0] instanceof Error ? errors[0] : new Error(String(errors[0] ?? '地圖服務無回應'));
     const now = new Date();
-    /** 救護車車程（秒→分）：有路況時長程延誤只計部分（走路肩）；無路況資料時依時段估 */
-    const ambulanceMin = (e: MatrixElement, fallbackKm: number) => {
-      const km = e.distanceMeters ? e.distanceMeters / 1000 : fallbackKm;
+    /** 一般行車時間（分）：有路況直接用；無路況資料時依時段估。救護車速度在 effectiveTravel 才換算 */
+    const roadMin = (e: MatrixElement) => {
       if (e.durationSec == null) return null;
-      if (e.staticSec != null) return shoulderAdjust(e.durationSec, e.staticSec, km) / 60;
-      return (e.durationSec * timeFactor(km, now)) / 60;
+      return (e.durationSec * (e.staticSec != null ? 1 : timeFactor(now))) / 60;
     };
     const byHospital: Record<string, TravelEntry> = {};
     const failed: string[] = [];
     hospitals.forEach((h, i) => {
       const el = goEls.find((e) => e.destinationIndex === i);
       const fb = fallback[h.id];
-      const go = el ? ambulanceMin(el, fb?.km ?? 15) : null;
+      const go = el ? roadMin(el) : null;
       const km = el?.distanceMeters ? el.distanceMeters / 1000 : fb?.km;
       if (go == null) failed.push(h.id);
       byHospital[h.id] =
@@ -213,7 +210,7 @@ export async function fetchOnlineTravel(
     const unitEta: Record<string, number> = {};
     units.forEach((u, k) => {
       const el = unitEls.find((e) => e.originIndex === k);
-      const d = el ? ambulanceMin(el, haversineKm(u.lat, u.lng, scene.lat, scene.lng) * 1.35) : null;
+      const d = el ? roadMin(el) : null;
       if (d != null) unitEta[u.id] = d;
     });
     // 伺服器暫存最長 6 小時；差距更大代表手機時鐘不準，改用手機時間，避免誤判過期而一直重查

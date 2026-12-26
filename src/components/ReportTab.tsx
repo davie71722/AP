@@ -8,7 +8,7 @@ import { fmtClock } from '../engine/actions';
 import { useStore } from '../store/store';
 import { useSync } from '../sync/client';
 import { ShareSection } from './ShareSection';
-import { ArchiveList, SettingsSection } from './IncidentTab';
+import { ArchiveList } from './IncidentTab';
 import { TimelineChart } from './TimelineChart';
 import { NoticeSection } from './NoticePanel';
 import { DirectorRosterSection } from './DirectorRoster';
@@ -48,13 +48,12 @@ export function ReportTab() {
       </>
     );
 
-  // 還沒建立案件：不顯示空白回報與分享鈕，只留名冊、設定與歷史案件
+  // 還沒建立案件：不顯示空白回報與分享鈕，只留名冊與歷史案件
   if (!incident.startAt)
     return (
       <>
         <NotStartedHint />
         <DirectorRosterSection />
-        <SettingsSection />
         <ArchiveList />
       </>
     );
@@ -110,8 +109,7 @@ export function ReportTab() {
           </button>
         </div>
       </section>
-      {/* 設定與歷史資料放最下方，避免干擾操作 */}
-      <SettingsSection />
+      {/* 歷史資料放最下方，避免干擾操作 */}
       <ArchiveList />
     </>
   );

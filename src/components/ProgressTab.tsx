@@ -9,7 +9,7 @@ import { crewLine, ETA_SOURCE_NAME, HOSPITAL_STATE_NAME, hospitalInfoState, hosp
 import { clockAfter, PhotoActions, SentCounts, ShareButtons, Sheet } from './common';
 import { useSync } from '../sync/client';
 import { TravelButton } from './TravelButton';
-import { hospitalNotice, tripCrew, tripsShareText } from '../report/report';
+import { etaText, hospitalNotice, tripCrew, tripsShareText } from '../report/report';
 import { lacksPatNo, ScanButton } from './PatNo';
 import { TimeHelp } from './TimeHelp';
 import { tourniquets, TQ_NOTE } from '../engine/care';
@@ -181,7 +181,7 @@ export function ProgressTab() {
               <ShareButtons
                 small
                 copyLabel="📋 複製"
-                text={tripsShareText([...picked].reverse().map((t) => t.ps), vehicles, incident)}
+                text={tripsShareText([...picked].reverse().map((t) => t.ps), vehicles, incident, now)}
                 onShared={() => markShared(picked.flatMap((t) => t.ps.map((p) => p.id)), true)}
               />
             ) : (
@@ -226,7 +226,7 @@ export function ProgressTab() {
                 <span className="muted small">
                   {crewLine(tripCrew(t.ps[0], vehicles)) ? `${crewLine(tripCrew(t.ps[0], vehicles))}｜` : ''}
                   {t.ps[0].crewAtSent ? `隨車 ${t.ps[0].crewAtSent}＋傷患 ${t.ps.length}＝${t.ps[0].crewAtSent + t.ps.length} 人｜` : ''}出發 {clockAfter(t.sentAt, 0)}
-                  {t.arriveAt ? `｜${arrived ? '已抵院' : `預估抵院 ${clockAfter(t.arriveAt, 0)}`}` : ''}
+                  {t.arriveAt ? `｜${arrived ? '已抵院' : `預估抵院 ${etaText(t.arriveAt, now)}`}` : ''}
                   {t.arriveAt && t.ps[0].etaSource ? `（${ETA_SOURCE_NAME[t.ps[0].etaSource]}）` : ''}
                 </span>
               </div>
@@ -269,7 +269,7 @@ export function ProgressTab() {
                     ))}
                 </div>
               )}
-              {!sel && <TripShare ps={t.ps} text={hospitalNotice(t.ps, v, incident)} />}
+              {!sel && <TripShare ps={t.ps} text={hospitalNotice(t.ps, v, incident, now)} />}
               {!viewOnly && !sel && (
                 <button
                   className="btn sm fix-trip"

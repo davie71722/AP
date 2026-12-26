@@ -79,8 +79,15 @@ export function pointsShareText(incident: Incident): string {
   ].join('\n');
 }
 
+/** 預估抵院時間＋還有幾分鐘；now 為按下分享的當下（沒給就只寫時間） */
+export function etaText(arriveAt: number | undefined, now?: number): string {
+  if (!arriveAt) return '';
+  const left = now === undefined ? null : Math.ceil((arriveAt - now) / 60000);
+  return `${fmtClock(arriveAt)}${left === null ? '' : left > 0 ? `（約 ${left} 分後）` : '（應已抵院）'}`;
+}
+
 /** 一趟車的「通報醫院」文字（每趟一鍵複製） */
-export function hospitalNotice(ps: Patient[], vehicle: Vehicle | undefined, incident: Incident): string {
+export function hospitalNotice(ps: Patient[], vehicle: Vehicle | undefined, incident: Incident, now?: number): string {
   if (!ps.length) return '';
   const p0 = ps[0];
   const h = p0.hospitalId ? HOSPITAL_BY_ID[p0.hospitalId] : undefined;
@@ -99,7 +106,7 @@ export function hospitalNotice(ps: Patient[], vehicle: Vehicle | undefined, inci
     ['危害範圍', hazardText(incident.hazmat)],
     ['地點', incident.location?.label ?? ''],
     ['出發', p0.sentAt ? fmtClock(p0.sentAt) : ''],
-    ['預估抵院', p0.arriveAt ? fmtClock(p0.arriveAt) : ''],
+    ['預估抵院', etaText(p0.arriveAt, now)],
     ['人數', `${ps.length}（${counts}）`],
   ];
   const lines = [
@@ -232,22 +239,22 @@ function crewTag(p: Patient, vehicles: Vehicle[]): string {
 }
 
 /** 確認發車後分享（LINE）：車輛、醫院、ETA、每位傷患的檢傷與精簡傷勢 */
-export function dispatchShareText(ps: Patient[], vehicles: Vehicle[], incident?: Pick<Incident, 'name' | 'date' | 'drill'> & Partial<Pick<Incident, 'hazmat'>>): string {
+export function dispatchShareText(ps: Patient[], vehicles: Vehicle[], incident?: Pick<Incident, 'name' | 'date' | 'drill'> & Partial<Pick<Incident, 'hazmat'>>, now?: number): string {
   if (!ps.length) return '';
   const p0 = ps[0];
   const v = p0.vehicleId ? vehicles.find((x) => x.id === p0.vehicleId)?.name : p0.byDuty ? otherVehicleName(p0) : '';
   const h = p0.hospitalId ? HOSPITAL_BY_ID[p0.hospitalId]?.short : '未定醫院';
   const name = incident?.name?.trim();
-  const head = `${incident?.drill ? '【演練】' : ''}【發車】${name ? `${name}｜` : ''}${v ?? ''}${crewTag(p0, vehicles)} ➔ ${h}${p0.arriveAt ? `｜ETA ${fmtClock(p0.arriveAt)}` : ''}${p0.sentAt ? `（${fmtClock(p0.sentAt)} 出發）` : ''}`;
+  const head = `${incident?.drill ? '【演練】' : ''}【發車】${name ? `${name}｜` : ''}${v ?? ''}${crewTag(p0, vehicles)} ➔ ${h}${p0.arriveAt ? `｜ETA ${etaText(p0.arriveAt, now)}` : ''}${p0.sentAt ? `（${fmtClock(p0.sentAt)} 出發）` : ''}`;
   const hz = hazmatText(incident?.hazmat);
   return [head, ...(hz ? [`• 化學物質：${hz}${incident?.hazmat?.tih ? '（TIH 吸入毒性）' : ''}`] : []), ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`)].join('\n');
 }
 
 /** 多趟一起分享：案件與化災只寫一次，逐趟列出車、醫院、時間、傷患（不含姓名、電話） */
-export function tripsShareText(trips: Patient[][], vehicles: Vehicle[], incident: Incident): string {
+export function tripsShareText(trips: Patient[][], vehicles: Vehicle[], incident: Incident, now?: number): string {
   const list = trips.filter((ps) => ps.length);
   if (!list.length) return '';
-  if (list.length === 1) return dispatchShareText(list[0], vehicles, incident);
+  if (list.length === 1) return dispatchShareText(list[0], vehicles, incident, now);
   const N = TRIAGE_NAMES[incident.settings.triageSystem ?? 'START'];
   const all = list.flat();
   const counts = (['R', 'Y', 'G', 'K'] as const)
@@ -266,7 +273,7 @@ export function tripsShareText(trips: Patient[][], vehicles: Vehicle[], incident
       const v = p0.vehicleId ? vehicles.find((x) => x.id === p0.vehicleId)?.name : p0.byDuty ? otherVehicleName(p0) : '';
       const h = p0.hospitalId ? HOSPITAL_BY_ID[p0.hospitalId]?.short : '未定醫院';
       return [
-        `${i + 1}. ${v ?? ''}${crewTag(p0, vehicles)} ➔ ${h}${p0.sentAt ? `｜${fmtClock(p0.sentAt)} 出發` : ''}${p0.arriveAt ? `｜ETA ${fmtClock(p0.arriveAt)}` : ''}`,
+        `${i + 1}. ${v ?? ''}${crewTag(p0, vehicles)} ➔ ${h}${p0.sentAt ? `｜${fmtClock(p0.sentAt)} 出發` : ''}${p0.arriveAt ? `｜ETA ${etaText(p0.arriveAt, now)}` : ''}`,
         ...ps.map((p) => `• ${p.label}${patTag(p)}${briefInjury(p) ? `：${briefInjury(p)}` : ''}`),
       ];
     }),

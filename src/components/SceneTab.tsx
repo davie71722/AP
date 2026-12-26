@@ -7,18 +7,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
 import { computePlan, effectiveTravel, localFirst, localTest } from '../engine/plan';
-import { commitOpenEdits, manualFactor, sourceEtaMin, useStore } from '../store/store';
+import { sourceEtaMin, useStore } from '../store/store';
 import { useRules, useTriage } from '../store/usePlan';
 import { useSync } from '../sync/client';
 import { reassessDue } from '../engine/care';
 import { CREW_NAME, crewShort, crewTotal, dispatchOrder, emtHelpers, HOLD_RELEASE_AT, OTHER_VEHICLES, holdUnlocked, injuryAtOf, injuryText, patNoDuplicates, spareCrewKind, standbyMin, type CrewKind, type Patient, type Vehicle } from '../types';
 import { googleMapsUrl } from '../data/geo';
 import { lacksPatNo, PatNoLine, ScanButton } from './PatNo';
-import { dispatchShareText, headcountText } from '../report/report';
+import { dispatchShareText, etaText, headcountText } from '../report/report';
+import { ambulanceSpeed } from '../travel/traffic';
 import { keyFlags } from '../data/trauma';
 import { KeyFlags, TraumaWarnings } from './TraumaPicker';
 import { traumaWarnings } from '../data/traumaRules';
-import { DoubleTapButton, PhotoActions, SentCounts, ShareButtons, Sheet, systemShare } from './common';
+import { DoubleTapButton, PhotoActions, SentCounts, ShareButtons, Sheet } from './common';
 import { fmtClock } from '../engine/actions';
 import { PatientChip, PatientSheet, TriagePad, VehicleSheet } from './InputTab';
 import { MciDeclare, NoticeBar } from './NoticePanel';
@@ -26,7 +27,7 @@ import { Stepper } from './common';
 import { sceneCapacity, GREEN_ADVICE_TEXT, SOON_MIN } from '../engine/capacity';
 import { crewOf, loadProblem, seatState, SEAT_HARD_MAX, SEAT_LIMIT } from '../engine/loading';
 import { FEATURES } from '../features';
-import { usePreparedComposites, useStoredComposites } from './Photos';
+import { useStoredComposites } from './Photos';
 
 export function SceneTab() {
   const started = useStore((s) => !!s.incident.startAt);
@@ -138,9 +139,6 @@ function SceneBody() {
         <div className="o-8">
           <MorgueSection onDispatch={(id) => setSelected([id])} />
         </div>
-        <div className="o-9">
-          <Milestones />
-        </div>
         <div className="o-10">
           <MciDeclare />
         </div>
@@ -213,41 +211,6 @@ function SceneBody() {
           )}
         </div>
       </div>
-    </div>
-  );
-}
-
-/** 指揮節點時間戳記 */
-function Milestones() {
-  const ms = useStore((s) => s.incident.milestones ?? {});
-  const mark = useStore((s) => s.markMilestone);
-  const setTime = useStore((s) => s.setMilestoneTime);
-  const at = ms['大隊抵達'];
-  const viewOnly = useSync((s) => s.role === 'view');
-  if (viewOnly) return at ? <div className="milestones"><span className="ms-done">🚒 大隊抵達 {fmtClock(at)}</span></div> : null;
-  return (
-    <div className="milestones">
-      {at ? (
-        <>
-          <label className="ms-done ms-edit">
-            🚒 大隊抵達
-            <input
-              type="time"
-              value={fmtClock(at)}
-              onChange={(e) => e.target.value && setTime('大隊抵達', e.target.value)}
-              aria-label="修改大隊抵達時間"
-            />
-            <span className="muted small">✎ 點時間修改</span>
-          </label>
-          <DoubleTapButton className="sm" armedText="再按一次改成現在" onConfirm={() => mark('大隊抵達')}>
-            重記
-          </DoubleTapButton>
-        </>
-      ) : (
-        <button className="btn primary full" onClick={() => mark('大隊抵達')}>
-          🚒 大隊抵達（記錄時間）
-        </button>
-      )}
     </div>
   );
 }
@@ -493,11 +456,12 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   const vehicles = useStore((s) => s.vehicles);
   const loc = useStore((s) => s.incident.location);
   const travel = useStore((s) => s.travel);
-  const factor = useStore((s) => manualFactor(s.incident.settings));
+  const factor = useStore((s) => s.incident.settings);
   const [unit, setUnit] = useState<string | null>(null);
   // 同一分隊一次來多台：車號可複選，每台各自設人力
   const [crews, setCrews] = useState<Record<number, CrewDraft>>({});
-  const [saved, setSaved] = useState<string[]>([]);
+  /** 還有沒存入的車就點了別的分隊：先提醒，再點一次才放棄 */
+  const [switchTo, setSwitchTo] = useState<string | null>(null);
 
   const isSupport = !!unit && SUPPORT_SOURCES.some((s) => s.name === unit);
   const prefix = unit ? (FIRE_UNITS.find((u) => u.name === unit)?.name ?? SUPPORT_SOURCES.find((s) => s.name === unit)?.prefix ?? '') : '';
@@ -505,6 +469,8 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   const taken = (n: number) => vehicles.some((v) => v.name === `${prefix}${n}`);
   const picked = Object.keys(crews).map(Number).sort((a, b) => a - b);
   const ready = picked.filter((n) => draftTotal(crews[n]) > 0);
+  /** 選了車號但人力還是 0：不能存，避免漏掉一台 */
+  const noCrew = picked.filter((n) => draftTotal(crews[n]) === 0);
   const near = loc
     ? FIRE_UNITS.map((u) => ({ u, eta: sourceEtaMin(u.name, loc, travel, factor)?.min ?? 99 }))
         .sort((a, b) => Number(b.u.name === loc.unit) - Number(a.u.name === loc.unit) || a.eta - b.eta)
@@ -513,7 +479,15 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
 
   /** 系統先幫忙選的第一個空車號；還沒設人力時改點別的車號會直接換過去，不會變成兩台 */
   const [auto, setAuto] = useState<number | null>(null);
-  const pickUnit = (name: string) => {
+  const pickUnit = (name: string | null) => {
+    if (ready.length && name !== unit && switchTo !== (name ?? '')) return setSwitchTo(name ?? '');
+    setSwitchTo(null);
+    if (name === unit) return;
+    if (name === null) {
+      setUnit(null);
+      setCrews({});
+      return;
+    }
     const sup = SUPPORT_SOURCES.find((s) => s.name === name);
     const pre = sup ? sup.prefix : name;
     const first = (sup ? [1, 2, 3, 4] : [91, 92, 93]).find((n) => !vehicles.some((v) => v.name === `${pre}${n}`)) ?? null;
@@ -523,6 +497,7 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   };
   /** 點車號：加入或移除；新加入的沿用上一台的人力設定，連續登錄比較快 */
   const toggleNum = (n: number) => {
+    setSwitchTo(null);
     const soft = auto !== null && auto !== n && crews[auto] && draftTotal(crews[auto]) === 0;
     setAuto(null);
     // 系統先選好的車號，第一下點它視為確認，不要反而取消
@@ -534,22 +509,27 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
       return { ...c, [n]: { ...NO_CREW, ...prev } };
     });
   };
-  const setCrew = (n: number, k: keyof CrewDraft, v: number) =>
+  const setCrew = (n: number, k: keyof CrewDraft, v: number) => {
+    setSwitchTo(null);
     setCrews((c) => ({ ...c, [n]: { ...c[n], [k]: v } }));
+  };
 
   const save = () => {
-    if (!unit || !ready.length) return;
-    const names: string[] = [];
-    for (const n of ready) {
-      add(unit, n, crews[n].tp, crews[n].t2, crews[n].aux);
-      names.push(`${prefix}${n} ${crewShort({ emtp: crews[n].tp, emt2: crews[n].t2, aux: crews[n].aux })}`);
-    }
-    // 已按「存入」就是確定要留下：清掉還原點，之後按返回不會把車倒回去
-    commitOpenEdits();
-    setSaved((xs) => [...xs, ...names]);
-    setUnit(null);
-    setCrews({});
+    if (!unit || !ready.length || noCrew.length) return;
+    for (const n of ready) add(unit, n, crews[n].tp, crews[n].t2, crews[n].aux);
+    // 存入後直接回到現場頁（關閉視窗即保留）
+    onClose();
   };
+  const carNames = (ns: number[]) => ns.map((n) => `${prefix}${n}`).join('、');
+  const saveLabel = !unit ? '先選分隊'
+    : !picked.length ? '先選車號'
+    : noCrew.length ? `先設 ${carNames(noCrew)} 人力`
+    : `存入 ${carNames(ready)}${ready.length > 1 ? `（${ready.length} 台）` : ''}`;
+  const switchWarn = (
+    <p className="warn-line" role="alert">
+      ⚠ {carNames(ready)} 還沒存入：先按下方「存入」，或再點一次{switchTo ? `「${switchTo}」` : '「換分隊」'}放棄
+    </p>
+  );
   const unitBtn = (name: string, extra?: string) => (
     <button key={name} className={`btn sm ${unit === name ? 'on' : ''}`} onClick={() => pickUnit(name)}>
       {name}
@@ -561,12 +541,12 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
     <Sheet
       onClose={onClose}
       ownAction
-      cancelText={saved.length ? '✔ 完成' : undefined}
+      action={{ label: saveLabel, disabled: !unit || !ready.length || noCrew.length > 0, onClick: save }}
       dirty={ready.length ? `${ready.map((n) => `${prefix}${n}`).join('、')} 還沒按「存入」` : ''}
     >
-      <h2>
-        救護車到場 {saved.map((s) => <span key={s} className="chip ok-chip">{s}</span>)}
-      </h2>
+      <div className="arrival">
+      <h2>救護車到場</h2>
+      {switchTo && switchWarn}
       {near.length > 0 && (
         <>
           <h3>鄰近分隊</h3>
@@ -620,15 +600,13 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           ))}
-          <button className="btn go full" style={{ marginTop: 10 }} disabled={!ready.length} onClick={save}>
-            存入 {ready.length ? ready.map((n) => `${prefix}${n}`).join('、') : ''}
-            {ready.length > 1 ? `（${ready.length} 台）` : ''}
-          </button>
-          <button className="btn sm full" style={{ marginTop: 8 }} onClick={() => (setUnit(null), setCrews({}))}>
+          {switchTo === '' && switchWarn}
+          <button className="btn sm full" style={{ marginTop: 8 }} onClick={() => pickUnit(null)}>
             換分隊
           </button>
         </>
       )}
+      </div>
     </Sheet>
   );
 }
@@ -731,10 +709,11 @@ function JustSent({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   const incident = useStore((s) => s.incident);
   const patients = useStore((s) => s.patients);
   const vehicles = useStore((s) => s.vehicles);
-  const autoShare = useStore((s) => s.incident.settings.autoShare);
+  const now = useStore((s) => s.now);
+  const [open, setOpen] = useState(false);
   const markShared = useStore((s) => s.markShared);
   const ps = patients.filter((p) => ids.includes(p.id) && p.status === 'sent');
-  const text = dispatchShareText(ps, vehicles, incident);
+  const text = dispatchShareText(ps, vehicles, incident, now);
   const { files, previews } = useStoredComposites(ids, (pid) => patients.find((x) => x.id === pid)?.label ?? 'photo');
   if (!ps.length) return null;
   return (
@@ -746,7 +725,16 @@ function JustSent({ ids, onClose }: { ids: string[]; onClose: () => void }) {
           ✕
         </button>
       </h2>
-      {autoShare && <p className="muted small" style={{ margin: '0 0 6px' }}>出發時已開啟分享選單；是否送達請以 LINE 畫面為準</p>}
+      <p className="sent-line">
+        {vehicles.find((v) => v.id === ps[0].vehicleId)?.name ?? ps[0].byKind ?? ''} ➔ {HOSPITAL_BY_ID[ps[0].hospitalId ?? '']?.short ?? '未定醫院'}
+        {ps[0].arriveAt ? `｜ETA ${etaText(ps[0].arriveAt, now)}` : ''}
+      </p>
+      {!open ? (
+        <button className="btn sm full" onClick={() => setOpen(true)}>
+          📤 要分享再按
+        </button>
+      ) : (
+      <>
       {previews.length > 0 && (
         <>
           <div className="composites">
@@ -760,7 +748,8 @@ function JustSent({ ids, onClose }: { ids: string[]; onClose: () => void }) {
       <div className="tr-sub" style={{ marginTop: 10 }}>發車文字</div>
       <div className="report">{text}</div>
       <ShareButtons className="mt8" copyLabel="📋 複製" text={text} onShared={() => markShared(ids, true)} />
-      <p className="muted small" style={{ margin: '6px 0 0' }}>現在沒空可以先關掉，之後到「送醫進度」分享，也可以多趟一起送</p>
+      </>
+      )}
     </section>
   );
 }
@@ -842,28 +831,10 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
     return m !== null && m > 0 ? `待命 ${m} 分` : '待命';
   };
   // 選車鈕上直接看得到人力組成，避免紅傷誤派給沒有 EMTP 的車
-  // 出發時直接分享：預先準備好文字與合成照片（含醫院、出發時間、ETA）
-  const minute = Math.floor(now / 60000) * 60000;
-  const goMin = ranking.find((r) => r.hospitalId === hid)?.goMin ?? 0;
-  const predicted: Patient[] =
-    hid && (otherKind || vid)
-      ? chosen.map((p) => ({
-          ...p,
-          status: 'sent' as const,
-          hospitalId: hid,
-          sentAt: minute,
-          arriveAt: minute + (settings.loadMin + goMin) * 60000,
-          ...(otherKind ? { byDuty: true, byKind: otherKind, vehicleId: undefined } : { vehicleId: vid! }),
-        }))
-      : [];
-  // 真實事件出發時只自動分享文字；病患照片須手動並再確認（D11）。演練不變。
-  const realEvent = incident.drill === false;
-  const shareFiles = usePreparedComposites(settings.autoShare && !realEvent ? predicted : [], vehicles);
   const cap = sceneCapacity(patients, vehicles, now, incident.expected, emtHelpers(incident.helpers));
   // 上車規則（紅黃不同車、紅傷最多加 1 名綠傷）；座位：隨車人員＋傷患核定 5 人，第 6 人須確認
   const setLeft = useStore((st) => st.setLeft);
   const leaveHelper = useStore((st) => st.leaveHelper);
-  const markShared = useStore((st) => st.markShared);
   const loadErr = otherKind ? null : loadProblem(chosen);
   const seatV = otherKind ? undefined : vehicles.find((x) => x.id === vid);
   const seat = seatV ? seatState(chosen.length, crewOf(seatV)) : 'ok';
@@ -911,7 +882,6 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
   const doDispatch = () => {
     if (otherKind) otherTransport(ids, hid!, otherKind, { noTag: noTag.length > 0 });
     else dispatch(ids, vid!, hid!, { sixth: seat === 'sixth' && sixthOk === sixthKey, noTag: noTag.length > 0 });
-    if (settings.autoShare && shareText) void systemShare(shareText, shareFiles).then((r) => r === 'opened' && markShared(ids, true));
     setVehicleId(null);
     setHospitalId(null);
     setOther(null);
@@ -941,7 +911,6 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
   const travelSrc = useStore((s) => s.travel.source);
   const hosp = hid ? HOSPITAL_BY_ID[hid] : undefined;
   const crossCounty = !!hosp && hosp.county !== '新竹縣' && hosp.county !== '新竹市';
-  const shareText = predicted.length ? dispatchShareText(predicted, vehicles, incident) : '';
   const top = ranking.slice(0, 3);
   // 其他醫院：新竹縣市在前，各組內依當下預估車程由短至長
   const rest = localFirst(ranking.slice(3).sort((a, b) => a.goMin - b.goMin), HOSPITALS, loc?.area ?? loc?.township);
@@ -1080,7 +1049,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
       </div>
       <div className="dp-col">
       <h3>
-        醫院 <span className="muted small">車程：{travelSrc === 'online' ? 'Google 路況' : '離線估算'}（人工修正者另標示）</span>
+        醫院 <span className="muted small">{otherKind ? '救護車' : ''}車程：{travelSrc === 'online' ? 'Google 路況' : '離線估算'} ÷ {ambulanceSpeed(settings)}（救護車速度）</span>
       </h3>
       <div className="grid">{top.map(hospBtn)}</div>
       {rest.length > 0 && (
@@ -1189,12 +1158,6 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
         onSpare={leaveOne}
         scan={askTag ? scanAsk('db-go') : undefined}
       />
-      {settings.autoShare && shareText && (
-        <p className="muted small" style={{ margin: '6px 0 0', textAlign: 'center' }}>
-          出發後直接開分享（選 LINE，限指定醫院／指揮群組）
-          {realEvent ? '：只送文字（真實事件照片需手動分享）' : shareFiles.length ? `：文字＋${shareFiles.length} 張合成照片` : '：文字'}
-        </p>
-      )}
       {edit && <PatientSheet id={edit} onClose={() => setEdit(null)} />}
     </section>
   );

@@ -78,12 +78,12 @@ export function Stepper({
  * 彈出視窗：左「返回（不存檔）」還原開啟前的資料，右「確認」保留；點視窗外等同確認。
  * 視窗內直接完成的動作（如出發、刪除）呼叫 onClose 視同確認。
  */
-export function Sheet({ onClose, children, plain = false, ownAction = false, cancelText, dirty = '' }: {
+export function Sheet({ onClose, children, plain = false, ownAction = false, action, dirty = '' }: {
   onClose: () => void; children: ReactNode; plain?: boolean;
   /** 視窗內已有自己的存檔鈕時設 true：底部只留一顆按鈕，避免兩個「確認」互相矛盾 */
   ownAction?: boolean;
-  /** 已經存過檔時改成「✔ 完成」，不要再說「不存檔」 */
-  cancelText?: string;
+  /** 視窗自己的存檔鈕，固定在底部、放在「返回」旁邊；按下後由視窗自己關閉 */
+  action?: { label: string; disabled?: boolean; onClick: () => void };
   /** 有選了但還沒套用的內容時填提醒文字：離開前先問，不會默默丟掉 */
   dirty?: string;
 }) {
@@ -121,10 +121,9 @@ export function Sheet({ onClose, children, plain = false, ownAction = false, can
     fn();
     return true;
   };
-  const leaveFn = cancelText ? confirm : cancel;
   // 手機返回鍵＝返回（不存檔）；查閱面板＝關閉
   const backRef = useRef<() => boolean>(() => true);
-  backRef.current = () => (plain ? (onClose(), true) : leave(leaveFn));
+  backRef.current = () => (plain ? (onClose(), true) : leave(cancel));
   useEffect(() => {
     let off = () => {};
     // 返回鍵只觸發一次登記；沒有真的關閉時要重新登記
@@ -138,7 +137,7 @@ export function Sheet({ onClose, children, plain = false, ownAction = false, can
   }, []);
   // 掛在 body 最外層：iPhone 上捲動區內的浮動面板會被裁切、被底部分頁蓋住
   return createPortal(
-    <div className="sheet-bg" onClick={() => (plain ? onClose() : ownAction ? leave(leaveFn) : confirm())}>
+    <div className="sheet-bg" onClick={() => (plain ? onClose() : ownAction ? leave(cancel) : confirm())}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         {children}
         {plain ? (
@@ -153,15 +152,20 @@ export function Sheet({ onClose, children, plain = false, ownAction = false, can
             <button className="btn primary" onClick={() => setAsking(false)}>
               繼續編輯
             </button>
-            <button className="btn danger" onClick={leaveFn}>
+            <button className="btn danger" onClick={cancel}>
               放棄並離開
             </button>
           </div>
         ) : ownAction ? (
-          <div className="sheet-actions single">
-            <button className={`btn ${cancelText ? 'primary' : ''}`} onClick={() => leave(leaveFn)}>
-              {cancelText ?? '← 返回（不存檔）'}
+          <div className={`sheet-actions ${action ? 'with-save' : 'single'}`}>
+            <button className="btn" onClick={() => leave(cancel)}>
+              {action ? '← 返回' : '← 返回（不存檔）'}
             </button>
+            {action && (
+              <button className="btn go save-btn" disabled={action.disabled} onClick={action.onClick}>
+                {action.label}
+              </button>
+            )}
           </div>
         ) : (
           <div className="sheet-actions">

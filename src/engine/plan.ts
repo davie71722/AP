@@ -12,7 +12,7 @@ import type {
 } from '../types';
 import { RED_CLASS_ORDER, holdUnlocked } from '../types';
 import { MAX_PATIENTS_PER_CAR } from './loading';
-import { timeFactor } from '../travel/traffic';
+import { ambulanceSpeed, timeFactor } from '../travel/traffic';
 import { bonusApplies, missingRequirements, type CombinedRules } from './rules';
 import { WEIGHTS, type FitClass } from './weights';
 
@@ -164,18 +164,30 @@ export function specialBonus(
   return maxPool + extra;
 }
 
+export interface EffectiveTravel {
+  /** 這台車到醫院（分） */
+  go: number;
+  /** 回程（分） */
+  back: number;
+  /** 一般行車時間（分）：醫院之間比較遠近用，不受車速設定影響 */
+  road: number;
+}
+
+/** 車程：一般行車時間 ÷ 車速倍數 ＋ 人工修正。speed 預設為救護車；勤務車、巴士等一般車輛傳 1 */
 export function effectiveTravel(
   t: TravelEntry | undefined,
   rt: HospitalRuntime | undefined,
   settings: Settings,
-): { go: number; back: number } | null {
+  speed = ambulanceSpeed(settings),
+): EffectiveTravel | null {
   if (!t) return null;
-  // 離線：依當下時段（尖峰、夜間、走路肩）或手動倍率；即時：已含路況
-  const factor = t.source === 'online' ? 1 : timeFactor(t.km ?? 15, new Date(), settings.trafficAuto ? 0 : settings.trafficFactor);
+  // 離線：依當下時段或手動倍率；即時：已含路況
+  const factor = t.source === 'online' ? 1 : timeFactor(new Date(), settings.trafficAuto ? 0 : settings.trafficFactor);
   const adj = rt?.travelAdjustMin ?? 0;
   return {
-    go: Math.max(1, t.go * factor + adj),
-    back: Math.max(1, t.back * factor + adj),
+    go: Math.max(1, (t.go * factor) / speed + adj),
+    back: Math.max(1, (t.back * factor) / speed + adj),
+    road: Math.max(1, t.go * factor + adj),
   };
 }
 
@@ -247,15 +259,15 @@ export function computePlan(input: PlanInput): Plan {
     const cls = fitClass(h, 'R', rules.trauma);
     return cls === 'heavy' || cls === 'mediumTraumaHeavy';
   };
-  /** 最近的紅傷可收醫院車程（開放、有紅傷量能） */
+  /** 最近的紅傷可收醫院（一般行車時間；開放、有紅傷量能） */
   const minRedGo = Math.min(
     Infinity,
     ...hospitals
       .filter((h) => redEligible(h) && !runtime[h.id]?.bypass && effectiveCap(h, runtime[h.id], settings).R > 0)
-      .map((h) => effectiveTravel(travel[h.id], runtime[h.id], settings)?.go ?? Infinity),
+      .map((h) => effectiveTravel(travel[h.id], runtime[h.id], settings)?.road ?? Infinity),
   );
   /** 重度級且車程在最近適合醫院 +10 分內 */
-  const heavyNear = (h: Hospital, go: number) => redHeavy(h) && go <= minRedGo + WEIGHTS.redHeavyWithinMin;
+  const heavyNear = (h: Hospital, road: number) => redHeavy(h) && road <= minRedGo + WEIGHTS.redHeavyWithinMin;
 
   // 1. 待送、非黑色，依紅→黃→綠、建立順序
   const waiting = patients
@@ -366,7 +378,7 @@ export function computePlan(input: PlanInput): Plan {
   };
 
   /** ignoreLoad：不考慮量能與分散（用來找「理想首選」） */
-  const scoreHospital = (h: Hospital, job: Job, go: number, departMin: number, ignoreLoad = false): number => {
+  const scoreHospital = (h: Hospital, job: Job, { go, road }: EffectiveTravel, departMin: number, ignoreLoad = false): number => {
     const c = job.color;
     const cap = effectiveCap(h, runtime[h.id], settings)[c];
     const loadRatio = ignoreLoad ? 0 : cap > 0 ? Math.min(1, simUsed[h.id][c] / cap) : 1;
@@ -374,12 +386,12 @@ export function computePlan(input: PlanInput): Plan {
     const fit = c === 'R' ? (redEligible(h) ? WEIGHTS.redEligibleFit : WEIGHTS.redGeneralFit) : fitScore(h, c, rules.trauma);
     let s =
       fit -
-      WEIGHTS.travel[c] * go -
+      WEIGHTS.travel[c] * road -
       WEIGHTS.loadPenalty * loadRatio +
       specialBonus(h, c, job.tags, rules) +
       areaBonus(h.id, c) +
-      (c === 'R' && heavyNear(h, go) ? WEIGHTS.redHeavyBonus : 0);
-    if (go >= settings.longHaulMin) s -= WEIGHTS.longHaul[c];
+      (c === 'R' && heavyNear(h, road) ? WEIGHTS.redHeavyBonus : 0);
+    if (road >= settings.longHaulMin) s -= WEIGHTS.longHaul[c];
     if (!ignoreLoad) {
       s -= surgePenalty(h.id, c, departMin + go);
       // 累積收治與負荷回報（護理人力、情緒）
@@ -402,14 +414,14 @@ export function computePlan(input: PlanInput): Plan {
   };
 
   /** 推薦原因（顯示在醫院按鈕上） */
-  const reasonsFor = (h: Hospital, job: Job, go: number): string[] => {
+  const reasonsFor = (h: Hospital, job: Job, { road }: EffectiveTravel): string[] => {
     const r: string[] = [];
     const cls = fitClass(h, job.color, rules.trauma);
     r.push(cls === 'heavy' ? '重度級' : cls === 'mediumTraumaHeavy' ? '外傷重度' : cls === 'medium' ? '中度' : '一般級');
     if (job.color === 'R') {
       if (!redEligible(h)) r.push('一般級不建議紅傷');
-      else if (go <= minRedGo + 0.5) r.push('最近');
-      else if (heavyNear(h, go)) r.push(`重度多 ${Math.round(go - minRedGo)}′ 內`);
+      else if (road <= minRedGo + 0.5) r.push('最近');
+      else if (heavyNear(h, road)) r.push(`重度多 ${Math.max(1, Math.round((road - minRedGo) / ambulanceSpeed(settings)))}′ 內`);
     }
     if (areaBonus(h.id, job.color) > 0) r.push('在地常送');
     if (!WEIGHTS.localCounties.includes(h.county)) r.push('跨縣市');
@@ -432,7 +444,7 @@ export function computePlan(input: PlanInput): Plan {
     pickIn(job, respectCapacity, departMin, (h) => inTier1(h, job)) ?? pickIn(job, respectCapacity, departMin, () => true);
 
   const pickIn = (job: Job, respectCapacity: boolean, departMin: number, allow: (h: Hospital) => boolean) => {
-    let best: { h: Hospital; score: number; go: number; back: number } | null = null;
+    let best: { h: Hospital; score: number; go: number; back: number; road: number } | null = null;
     for (const h of hospitals) {
       if (!allow(h)) continue;
       const rt = runtime[h.id];
@@ -442,8 +454,8 @@ export function computePlan(input: PlanInput): Plan {
       if (respectCapacity) {
         if (!fits(h, job)) continue;
       } else if (effectiveCap(h, rt, settings)[job.color] <= 0) continue;
-      const score = scoreHospital(h, job, tr.go, departMin, !respectCapacity);
-      if (!best || score > best.score) best = { h, score, go: tr.go, back: tr.back };
+      const score = scoreHospital(h, job, tr, departMin, !respectCapacity);
+      if (!best || score > best.score) best = { h, score, ...tr };
     }
     return best;
   };
@@ -464,12 +476,12 @@ export function computePlan(input: PlanInput): Plan {
         if (effectiveCap(h, rt, settings)[main] <= 0) continue;
         ranking.push({
           hospitalId: h.id,
-          score: scoreHospital(h, job, tr.go, settings.loadMin),
+          score: scoreHospital(h, job, tr, settings.loadMin),
           goMin: tr.go,
           backMin: tr.back,
           preferred: inTier1(h, job),
           fits: fits(h, job),
-          reasons: reasonsFor(h, job, tr.go),
+          reasons: reasonsFor(h, job, tr),
         });
       }
       ranking.sort(
@@ -516,7 +528,7 @@ export function computePlan(input: PlanInput): Plan {
     if (ideal && ideal.h.id !== h.id && !fits(ideal.h, job)) {
       warnings.push({ kind: 'diverted', text: `滿載轉向（原首選 ${ideal.h.short}）` });
     }
-    if (chosen.go >= settings.longHaulMin) {
+    if (chosen.road >= settings.longHaulMin) {
       warnings.push({ kind: 'longHaul', text: `長程後送：車離場約 ${Math.round(returnMin - departMin)} 分` });
     }
     if (h.county !== '新竹縣' && h.county !== '新竹市') warnings.push({ kind: 'crossCounty', text: `跨縣市（${h.county}）` });

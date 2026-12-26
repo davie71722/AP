@@ -27,7 +27,7 @@ const { open, checks } = require('./lib.cjs');
   c.ok('現場協助名單多 1 名', (await T('.helper-row')).includes('現場協助 1 名'));
   c.ok('時間說明點開看得到公式', await (async () => { await p.locator('.dispatch-panel .link-btn').click(); return (await T('.dispatch-panel .time-help')).includes('出發時間＋上車'); })());
   await g.scanAll(); await p.locator('.db-go').click(); await p.waitForTimeout(200);
-  c.ok('發車後不自動跳分享、提示之後再分享', (await T('.just-sent')).includes('之後到「送醫進度」分享'));
+  c.ok('發車後不自動跳分享，只留一行', (await T('.just-sent')).includes('要分享再按') && (await p.locator('.just-sent .report').count()) === 0);
   await p.locator('.just-sent h2 .btn').click();
   // 第 6 人：隨車 2＋4 綠
   for (const n of [1, 2, 3, 4]) await g.pick(`綠${n}`);

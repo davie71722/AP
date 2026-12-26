@@ -57,8 +57,8 @@ describe('黑牌區', () => {
 });
 
 describe('出發分享', () => {
-  it('預設不自動跳分享（傷患連續進來時沒空處理）', () => {
-    expect(DEFAULT_SETTINGS.autoShare).toBe(false);
+  it('自動分享整個移除：不再有這個設定，舊案件存的「自動」也不起作用', () => {
+    expect(DEFAULT_SETTINGS).not.toHaveProperty('autoShare');
   });
 });
 

@@ -28,7 +28,7 @@ async function open(size = 'i13', { name = '王大維', routes = true, onSync } 
     startCase: async () => { await h.enter(); await pg.locator('.case-setup input').first().fill('測試案件'); await click('.case-mode .btn:has-text("演練")'); await click(pg.getByText(/鄉鎮／國道/)); await click('.btn:has-text("國1 竹北－新竹")'); await pg.waitForTimeout(700); await click(pg.getByText('確認事件 ➔')); await pg.waitForTimeout(150); },
     car: async (unitIdx, crews) => { await click('.vehicle-add, button:has-text("＋救護車")'); await click('.sheet .grid.g3 .btn', unitIdx); for (let i = 0; i < crews.length; i++) await click('.sheet .grid.g4 .btn', i);
       for (let i = 0; i < crews.length; i++) for (let k = 0; k < 3; k++) for (let n = 0; n < (crews[i][k] ?? 0); n++) await pg.locator('.crew-card').nth(i).locator('.setrow').nth(k).locator('button').last().click();
-      await click('.sheet .btn.go.full'); await click('.sheet-actions .btn'); await pg.waitForTimeout(80); },
+      await click('.sheet .save-btn'); await pg.waitForTimeout(80); },
     triage: async (r = 0, y = 0, g = 0, k = 0) => { for (let i = 0; i < r; i++) await click('.triage-btn.R.abcd', i % 4); for (let i = 0; i < y; i++) await click('.triage-btn.Y'); for (let i = 0; i < g; i++) await click('.triage-btn.G'); for (let i = 0; i < k; i++) await click('.triage-btn.K'); await pg.waitForTimeout(80); },
     tab: async (t) => { await click(`.tabbar button:has-text("${t}")`); await pg.waitForTimeout(120); },
     pick: async (label) => { await click(pg.locator('.ptags .ptag', { hasText: label }).first()); await pg.waitForTimeout(120); },

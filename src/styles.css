@@ -1023,6 +1023,12 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 :root[data-theme='day'] .call-btn { color: var(--text); }
 .roster-nophone { grid-column: span 2; text-align: right; }
 .sheet-actions.single { grid-template-columns: 1fr; }
+/* 救護車到場：三種人力不用捲動就看得到 */
+.arrival h2 { margin-bottom: 4px; }
+.arrival h3 { margin: 8px 0 6px; }
+.arrival .crew-card .setrow { padding: 3px 0; }
+.arrival .crew-card { margin-top: 8px; }
+.sheet-actions.with-save { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
 .roster-who b { word-break: keep-all; }
 /* 名冊：手機放大字時姓名一列、撥打／簡訊在下一列 */
 @media (max-width: 699px) {
@@ -1154,7 +1160,6 @@ html[data-size='xl'] .tabbar.n5 button { font-size: 0.64rem; }
 .vpick .vcrew { display: block; font-size: 0.6875rem; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
 .vpick .vcrew.notp { color: var(--red); }
 /* 救護車到場：已存入的車以綠色標示，和「待確認」區分 */
-.chip.ok-chip { background: var(--green); color: #06230f; font-weight: 700; }
 
 /* 救護車到場：同分隊多台車，每台一張人力小卡 */
 .crew-card { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--well); }
@@ -1323,3 +1328,14 @@ html[data-size='xl'] .db-go { min-height: 4rem; }
 .rescan { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .no-tag { margin: 0 0 6px; }
 .morgue-place { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--green-t); font-weight: 800; }
+
+/* 進階設定（事件頁） */
+.settings-sec.todo { border-color: var(--orange); }
+.settings-state { margin: 6px 0 0; color: var(--muted); }
+.settings-body { border: 0; margin: 0; padding: 0; min-width: 0; }
+.settings-group h3 { margin: 12px 0 4px; }
+.settings-body .setrow { padding: 3px 0; }
+.settings-body .setrow > span:first-child { min-width: 0; }
+.settings-body .setrow.changed > span:first-child { color: var(--orange); font-weight: 800; }
+.settings-save { position: sticky; bottom: -20px; /* 抵銷 .main 的下方留白，貼齊分頁列 */ z-index: 2; margin: 10px -10px -10px; padding: 8px 10px 10px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
+.settings-save p { margin: 0 0 6px; }

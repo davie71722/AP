@@ -21,7 +21,7 @@ const DEV = { 'iPhone SE': devices['iPhone SE'], 'iPhone 13': devices['iPhone 13
       await pg.locator('.sheet .grid.g4 .btn').nth(0).click().catch(() => {});
       await pg.locator('.crew-card .setrow').first().locator('button').last().click().catch(() => {});
       await pg.locator('.crew-card .setrow').nth(1).locator('button').last().click().catch(() => {});
-      await q('.sheet .btn.go.full'); await q('.sheet-actions .btn'); }
+      await q('.sheet .save-btn'); }
     for (let i = 0; i < 2; i++) await q('.triage-btn.R.abcd');
     for (let i = 0; i < 3; i++) await q('.triage-btn.Y');
     for (let i = 0; i < 8; i++) await q('.triage-btn.G');

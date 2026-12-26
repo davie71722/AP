@@ -170,3 +170,28 @@ describe('派車衝突（D17）', () => {
     expect(next.vehicles['v1'].v!.returnAt).toBe(100);
   });
 });
+
+describe('進階設定同步', () => {
+  it('兩人同時存不同項目：兩邊都保留；同一項目以後到者為準', () => {
+    let server = emptyWire();
+    const a = new Tracker('A');
+    const b = new Tracker('B');
+    let la = shared();
+    ({ local: la, server } = sync(a, la, server, 10));
+    let lb = b.adopt(shared(), server, emptyWire() as never, true);
+    const put = (x: Shared, p: object): Shared => ({ ...x, incident: { ...x.incident, settings: { ...x.incident.settings, ...p } } });
+    la = put(la, { ambulanceSpeed: 1.25 });
+    lb = put(lb, { loadMin: 3 });
+    ({ local: la, server } = sync(a, la, server, 20));
+    ({ local: lb, server } = sync(b, lb, server, 21));
+    ({ local: la, server } = sync(a, la, server, 22));
+    for (const x of [la, lb]) expect(x.incident.settings).toMatchObject({ ambulanceSpeed: 1.25, loadMin: 3, handoverMin: DEFAULT_SETTINGS.handoverMin });
+    expect(server.incident.settings).not.toHaveProperty('k');
+    // 沒有再改：不重送
+    expect(a.collect(la, 30).incident.settings).toBeUndefined();
+    lb = put(lb, { ambulanceSpeed: 1 });
+    ({ local: lb, server } = sync(b, lb, server, 40));
+    ({ local: la, server } = sync(a, la, server, 41));
+    expect(la.incident.settings.ambulanceSpeed).toBe(1);
+  });
+});

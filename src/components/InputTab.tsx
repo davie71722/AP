@@ -5,7 +5,7 @@ const BodyMap = lazy(() => import('./BodyMap').then((m) => ({ default: m.BodyMap
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { effectiveCap, effectiveTravel } from '../engine/plan';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
-import { manualFactor, sourceEtaMin, useStore } from '../store/store';
+import { sourceEtaMin, useStore } from '../store/store';
 import { usePlan, useRules, useTriage } from '../store/usePlan';
 import { CREW_NAME, crewTotal, holdUnlocked, injuryAtOf, otherVehicleName, parseAge, patNoDuplicates, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
 import { DoubleTapButton, Sheet, Stepper, clockAfter } from './common';
@@ -425,7 +425,7 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   const vehicles = useStore((s) => s.vehicles);
   const last = vehicles[vehicles.length - 1];
   const loc = useStore((s) => s.incident.location);
-  const factor = useStore((s) => manualFactor(s.incident.settings));
+  const factor = useStore((s) => s.incident.settings);
   const travel = useStore((s) => s.travel);
   // 依到場時間排序的鄰近分隊（轄區分隊排第一）
   const near = loc

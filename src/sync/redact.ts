@@ -21,5 +21,6 @@ export function redactForView(w: Wire): Wire {
   // 唯讀者不需要知道操作人員名單
   const incident = { ...w.incident };
   delete incident.operators;
+  delete incident.settingsSaved;
   return { ...w, patients, incident };
 }

@@ -19,7 +19,7 @@ let rows = null;
   // 義消／役男
   await p.locator('button:has-text("＋救護車")').click(); await p.locator('.sheet .grid.g3 .btn').nth(0).click(); await p.locator('.sheet .grid.g4 .btn').nth(0).click();
   for (const k of [0, 1, 2]) await p.locator('.crew-card .setrow').nth(k).locator('button').last().click(); await shot('crew');
-  await p.locator('.sheet .btn.go.full').click(); await p.locator('.sheet-actions .btn').click();
+  await p.locator('.save-btn').click();
   await h.car(1, [[1, 1, 1], [0, 2]]); await h.car(2, [[1, 1]]);
   c.ok('車輛列標註義消/役男', (await T('.vchips')).includes('TP＋T2＋義消/役男') && (await p.locator('.section h2', { hasText: '救護車' }).first().innerText()).includes('義消/役男 2')); await shot('cars');
   // 沒掃不能走

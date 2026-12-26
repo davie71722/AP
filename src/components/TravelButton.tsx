@@ -3,12 +3,15 @@ import { useStore } from '../store/store';
 import { HOSPITALS } from '../data/hospitals';
 import { routesEnabled, mapServiceConfigured } from '../travel/routes';
 import { isQuotaError } from '../travel/schedule';
+import { effectiveTravel } from '../engine/plan';
 import { clockAfter, DoubleTapButton } from './common';
 
 export function TravelButton({ compact = false }: { compact?: boolean }) {
   const loc = useStore((s) => s.incident.location);
   const travel = useStore((s) => s.travel);
   const now = useStore((s) => s.now);
+  const runtime = useStore((s) => s.runtime);
+  const settings = useStore((s) => s.incident.settings);
   const refresh = useStore((s) => s.refreshTravel);
   if (!loc) return null;
   const running = travel.running && now - travel.running.startedAt < 120000 ? travel.running : null;
@@ -38,7 +41,7 @@ export function TravelButton({ compact = false }: { compact?: boolean }) {
   } else status = '目前為離線估算';
 
   const nearest = online
-    ? HOSPITALS.map((h) => ({ h, go: travel.byHospital[h.id]?.go ?? 999 }))
+    ? HOSPITALS.map((h) => ({ h, go: effectiveTravel(travel.byHospital[h.id], runtime[h.id], settings)?.go ?? 999 }))
         .sort((a, b) => a.go - b.go)
         .slice(0, 5)
     : [];

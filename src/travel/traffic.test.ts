@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rushFactor, shoulderAdjust, timeFactor } from './traffic';
+import { DEFAULT_SETTINGS } from '../types';
+import { ambulanceSpeed, rushFactor, timeFactor } from './traffic';
 
 const at = (day: number, h: number, m = 0) => new Date(2026, 10, 16 + day, h, m); // 2026-11-16 為週一
 
@@ -12,13 +13,14 @@ describe('時段與救護車走路肩', () => {
     expect(rushFactor(at(5, 8))).toBe(1.0);
     expect(rushFactor(at(0, 13))).toBe(1.0);
   });
-  it('長程（國道）尖峰只計部分延誤；短程全計；手動倍率優先', () => {
-    expect(timeFactor(5, at(0, 8))).toBeCloseTo(1.3);
-    expect(timeFactor(30, at(0, 8))).toBeCloseTo(1.105);
-    expect(timeFactor(30, at(0, 8), 1.6)).toBe(1.6);
+  it('一般行車時間依時段調整；手動倍率優先', () => {
+    expect(timeFactor(at(0, 8))).toBeCloseTo(1.3);
+    expect(timeFactor(at(0, 13))).toBe(1);
+    expect(timeFactor(at(0, 8), 1.6)).toBe(1.6);
   });
-  it('即時路況：長程延誤只計 35%', () => {
-    expect(shoulderAdjust(1800, 1200, 30)).toBeCloseTo(1410);
-    expect(shoulderAdjust(900, 600, 5)).toBe(900);
+  it('救護車速度：預設 1.5 倍，沒有設定的舊案件也用 1.5', () => {
+    expect(ambulanceSpeed({ ambulanceSpeed: 1.25 })).toBe(1.25);
+    expect(ambulanceSpeed({})).toBe(1.5);
+    expect(DEFAULT_SETTINGS.ambulanceSpeed).toBe(1.5);
   });
 });

@@ -26,11 +26,10 @@ const { chromium, devices } = require('playwright');
   await plus(0).click();
   await pg.locator('.crew-card').nth(1).locator('.setrow').nth(1).locator('button').last().click();
   await pg.locator('.crew-card').nth(1).locator('.setrow').nth(1).locator('button').last().click();
-  const saveTxt = (await pg.locator('.sheet .btn.go.full').innerText()).replace(/\s+/g, ' ');
+  const saveTxt = (await pg.locator('.sheet .save-btn').innerText()).replace(/\s+/g, ' ');
   ok.push(['存入鈕列出兩台', /2 台/.test(saveTxt)]);
-  await q('.sheet .btn.go.full'); await pg.waitForTimeout(400);
-  ok.push(['底部變成「完成」', (await pg.locator('.sheet-actions .btn').innerText()).includes('完成')]);
-  await q('.sheet-actions .btn'); await pg.waitForTimeout(400);
+  await q('.sheet .save-btn'); await pg.waitForTimeout(400);
+  ok.push(['存入後直接回到現場頁', (await pg.locator('.sheet').count()) === 0]);
   const cars = await pg.locator('.vchips .vchip').count();
   ok.push(['現場有兩台車', cars === 2]);
 

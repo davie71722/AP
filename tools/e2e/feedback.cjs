@@ -18,10 +18,8 @@ const contrast = (e) => { const p = (c) => c.match(/[\d.]+/g).map(Number); const
   await st(0, 0).last().click(); await st(0, 0).last().click(); await st(0, 0).first().click(); await st(0, 1).last().click();
   c.ok('圖6 TP/T2 用＋−，按錯可以減回來', /1人/.test(await p.locator('.crew-card .setrow').first().innerText()));
   await p.locator('.sheet .grid.g4 .btn').nth(2).click(); c.ok('圖5 同分隊一次兩台、各設人數', (await p.locator('.crew-card').count()) === 2);
-  await p.locator('.sheet .btn.go.full').click(); await p.waitForTimeout(150);
-  const chips = p.locator('.sheet h2 .chip'); c.ok('圖1 已存入的車標籤看得清楚（日間）', (await chips.first().evaluate(contrast)) >= 4.5, (await chips.first().evaluate(contrast)).toFixed(1));
-  c.ok('Bug4 存入後底部是「完成」，不再寫「不存檔」', (await T('.sheet-actions')).includes('完成') && !(await T('.sheet-actions')).includes('不存檔'));
-  await p.locator('.sheet-actions .btn').click(); c.ok('Bug4 完成後兩台都在', (await p.locator('.vchip').count()) === 2);
+  c.ok('圖5 存入鈕寫出兩台', (await T('.save-btn')).includes('2 台'), await T('.save-btn'));
+  await p.locator('.save-btn').click(); await p.waitForTimeout(150); c.ok('圖1／Bug4 存入後直接回現場頁，兩台都在', (await p.locator('.sheet').count()) === 0 && (await p.locator('.vchip').count()) === 2);
   await h.car(1, [[1, 1]]); await h.triage(1, 1, 5, 1);
   // 綠牌
   await h.pick('綠1'); c.ok('圖4 綠牌可以自行離開', (await p.locator('.dispatch-panel .btn', { hasText: '自行離開' }).count()) === 1);

@@ -352,9 +352,11 @@ export interface IncidentLocation {
 export interface Settings {
   loadMin: number;
   handoverMin: number;
-  /** 車程依時段自動調整（尖峰、夜間、救護車走路肩）；關閉時用 trafficFactor 手動倍率 */
+  /** 車程依時段自動調整（尖峰、夜間）；關閉時用 trafficFactor 手動倍率 */
   trafficAuto: boolean;
   trafficFactor: number;
+  /** 救護車速度是一般行車的幾倍（車程＝一般行車時間 ÷ 倍數） */
+  ambulanceSpeed: number;
   greensPerVehicle: 1 | 2 | 3;
   /** 紅傷可加 1 名綠傷同車（兩人一車效率較高） */
   redPlusGreen: boolean;
@@ -376,8 +378,6 @@ export interface Settings {
   /** 新增車輛的預設人力 */
   defaultEmt2: number;
   defaultEmtp: number;
-  /** 按「出發」時直接開分享選單（文字＋合成照片） */
-  autoShare: boolean;
   /** 通報縣府災害應變中心（EOC）的傷患人數門檻 */
   noticeEocAt: number;
   /** 照片保存天數：案件結束後超過即自動刪除照片與合成照片（D15） */
@@ -401,6 +401,8 @@ export interface Incident {
   startAt: number | null;
   settings: Settings;
   log: LogEntry[];
+  /** 進階設定最後一次「確認並存檔」的時間與操作者（還沒確認過＝沒有） */
+  settingsSaved?: { at: number; by?: string };
   /** 指揮節點時間（如「大隊抵達」） */
   milestones?: Record<string, number>;
   /** 案件結束時間 */
@@ -468,6 +470,7 @@ export const DEFAULT_SETTINGS: Settings = {
   handoverMin: 15,
   trafficAuto: true,
   trafficFactor: 1.0,
+  ambulanceSpeed: 1.5,
   greensPerVehicle: 3,
   redPlusGreen: true,
   yellowPlusGreen: true,
@@ -481,8 +484,6 @@ export const DEFAULT_SETTINGS: Settings = {
   triageSystem: 'START',
   defaultEmt2: 2,
   defaultEmtp: 0,
-  // 預設不自動跳分享：傷患連續進來時沒空處理，改到「送醫進度」按需要分享
-  autoShare: false,
   photoKeepDays: 30,
   noticeEocAt: 30,
   reassessOn: false,

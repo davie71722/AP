@@ -9,9 +9,11 @@ export interface Stamped<T> {
   d?: string;
   /** null = 已刪除 */
   v: T | null;
+  /** 只有進階設定用：本機改了哪些項目（兩人各改不同項目時都保留；不存到伺服器） */
+  k?: string[];
 }
 
-export const INCIDENT_FIELDS = ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected', 'helpers', 'points', 'hazmat', 'checklist', 'operators'] as const;
+export const INCIDENT_FIELDS = ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected', 'helpers', 'points', 'hazmat', 'checklist', 'operators', 'settingsSaved'] as const;
 export type IncidentField = (typeof INCIDENT_FIELDS)[number];
 
 export interface Wire {
@@ -128,9 +130,21 @@ export function applyChanges(w: Wire, c: Changes, conflicts?: string[]): Wire {
   for (const [k, s] of Object.entries(c.patients)) if (newer(out.patients[k], s)) out.patients[k] = s;
   for (const [k, s] of Object.entries(c.vehicles)) if (newer(out.vehicles[k], s)) out.vehicles[k] = s;
   for (const [k, s] of Object.entries(c.runtime)) if (newer(out.runtime[k], s)) out.runtime[k] = s;
-  for (const [k, s] of Object.entries(c.incident) as [IncidentField, Stamped<unknown>][]) if (newer(out.incident[k], s)) out.incident[k] = s;
+  for (const [f, { k, ...s }] of Object.entries(c.incident) as [IncidentField, Stamped<unknown>][]) {
+    const cur = out.incident[f];
+    if (k && cur?.v && s.v) {
+      // 進階設定逐項合併：只蓋掉自己改的項目
+      const mine = s.v as Record<string, unknown>;
+      out.incident[f] = { u: Math.max(cur.u, s.u), d: s.d, v: { ...(cur.v as object), ...Object.fromEntries(k.map((x) => [x, mine[x]])) } };
+    } else if (newer(cur, s)) out.incident[f] = s;
+  }
   for (const k of Object.keys(c.counters) as Color[]) out.counters[k] = Math.max(out.counters[k] ?? 0, c.counters[k] ?? 0);
   return out;
+}
+
+function changedKeys(a: object, b: object): string[] {
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  return Object.keys(y).filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]));
 }
 
 /** 追蹤本機已同步的物件參照，用來找出本機改了哪些 */
@@ -166,7 +180,10 @@ export class Tracker {
       seen.add(k);
       const val = s.incident[f] ?? null;
       const prev = this.refs.get(k);
-      if (!prev || (prev.ref !== val && JSON.stringify(prev.ref) !== JSON.stringify(val))) c.incident[f] = { u: now, d, v: val };
+      if (!prev || (prev.ref !== val && JSON.stringify(prev.ref) !== JSON.stringify(val))) {
+        const only = f === 'settings' && prev?.ref && val ? changedKeys(prev.ref as object, val as object) : undefined;
+        c.incident[f] = { u: now, d, v: val, ...(only ? { k: only } : {}) };
+      }
     }
     // 刪除
     for (const [k, r] of this.refs) {

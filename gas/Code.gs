@@ -383,7 +383,10 @@ function viewRedact_(state) {
     v.history = [];
   }
   // 唯讀者不需要知道操作人員名單
-  if (state && state.incident) delete state.incident.operators;
+  if (state && state.incident) {
+    delete state.incident.operators;
+    delete state.incident.settingsSaved;
+  }
   return state;
 }
 

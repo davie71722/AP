@@ -26,8 +26,8 @@ import { etaFromPoint, etaFromUnit, offlineTravelState } from '../travel';
 import { dirName, hazardText } from '../engine/hazmatZone';
 import { fetchOnlineTravel, routesEnabled } from '../travel/routes';
 import { travelPlan } from '../travel/schedule';
-import { timeFactor } from '../travel/traffic';
-import { haversineKm } from '../travel/offline';
+import { ambulanceSpeed, timeFactor } from '../travel/traffic';
+import { settingDiff } from '../engine/settingRows';
 import {
   TRIAGE_NAMES,
   MCI_BY_NAME,
@@ -144,6 +144,8 @@ interface Store extends Persisted {
   /** 案件名稱、日期、真實／演練 */
   setCaseInfo(p: { name?: string; date?: string; drill?: boolean }): void;
   updateSettings(p: Partial<Settings>): void;
+  /** 進階設定「確認並存檔」：只套用有改的項目，記下時間與操作者 */
+  saveSettings(p: Partial<Settings>): void;
   clearIncident(): void;
   /** 存檔目前案件到歷史案件（同一案件覆寫）；回傳是否成功 */
   archiveCurrent(): Promise<boolean>;
@@ -287,30 +289,27 @@ function freshPersisted(): Persisted {
   };
 }
 
-/** 手動倍率（自動時為 0） */
-export function manualFactor(st: Settings): number {
-  return st.trafficAuto ? 0 : st.trafficFactor;
-}
 
 /** 現場座標鍵（地點變更即重查車程） */
 export function locKey(loc: IncidentLocation): string {
   return `${loc.lat.toFixed(5)},${loc.lng.toFixed(5)}`;
 }
 
-/** 分隊或支援來源到現場的分鐘數：已查到即時車程用即時，否則離線估算 × 時段係數（trafficFactor > 0 為手動倍率） */
+/** 救護車從分隊或支援來源到現場的分鐘數：一般行車時間（已查到即時車程用即時，否則離線估算 × 時段係數）÷ 救護車速度倍數 */
 export function sourceEtaMin(
   name: string,
   loc: IncidentLocation | null,
   travel: TravelState,
-  trafficFactor: number,
+  settings: Settings,
 ): { min: number; online: boolean } | null {
   if (!loc) return null;
-  if (travel.forKey === locKey(loc) && travel.unitEta?.[name] !== undefined) return { min: travel.unitEta[name], online: true };
+  const speed = ambulanceSpeed(settings);
+  if (travel.forKey === locKey(loc) && travel.unitEta?.[name] !== undefined) return { min: travel.unitEta[name] / speed, online: true };
   const u = FIRE_UNITS.find((x) => x.name === name);
-  const f = (lat: number, lng: number) => timeFactor(haversineKm(lat, lng, loc.lat, loc.lng) * 1.35, new Date(), trafficFactor);
-  if (u) return { min: etaFromUnit(u, loc) * f(u.lat, u.lng), online: false };
+  const f = timeFactor(new Date(), settings.trafficAuto ? 0 : settings.trafficFactor) / speed;
+  if (u) return { min: etaFromUnit(u, loc) * f, online: false };
   const src = SUPPORT_SOURCES.find((x) => x.name === name);
-  if (src?.lat !== undefined && src.lng !== undefined) return { min: etaFromPoint(src.lat, src.lng, loc) * f(src.lat, src.lng), online: false };
+  if (src?.lat !== undefined && src.lng !== undefined) return { min: etaFromPoint(src.lat, src.lng, loc) * f, online: false };
   return null;
 }
 
@@ -385,6 +384,27 @@ export const useStore = create<Store>((set, get) => {
     const s = get();
     const src = etaSourceOf(s.travel.byHospital[hid], s.runtime[hid]?.travelAdjustMin ?? 0);
     set((st) => ({ patients: st.patients.map((p) => (ids.includes(p.id) && p.status === 'sent' ? { ...p, etaSource: src } : p)) }));
+  };
+
+  /**
+   * 重算還在路上的救護車預估抵院（車速設定、車程查詢結果、人工修正改變時）。
+   * 已過預估抵院時間的不動，保留當時的紀錄；其他車輛出發時已定，不重算。
+   */
+  const refreshEtas = () => {
+    const s = get();
+    const now = Date.now();
+    let changed = false;
+    const patients = s.patients.map((p) => {
+      if (p.status !== 'sent' || !p.vehicleId || !p.sentAt || !p.hospitalId || !p.arriveAt || p.arriveAt <= now) return p;
+      const rt = s.runtime[p.hospitalId];
+      const tr = effectiveTravel(s.travel.byHospital[p.hospitalId], rt, s.incident.settings);
+      if (!tr) return p;
+      const arriveAt = p.sentAt + (s.incident.settings.loadMin + tr.go) * 60000;
+      if (Math.abs(arriveAt - p.arriveAt) < 30000) return p;
+      changed = true;
+      return { ...p, arriveAt, etaSource: etaSourceOf(s.travel.byHospital[p.hospitalId], rt?.travelAdjustMin ?? 0) };
+    });
+    if (changed) set({ patients });
   };
 
   /** 後送官確認「掃不到，先出發」：記下還沒掃拍拍尺的人 */
@@ -578,7 +598,7 @@ export const useStore = create<Store>((set, get) => {
       const travel = same ? s.travel : offlineTravelState(loc, now);
       const vehicles = s.vehicles.map((v) => {
         if (v.status !== 'enroute') return v;
-        const eta = sourceEtaMin(v.unit, loc, travel, manualFactor(s.incident.settings));
+        const eta = sourceEtaMin(v.unit, loc, travel, s.incident.settings);
         return eta ? { ...v, etaToSceneMin: (now - v.addedAt) / 60000 + eta.min } : v;
       });
       set({ incident: { ...s.incident, location: loc }, travel, vehicles });
@@ -623,7 +643,16 @@ export const useStore = create<Store>((set, get) => {
         incident: { ...s.incident, settings },
         patients: changedSystem ? relabel(s.patients, settings.triageSystem) : s.patients,
       });
-      if (changedSystem && s.incident.startAt) log(`檢傷系統切換為 ${settings.triageSystem}`);
+      if (p.ambulanceSpeed || p.loadMin !== undefined || p.trafficAuto !== undefined || p.trafficFactor) refreshEtas();
+    },
+
+    saveSettings: (p) => {
+      const old = get().incident.settings;
+      const diff = settingDiff(old, { ...old, ...p });
+      if (Object.keys(p).length) get().updateSettings(p);
+      const by = operatorLabel(get().incident.operators, deviceId(), operatorName());
+      set((s) => ({ incident: { ...s.incident, settingsSaved: { at: Date.now(), by } } }));
+      if (get().incident.startAt) log(diff.length ? `進階設定存檔：${diff.join('、')}` : '進階設定已確認（沒有修改）');
     },
 
     clearIncident: () => {
@@ -857,7 +886,7 @@ export const useStore = create<Store>((set, get) => {
         originLng: lng,
         status: 'enroute',
         addedAt: now,
-        etaToSceneMin: sourceEtaMin(unit.name, loc, s.travel, manualFactor(s.incident.settings))?.min ?? 15,
+        etaToSceneMin: sourceEtaMin(unit.name, loc, s.travel, s.incident.settings)?.min ?? 15,
         trips: 0,
         emt2: s.incident.settings.defaultEmt2,
         emtp: s.incident.settings.defaultEmtp,
@@ -874,7 +903,7 @@ export const useStore = create<Store>((set, get) => {
       const name = nextVehicleName(src.prefix, 1);
       const loc = s.incident.location;
       const now = Date.now();
-      const eta = sourceEtaMin(src.name, loc, s.travel, manualFactor(s.incident.settings))?.min ?? src.defaultEtaMin ?? 20;
+      const eta = sourceEtaMin(src.name, loc, s.travel, s.incident.settings)?.min ?? src.defaultEtaMin ?? 20;
       const v: Vehicle = {
         id: uid(),
         name,
@@ -997,7 +1026,7 @@ export const useStore = create<Store>((set, get) => {
         .slice(0, Math.max(0, cap));
       if (!greens.length) return;
       const before = domain();
-      const tr = effectiveTravel(s.travel.byHospital[hid], rt, s.incident.settings);
+      const tr = effectiveTravel(s.travel.byHospital[hid], rt, s.incident.settings, 1);
       let d = before;
       for (const p of greens) d = dutyTransportDomain(d, p.id, hid, tr?.go ?? 0, Date.now(), '群送');
       set({ undoStack: [...s.undoStack.slice(-19), { label: `綠傷群送 ${greens.length} 位`, state: before }] });
@@ -1120,7 +1149,8 @@ export const useStore = create<Store>((set, get) => {
     dutyTransport: (id, hid) => {
       const s = get();
       const before = domain();
-      const tr = hid ? effectiveTravel(s.travel.byHospital[hid], s.runtime[hid], s.incident.settings) : null;
+      // 勤務車、巴士等照一般車速
+      const tr = hid ? effectiveTravel(s.travel.byHospital[hid], s.runtime[hid], s.incident.settings, 1) : null;
       const after = dutyTransportDomain(before, id, hid, tr?.go ?? 0, Date.now());
       const p = s.patients.find((x) => x.id === id);
       set({ undoStack: [...s.undoStack.slice(-19), { label: `${p?.label ?? ''} 勤務車`, state: before }] });
@@ -1131,7 +1161,8 @@ export const useStore = create<Store>((set, get) => {
       const ps = s.patients.filter((p) => ids.includes(p.id) && p.status === 'waiting' && p.color === 'G' && !p.trapped);
       if (!ps.length) return;
       const before = domain();
-      const tr = hid ? effectiveTravel(s.travel.byHospital[hid], s.runtime[hid], s.incident.settings) : null;
+      // 勤務車、巴士等照一般車速
+      const tr = hid ? effectiveTravel(s.travel.byHospital[hid], s.runtime[hid], s.incident.settings, 1) : null;
       const now = Date.now();
       let d = before;
       for (const p of ps) d = dutyTransportDomain(d, p.id, hid, (tr?.go ?? 0) + s.incident.settings.loadMin, now, kind);
@@ -1154,6 +1185,7 @@ export const useStore = create<Store>((set, get) => {
     adjustTravel: (hid, delta) => {
       patchRuntime(hid, (r) => ({ ...r, travelAdjustMin: r.travelAdjustMin + delta }));
       log(`${HOSPITAL_BY_ID[hid].short} 車程修正 ${get().runtime[hid].travelAdjustMin >= 0 ? '+' : ''}${get().runtime[hid].travelAdjustMin} 分`);
+      refreshEtas();
     },
     toggleDecon: (hid) => {
       patchRuntime(hid, (r) => ({ ...r, decon: !r.decon }));
@@ -1247,9 +1279,10 @@ export const useStore = create<Store>((set, get) => {
           },
           // 趕赴中車輛改用即時到場時間（自出發起算）
           vehicles: st.vehicles.map((v) =>
-            v.status === 'enroute' && res.unitEta[v.unit] !== undefined ? { ...v, etaToSceneMin: res.unitEta[v.unit] } : v,
+            v.status === 'enroute' && res.unitEta[v.unit] !== undefined ? { ...v, etaToSceneMin: res.unitEta[v.unit] / ambulanceSpeed(st.incident.settings) } : v,
           ),
         }));
+        refreshEtas();
         if (!partial) log(`車程已計算（Google 路況 ${HOSPITALS.length - res.failed.length}/${HOSPITALS.length} 家）`);
       } catch (e) {
         if (!sameLoc()) return;
@@ -1341,10 +1374,6 @@ export function cancelEdit(id: number) {
   if (!snap || readOnly) return;
   useStore.setState({ ...snap });
 }
-/** 已明確存檔：清掉所有還原點，按「返回」不會把存好的資料倒回去 */
-export function commitOpenEdits() {
-  editSnaps.clear();
-}
 /** 是否有視窗正在編輯（同步時暫不送出） */
 export function isEditing(): boolean {
   return editSnaps.size > 0;
@@ -1379,7 +1408,7 @@ export function noteRemote(
     const runtime = { ...snap.runtime };
     for (const hid of Object.keys(next.runtime)) if (prev.runtime[hid] !== next.runtime[hid]) runtime[hid] = next.runtime[hid];
     const incident = { ...snap.incident };
-    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected', 'helpers', 'points', 'hazmat', 'checklist'] as const) {
+    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected', 'helpers', 'points', 'hazmat', 'checklist', 'settingsSaved'] as const) {
       if (prev.incident[f] !== next.incident[f]) (incident as unknown as Record<string, unknown>)[f] = next.incident[f];
     }
     incident.log = [...snap.incident.log, ...newLog].sort((a, b) => a.at - b.at);
