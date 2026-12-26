@@ -15,7 +15,7 @@ const size = process.argv[2] || 'i13', SHOT = process.env.SHOT; let rows;
   await save(p).click(); await p.waitForTimeout(150); c.ok('存檔後收合成一行，寫出誰、幾點', /王大維 \d\d:\d\d 已存檔.*救護車 1.25倍・裝載 3 分/.test(await T(p, '.settings-state')) && !(await p.locator('.settings-body').count()), await T(p, '.settings-state')); await p.locator('.settings-sec').scrollIntoViewIfNeeded(); await shot(p, 'saved');
   // 交接：另一支手機加入
   await B0.tab('回報'); c.ok('案件經過有紀錄', (await T(p, '.log')).includes('進階設定存檔：救護車速度 1.5倍→1.25倍、裝載時間 5分→3分')); await B0.click('.share .btn.primary.full'); await p.locator('.qr-box').waitFor(); await p.waitForTimeout(800);
-  const C = await open(size, { onSync: srv, name: '李晉緯' }); const q = C.pg; q.on('dialog', (d) => d.accept()); await C.enter('?room=r1&k=E'); await q.waitForTimeout(4200); await C.tab('事件');
+  const C = await open(size, { onSync: srv, name: '李晉緯', eid: 'B2002' }); const q = C.pg; q.on('dialog', (d) => d.accept()); await C.enter('?room=r1&k=E'); await q.waitForTimeout(4200); await C.tab('事件');
   c.ok('加入的人拿到存檔的設定', /王大維 \d\d:\d\d 已存檔.*1.25倍・裝載 3 分/.test(await T(q, '.settings-state')), await T(q, '.settings-state'));
   // 兩人幾乎同時存不同項目
   await B0.tab('事件'); await p.locator('.settings-sec > .btn').click(); await q.locator('.settings-sec > .btn').click(); await row(p, '交接時間').locator('button').first().click(); await row(q, '救護車速度').locator('.btn', { hasText: '1.75' }).click(); await Promise.all([save(p).click(), save(q).click()]); await p.waitForTimeout(8500);

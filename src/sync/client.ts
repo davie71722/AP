@@ -6,8 +6,8 @@ import { offlineTravelState } from '../travel';
 import { isEditing, locKey, noteRemote, setReadOnly, useStore } from '../store/store';
 import { patientLabel } from '../types';
 import { deriveUsed } from '../engine/actions';
-import { operatorName } from '../security/consent';
-import { isDuplicateName, operatorLabel, withOperator } from './operators';
+import { audit, operatorIdh, operatorName, reenterName, useConsent } from '../security/consent';
+import { isDuplicateName, nameTaken, operatorLabel, withOperator, type Operators } from './operators';
 import { applyChanges, dedupeLabels, emptyWire, hasChanges, Tracker, type Changes, type Shared, type Wire } from './wire';
 
 export type Role = 'edit' | 'view';
@@ -25,6 +25,8 @@ interface SyncState {
   pending: number;
   /** 派車衝突說明（D17），顯示到使用者關閉 */
   conflicts: string[];
+  /** 加入時被擋下的姓名（同名、員編不同）；空字串＝沒有 */
+  blocked: string;
 }
 
 export const useSync = create<SyncState>(() => ({
@@ -38,6 +40,7 @@ export const useSync = create<SyncState>(() => ({
   busy: false,
   pending: 0,
   conflicts: [],
+  blocked: '',
 }));
 
 const SAVE_KEY = 'zhuxian-mci-sync';
@@ -182,10 +185,14 @@ function registerOperator() {
   if (useSync.getState().role !== 'edit') return;
   const name = operatorName();
   const inc = useStore.getState().incident;
+  // 從唯讀連結進來、卻有操作權限的人：補填員編
+  if (useConsent.getState().operator && !operatorIdh()) return reenterName(true);
   if (!name || isEditing() || inc.endAt) return;
   const cur = inc.operators;
   const dev = deviceId();
-  const next = withOperator(cur, dev, name, Date.now());
+  // 同名、員編不同：不登記，畫面會擋住並請對方改填（IdentityBlock）
+  if (nameTaken(cur, dev, name, operatorIdh())) return;
+  const next = withOperator(cur, dev, name, Date.now(), operatorIdh());
   if (next === cur) return;
   useStore.setState((s) => ({ incident: { ...s.incident, operators: next } }));
   if (isDuplicateName(next, dev, name)) useStore.getState().logNote(`${operatorLabel(next, dev, name)} 加入共同操作（與另一支裝置同名）`);
@@ -372,7 +379,7 @@ export async function startShare(): Promise<void> {
   if (useSync.getState().room) return;
   // 新的共享：操作人員名單從自己開始
   const me = operatorName();
-  if (me) useStore.setState((s) => ({ incident: { ...s.incident, operators: withOperator(undefined, deviceId(), me, Date.now()) } }));
+  if (me) useStore.setState((s) => ({ incident: { ...s.incident, operators: withOperator(undefined, deviceId(), me, Date.now(), operatorIdh()) } }));
   tracker = new Tracker(deviceId());
   const c = tracker.collect(shared(), Date.now());
   const wire = applyChanges(emptyWire(), c);
@@ -391,6 +398,13 @@ export async function startShare(): Promise<void> {
 /** 掃描 QR 後加入（以共享資料取代本機） */
 export async function join(room: string, key: string): Promise<void> {
   const r = await call<{ rev: number; role: Role; url: string; keys?: SyncState['keys']; state: Wire }>({ sync: 'get', room, key, rev: -1 });
+  const me = operatorName();
+  if (r.role === 'edit' && nameTaken((r.state?.incident?.operators?.v ?? undefined) as Operators | undefined, deviceId(), me, operatorIdh())) {
+    // 這個姓名已有員編不同的人先加入：不取用案件資料，本機資料也不動
+    audit('同名但員編不同，未能加入案件', me);
+    useSync.setState({ blocked: me });
+    return;
+  }
   tracker = new Tracker(deviceId());
   server = r.state ? (r.role === 'view' ? redactForView(r.state) : r.state) : emptyWire();
   rev = r.rev;
@@ -413,6 +427,9 @@ export function leave() {
   setReadOnly(false);
   save();
   persistPending();
+  // 唯讀者離開後可以自己建立案件：補填員編
+  const op = useConsent.getState().operator;
+  if (op && !op.eid) reenterName(true);
 }
 
 export function shareUrl(mode: Role): string {
@@ -422,7 +439,8 @@ export function shareUrl(mode: Role): string {
   // 在 GAS 網頁內用伺服器給的網址；放在自己的網站（GitHub Pages）時用目前網址，交接 QR 也不會出現 Google 提示列
   const here = typeof location !== 'undefined' ? location.origin + location.pathname : '';
   const base = (inGasPage() ? url : here) || url || here;
-  return `${base}?room=${room}&k=${key}`;
+  // v=1：唯讀連結，進入時不用填員編（能不能操作仍由伺服器依 key 決定）
+  return `${base}?room=${room}&k=${key}${mode === 'view' ? '&v=1' : ''}`;
 }
 
 /** 讀取網址參數（GAS 網頁在 iframe 中，需透過 google.script.url） */
@@ -435,9 +453,21 @@ function readParams(): Promise<Record<string, string>> {
   return Promise.resolve(p);
 }
 
+/** 這次是不是從唯讀連結（或上次的唯讀案件）進來 */
+export async function enteringAsViewer(): Promise<boolean> {
+  const p = await readParams();
+  if (p.room) return p.v === '1';
+  try {
+    return JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}').role === 'view';
+  } catch {
+    return false;
+  }
+}
+
 /** 開啟時：網址帶交接碼則加入；否則恢復上次的共享 */
 export async function bootSync(confirmReplace: () => boolean): Promise<void> {
   if (!syncAvailable()) return;
+  useSync.setState({ blocked: '' });
   const p = await readParams();
   let saved: { room?: string; key?: string; role?: Role } = {};
   try {

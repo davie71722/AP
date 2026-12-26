@@ -1,6 +1,8 @@
 // 進入系統前：保密暨資通安全使用聲明（必填真實姓名＋勾選同意），進入後全畫面動態浮水印
 import { useEffect, useState, type ReactNode } from 'react';
-import { lastName, useConsent, validName } from '../security/consent';
+import { cleanEid, lastEid, lastName, useConsent, validEid, validName } from '../security/consent';
+import { enteringAsViewer } from '../sync/client';
+import { nameKey } from '../sync/operators';
 import { useStore } from '../store/store';
 import { TextSizeButton } from './Header';
 
@@ -27,9 +29,23 @@ function ConsentModal() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   const [name, setName] = useState(lastName());
+  const [eid, setEid] = useState(lastEid());
+  const [viewer, setViewer] = useState(false);
+  const forced = useConsent((s) => s.needEid);
+  useEffect(() => {
+    void enteringAsViewer().then(setViewer);
+  }, []);
+  // 唯讀連結只看回報，不用員編；要自己操作時一定要填
+  const askEid = forced || !viewer;
   const [checked, setChecked] = useState(false);
   const nameOk = validName(name);
-  const ready = nameOk && checked;
+  const eidOk = !askEid || validEid(eid);
+  const ready = nameOk && eidOk && checked;
+  const changeName = (v: string) => {
+    setName(v);
+    // 換人使用：不要沿用上一個人的員編
+    if (nameKey(v) !== nameKey(lastName()) && cleanEid(eid) === lastEid()) setEid('');
+  };
   return (
     <div className="consent-bg">
       <div className="consent">
@@ -82,9 +98,24 @@ function ConsentModal() {
 
         <label className="consent-field">
           <span>操作人員真實姓名（必填，將顯示於畫面浮水印）</span>
-          <input value={name} placeholder="請輸入中文全名（例如：王小明）" maxLength={20} onChange={(e) => setName(e.target.value)} />
+          <input value={name} placeholder="請輸入中文全名（例如：王小明）" maxLength={20} onChange={(e) => changeName(e.target.value)} />
           {name && !nameOk && <small>請輸入真實姓名（2–20 字，不可為純數字或特殊符號）</small>}
         </label>
+
+        {forced && viewer && (
+          <p className="warn-line" style={{ margin: 0 }}>要操作案件需要填員工編號。只想看回報的人，請重新掃描唯讀 QR Code。</p>
+        )}
+        {askEid && (
+          <label className="consent-eid">
+            <span>員工編號（必填，用來分辨同名的人）</span>
+            <input value={eid} placeholder="例如：A12345" maxLength={24} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} onChange={(e) => setEid(e.target.value)} />
+            {eid && !eidOk ? (
+              <small>員工編號請填 2–20 個英文字母或數字</small>
+            ) : (
+              <small className="muted">沒有員編（義消、外單位）請填自己固定使用的號碼。只存在這支裝置與稽核紀錄，不會出現在浮水印、分享或回報</small>
+            )}
+          </label>
+        )}
 
         <label className="consent-check">
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
@@ -95,7 +126,7 @@ function ConsentModal() {
           <a className="btn" href={LEAVE_URL} target="_top" rel="noreferrer">
             不同意（離開）
           </a>
-          <button className="btn go" disabled={!ready} onClick={() => agree(name, '')}>
+          <button className="btn go" disabled={!ready} onClick={() => agree(name, askEid ? eid : undefined)}>
             同意並進入系統
           </button>
         </div>

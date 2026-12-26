@@ -805,9 +805,9 @@ img.composite { display: block; width: 100%; border-radius: 10px; border: 1px so
 .consent-body ul { padding-left: 18px; }
 .consent-body p { margin: 4px 0; }
 .consent-body li { margin-bottom: 8px; }
-.consent-field { display: grid; gap: 6px; font-weight: 700; }
-.consent-field input { min-height: 3.25rem; padding: 0 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 1.125rem; }
-.consent-field small { color: var(--orange); font-weight: 600; }
+.consent-field, .consent-eid { display: grid; gap: 6px; font-weight: 700; }
+.consent-field input, .consent-eid input { min-height: 3.25rem; padding: 0 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 1.125rem; }
+.consent-field small, .consent-eid small { color: var(--orange); font-weight: 600; }
 .consent-check { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 0.9375rem; line-height: 1.6; }
 .consent-check input { width: 24px; height: 24px; margin-top: 2px; }
 .consent-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; }
@@ -956,7 +956,7 @@ html[data-size='xl'] .topbar .meta { display: none; }
 
 /* 放大時格線內容不撐破畫面 */
 .grid > *, .consent > * { min-width: 0; }
-.consent-field input { width: 100%; min-width: 0; box-sizing: border-box; }
+.consent-field input, .consent-eid input { width: 100%; min-width: 0; box-sizing: border-box; }
 /* 底部返回／確認：放大時文字可換行，不被裁掉 */
 .sheet-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .sheet-actions .btn, .btn { white-space: normal; }
@@ -1339,3 +1339,12 @@ html[data-size='xl'] .db-go { min-height: 4rem; }
 .settings-body .setrow.changed > span:first-child { color: var(--orange); font-weight: 800; }
 .settings-save { position: sticky; bottom: -20px; /* 抵銷 .main 的下方留白，貼齊分頁列 */ z-index: 2; margin: 10px -10px -10px; padding: 8px 10px 10px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
 .settings-save p { margin: 0 0 6px; }
+
+/* 員工編號、同名不同員編擋下 */
+.consent-eid small.muted { color: var(--muted); font-weight: 500; line-height: 1.5; }
+.identity-block { position: fixed; inset: 0; z-index: 9000; display: grid; align-content: center; padding: 16px; overflow-y: auto; background: var(--bg); }
+.identity-block .section { max-width: 520px; width: 100%; margin: 0 auto; border: 2px solid var(--red); box-sizing: border-box; }
+.identity-block h2 { display: block; }
+.identity-block ul { padding-left: 20px; line-height: 1.8; }
+.identity-block .btn { margin-top: 8px; }
+.op-names .fix-me { margin: 6px 0; display: block; }

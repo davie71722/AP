@@ -10,7 +10,7 @@ const { chromium, devices } = require('playwright');
   const q = async (s) => { try { await pg.locator(s).first().click({ timeout: 6000 }); } catch (e) { errs.push('點不到 ' + s); } };
   const ok = [];
   await pg.goto('http://localhost:4177/'); await pg.waitForTimeout(1100);
-  await pg.locator('.consent-field input').fill('王大維'); await pg.locator('.consent-check input').check(); await q('.consent-actions .btn.go');
+  await pg.locator('.consent-field input').fill('王大維'); await pg.locator('.consent-eid input').fill('A1001'); await pg.locator('.consent-check input').check(); await q('.consent-actions .btn.go');
   await pg.locator('.case-setup input').first().fill('驗證'); await q('.case-mode .btn:has-text("演練")');
   await q('text=/鄉鎮／國道/'); await q('.btn:has-text("國1 竹北－新竹")'); await pg.waitForTimeout(1300); await q('text=確認事件 ➔');
 

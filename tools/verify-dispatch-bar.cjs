@@ -13,7 +13,7 @@ const DEV = { 'iPhone SE': devices['iPhone SE'], 'iPhone 13': devices['iPhone 13
     const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
     const q = async (s) => { try { await pg.locator(s).first().click({ timeout: 5000 }); } catch { errs.push('點不到 ' + s); } };
     const type = async (s, t) => { const l = pg.locator(s).first(); await l.waitFor({ timeout: 20000 }); await l.fill(t); };
-    await pg.goto('http://localhost:4177/'); await type('.consent-field input', '王大維');
+    await pg.goto('http://localhost:4177/'); await type('.consent-field input', '王大維'); await type('.consent-eid input', 'A1001');
     await pg.locator('.consent-check input').check(); await q('.consent-actions .btn.go');
     await type('.case-setup input', '同屏驗證'); await q('.case-mode .btn:has-text("演練")');
     await q('text=/鄉鎮／國道/'); await q('.btn:has-text("國1 竹北－新竹")'); await pg.waitForTimeout(1300); await q('text=確認事件 ➔');

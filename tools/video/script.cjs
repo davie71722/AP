@@ -46,7 +46,7 @@ const routes = (q) => { const o = []; q.origins.forEach((_, i) => q.destinations
 
   // ── 建一個已在進行中的案件（開場 2–6 句用） ──────────────
   const buildDemo = async () => {
-    await quick('.consent-field input'); await pg.locator('.consent-field input').fill('王大維');
+    await quick('.consent-field input'); await pg.locator('.consent-field input').fill('王大維'); await pg.locator('.consent-eid input').fill('A1001');
     await pg.locator('.consent-check input').check(); await quick('.consent-actions .btn.go');
     await pg.locator('.case-setup input').first().fill('國1 竹北段追撞');
     await quick('.case-mode .btn:has-text("演練")');
@@ -95,7 +95,7 @@ const routes = (q) => { const o = []; q.origins.forEach((_, i) => q.destinations
     // 同意聲明
     // 同意畫面是自己的捲動容器 .consent-bg
     7: async () => { await scr(300, 1.3, '.consent-bg'); await show('.consent-field', 0.6, 0.9, '.consent-bg'); },
-    8: async () => { await tap('.consent-field input', 0.42, '.consent-bg'); await R.type('.consent-field input', '王大維', 0.14); },
+    8: async () => { await tap('.consent-field input', 0.42, '.consent-bg'); await R.type('.consent-field input', '王大維', 0.14); await pg.locator('.consent-eid input').fill('A1001'); },
     9: async () => { await tap('.consent-check input', 0.3, '.consent-bg'); await tap('.consent-actions .btn.go', 0.35, '.consent-bg'); await pg.waitForTimeout(400); await still(0.4); },
 
     // 建立案件

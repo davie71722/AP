@@ -10,7 +10,7 @@ const SIZES = {
   laptop: { viewport: { width: 1366, height: 657 } },
   land: { ...devices['iPhone 13 landscape'] },
 };
-async function open(size = 'i13', { name = '王大維', routes = true, onSync } = {}) {
+async function open(size = 'i13', { name = '王大維', eid = 'A1001', routes = true, onSync } = {}) {
   const b = await chromium.launch();
   const c = await b.newContext({ ...SIZES[size], deviceScaleFactor: 1, timezoneId: 'Asia/Taipei', permissions: ['geolocation', 'clipboard-read', 'clipboard-write'], geolocation: { latitude: 24.8238, longitude: 121.0165, accuracy: 6 } });
   await c.route(/tile\.openstreetmap/, (r) => r.abort());
@@ -24,7 +24,7 @@ async function open(size = 'i13', { name = '王大維', routes = true, onSync } 
   const errs = []; pg.on('pageerror', (e) => errs.push('pageerror ' + e.message));
   const click = async (s, n = 0) => { await (typeof s === 'string' ? pg.locator(s).nth(n) : s).click(); };
   const h = { b, c, pg, errs, click,
-    enter: async (query = '') => { await pg.goto(URL + query); await pg.locator('.consent-field input').waitFor(); await pg.locator('.consent-field input').fill(name); await pg.locator('.consent-check input').check(); await click('.consent-actions .btn.go'); },
+    enter: async (query = '') => { await pg.goto(URL + query); await pg.locator('.consent-field input').waitFor(); await pg.locator('.consent-field input').fill(name); await pg.waitForTimeout(60); if (await pg.locator('.consent-eid input').count()) await pg.locator('.consent-eid input').fill(eid); await pg.locator('.consent-check input').check(); await click('.consent-actions .btn.go'); },
     startCase: async () => { await h.enter(); await pg.locator('.case-setup input').first().fill('測試案件'); await click('.case-mode .btn:has-text("演練")'); await click(pg.getByText(/鄉鎮／國道/)); await click('.btn:has-text("國1 竹北－新竹")'); await pg.waitForTimeout(700); await click(pg.getByText('確認事件 ➔')); await pg.waitForTimeout(150); },
     car: async (unitIdx, crews) => { await click('.vehicle-add, button:has-text("＋救護車")'); await click('.sheet .grid.g3 .btn', unitIdx); for (let i = 0; i < crews.length; i++) await click('.sheet .grid.g4 .btn', i);
       for (let i = 0; i < crews.length; i++) for (let k = 0; k < 3; k++) for (let n = 0; n < (crews[i][k] ?? 0); n++) await pg.locator('.crew-card').nth(i).locator('.setrow').nth(k).locator('button').last().click();

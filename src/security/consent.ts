@@ -1,14 +1,20 @@
 // 保密暨資通安全同意：操作者實名、連線 IP、裝置識別碼與稽核軌跡（Audit Log）
 import { create } from 'zustand';
+import { nameKey } from '../sync/operators';
 import { callMapService, isGasBackend } from '../travel/routes';
 
 export interface Operator {
   name: string;
+  /** 員工編號：可操作者必填；從唯讀連結進來的人沒有 */
+  eid?: string;
   ip: string;
   agreedAt: number;
+  /** 從唯讀連結進來 */
+  view?: boolean;
 }
 
 const NAME_KEY = 'zhuxian-mci-operator-name';
+const EID_KEY = 'zhuxian-mci-operator-eid';
 const DEVICE_KEY = 'zhuxian-mci-device';
 const AGREED_KEY = 'zhuxian-mci-agreed';
 const LOCAL_AUDIT_KEY = 'zhuxian-mci-audit';
@@ -44,16 +50,41 @@ export function validName(name: string): boolean {
   return t.length >= 2 && t.length <= 20 && /^[\p{Script=Han}A-Za-z·．\s]+$/u.test(t) && /[\p{Script=Han}A-Za-z]/u.test(t);
 }
 
+/** 員工編號統一寫法：全形轉半形、去空白、轉大寫 */
+export function cleanEid(raw: string): string {
+  return raw.normalize('NFKC').replace(/\s+/g, '').toUpperCase();
+}
+/** 員工編號檢查：2–20 個英文字母或數字（可含 -） */
+export function validEid(raw: string): boolean {
+  return /^[A-Z0-9][A-Z0-9-]{1,19}$/.test(cleanEid(raw));
+}
+/** 員編比對碼：同步給其他裝置比對用，不傳員編原文 */
+export function eidHash(name: string, eid: string): string {
+  const s = `${nameKey(name)}|${cleanEid(eid)}`;
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+
 interface ConsentState {
   operator: Operator | null;
-  agree(name: string, ip: string): void;
+  /** 一定要填員編（唯讀者改為自己操作時） */
+  needEid: boolean;
+  agree(name: string, eid?: string): void;
 }
 
 function restore(): Operator | null {
   // 同一次開啟（分頁）內已同意者不再詢問；重新開啟需再次同意
   try {
     const o = JSON.parse(safeGet('session', AGREED_KEY) ?? 'null') as Operator | null;
-    return o && validName(o.name) ? o : null;
+    // 沒有員編的只有唯讀者；舊版留下的同意紀錄沒有員編，請重新填一次
+    return o && validName(o.name) && (o.view || validEid(o.eid ?? '')) ? o : null;
   } catch {
     return null;
   }
@@ -61,23 +92,35 @@ function restore(): Operator | null {
 
 export const useConsent = create<ConsentState>((set) => ({
   operator: typeof window === 'undefined' ? null : restore(),
-  agree: (name, ip) => {
-    const op = { name: name.trim(), ip, agreedAt: Date.now() };
+  needEid: false,
+  agree: (name, eid) => {
+    const op: Operator = { name: name.trim(), ip: '', agreedAt: Date.now(), ...(eid ? { eid: cleanEid(eid) } : { view: true }) };
     safeSet('local', NAME_KEY, op.name);
+    if (op.eid) safeSet('local', EID_KEY, op.eid);
     safeSet('session', AGREED_KEY, JSON.stringify(op));
-    set({ operator: op });
-    audit('同意聲明並進入系統', op.name);
+    set({ operator: op, needEid: false });
+    audit('同意聲明並進入系統', op.eid ? `${op.name}｜員編 ${op.eid}` : `${op.name}｜唯讀`);
   },
 }));
 
-/** 改填姓名：回到同意聲明重新填寫（案件資料不變） */
-export function reenterName() {
+/** 改填姓名、員編：回到同意聲明重新填寫（案件資料不變） */
+export function reenterName(needEid = false) {
   safeSet('session', AGREED_KEY, 'null');
-  useConsent.setState({ operator: null });
+  useConsent.setState({ operator: null, needEid });
 }
 
 export function lastName(): string {
   return safeGet('local', NAME_KEY) ?? '';
+}
+
+export function lastEid(): string {
+  return safeGet('local', EID_KEY) ?? '';
+}
+
+/** 目前操作者的員編比對碼（唯讀者沒有） */
+export function operatorIdh(): string {
+  const o = useConsent.getState().operator;
+  return o?.eid ? eidHash(o.name, o.eid) : '';
 }
 
 export function operatorName(): string {

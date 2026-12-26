@@ -6,7 +6,7 @@ import { installBackGuard } from "./components/backGuard";
 import { warmUpMapService } from "./travel/routes";
 import { audit } from "./security/consent";
 import { ConflictBanner } from "./components/ShareSection";
-import { SameNameBanner } from "./components/OperatorName";
+import { IdentityBlock, SameNameBanner } from "./components/OperatorName";
 import { CompositeKeeper } from "./components/Photos";
 import { HazmatTab } from "./components/HazmatTab";
 import { IncidentTab } from "./components/IncidentTab";
@@ -121,6 +121,7 @@ function Shell({ role, tab, ended, enRoute, setTab, hazmat }: { role: string | n
       <Header />
       <CompositeKeeper />
       <PrintManifest />
+      <IdentityBlock />
       <main className={`main tab-${role === "view" ? "report" : tab}`}>
         {ended && tab !== "report" && (
           <div className="ended-bar">🏁 案件已結束｜總結在「回報」</div>
