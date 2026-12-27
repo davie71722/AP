@@ -171,6 +171,49 @@ describe('派車衝突（D17）', () => {
   });
 });
 
+describe('派車衝突：邊界情況', () => {
+  const car = (x: Partial<import('../types').Vehicle> = {}) =>
+    ({ id: 'v1', name: '竹北91', unit: '竹北', source: 'county', originLat: 0, originLng: 0, status: 'standby', addedAt: 1, trips: 0, emt2: 2, emtp: 0, ...x }) as import('../types').Vehicle;
+  const two = (): Shared => ({ ...shared([pat('p1', 1, 1), pat('p2', 2, 2)]), vehicles: [car()] });
+  const send = (s: Shared, pid: string, at: number): Shared => ({
+    ...s,
+    patients: s.patients.map((p) => (p.id === pid ? { ...p, status: 'sent', vehicleId: 'v1', hospitalId: 'tungyuan', sentAt: at } : p)),
+    vehicles: s.vehicles.map((v) => ({ ...v, status: 'transport', returnAt: at + 100, outAt: at, trips: v.trips + 1 })),
+  });
+  const back = (s: Shared): Shared => ({ ...s, vehicles: s.vehicles.map((v) => ({ ...v, status: 'standby', returnAt: undefined, outAt: undefined })) });
+  const start = () => {
+    const a = new Tracker('A'), b = new Tracker('B');
+    const A = sync(a, two(), emptyWire(), 1);
+    return { a, b, la: A.local, lb: b.adopt(two(), A.server, applyChanges(emptyWire(), b.collect(two(), 0)) as never, true), server: A.server };
+  };
+  it('同一毫秒派同一台車、不同病人：仍要擋下後送出的', () => {
+    const { a, b, la, lb, server } = start();
+    const s1 = sync(a, send(la, 'p1', 50), server, 50).server;
+    const conflicts: string[] = [];
+    const next = applyChanges(s1, b.collect(send(lb, 'p2', 50), 51), conflicts);
+    expect(conflicts).toHaveLength(1);
+    expect(next.patients.p1.v!.status).toBe('sent');
+    expect(next.patients.p2.v!.status).toBe('waiting');
+  });
+  it('送出成功但沒收到回覆，重送同一趟：不是衝突', () => {
+    const { a, la, server } = start();
+    const c = a.collect(send(la, 'p1', 50), 50);
+    const conflicts: string[] = [];
+    applyChanges(applyChanges(server, c), c, conflicts);
+    expect(conflicts).toEqual([]);
+  });
+  it('A 派出、B 斷線中按返場再派下一趟：不是衝突', () => {
+    const { a, b, la, server } = start();
+    const s1 = sync(a, send(la, 'p1', 50), server, 50).server;
+    const lb = b.adopt(two(), s1, applyChanges(emptyWire(), b.collect(two(), 0)) as never, true);
+    const conflicts: string[] = [];
+    const next = applyChanges(s1, b.collect(send(back(lb), 'p2', 90), 90), conflicts);
+    expect(conflicts).toEqual([]);
+    expect(next.patients.p2.v!.sentAt).toBe(90);
+    expect(next.vehicles.v1.v!.outAt).toBe(90);
+  });
+});
+
 describe('進階設定同步', () => {
   it('兩人同時存不同項目：兩邊都保留；同一項目以後到者為準', () => {
     let server = emptyWire();

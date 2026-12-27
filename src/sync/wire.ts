@@ -95,8 +95,12 @@ export function dispatchConflicts(w: Wire, c: Changes): { trips: Set<string>; me
     const lv = s.v;
     const sv = w.vehicles[id];
     if (!lv || lv.status !== 'transport' || !sv?.v || sv.v.status !== 'transport') continue;
-    if (carTrip(sv.v) === carTrip(lv)) continue;
-    if (s.b ? s.b.status === 'transport' && carTrip(s.b) === carTrip(sv.v) : sv.d === s.d) continue;
+    if (carTrip(sv.v) === carTrip(lv)) {
+      // 出發時間相同：車上有不是我派的人，表示是別人在同一刻派的另一趟
+      const others = Object.entries(w.patients).some(([pid, x]) => x.v?.status === 'sent' && x.v.vehicleId === id && x.v.sentAt === lv.outAt && c.patients[pid]?.v?.sentAt !== lv.outAt);
+      const iStarted = !!s.b && carTrip(s.b) !== carTrip(lv);
+      if (lv.outAt === undefined || !others || !iStarted) continue;
+    } else if (s.b ? s.b.status === 'transport' && carTrip(s.b) === carTrip(sv.v) : sv.d === s.d) continue;
     // 本機這台車最近一趟的病人
     const mine = Object.values(c.patients)
       .map((x) => x.v)
