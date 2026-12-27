@@ -290,6 +290,8 @@ export interface Vehicle {
   addedAt: number;
   etaToSceneMin?: number; // 自 addedAt 起算的到場分鐘
   returnAt?: number;
+  /** 運送中：目前這一趟的出發時間（用來認出是哪一趟） */
+  outAt?: number;
   trips: number;
   /** 人力：EMT-2（中級）與 EMTP（高級）人數 */
   emt2: number;

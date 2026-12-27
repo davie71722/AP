@@ -9,7 +9,7 @@ import { sourceEtaMin, useStore } from '../store/store';
 import { usePlan, useRules, useTriage } from '../store/usePlan';
 import { CREW_NAME, crewTotal, holdUnlocked, injuryAtOf, otherVehicleName, parseAge, patNoDuplicates, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
 import { DoubleTapButton, Sheet, Stepper, clockAfter } from './common';
-import { fmtClock } from '../engine/actions';
+import { fmtClock, hasTrips } from '../engine/actions';
 import { KeyFlags, TraumaPicker, TraumaWarnings } from './TraumaPicker';
 import { DRUG_RULE_NOTE, traumaWarnings } from '../data/traumaRules';
 import { keyFlags } from '../data/trauma';
@@ -513,6 +513,7 @@ export function VehicleSheet({ id, onClose }: { id: string; onClose: () => void 
   const setStatus = useStore((s) => s.setVehicleStatus);
   const adjustEta = useStore((s) => s.adjustEta);
   const del = useStore((s) => s.deleteVehicle);
+  const used = useStore((s) => hasTrips(s.patients, id));
   const adjustCrew = useStore((s) => s.adjustCrew);
   const leaveHelper = useStore((s) => s.leaveHelper);
   const releaseHold = useStore((s) => s.releaseHold);
@@ -621,8 +622,9 @@ export function VehicleSheet({ id, onClose }: { id: string; onClose: () => void 
         ) : (
           <span />
         )}
-        <DoubleTapButton onConfirm={act(() => del(v.id))}>刪除車輛</DoubleTapButton>
+        {used ? <span /> : <DoubleTapButton onConfirm={act(() => del(v.id))}>刪除車輛</DoubleTapButton>}
       </div>
+      {used && <p className="muted small" style={{ margin: '6px 0 0' }}>這台車已出過車，不能刪除（報告會少了車號）。不再使用請按「離線」</p>}
     </Sheet>
   );
 }

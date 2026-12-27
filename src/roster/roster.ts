@@ -55,8 +55,11 @@ const ERR: Record<string, string> = {
 
 /** 從後端取得名冊（成功即存本機） */
 export async function fetchRoster(code: string): Promise<RosterCache> {
-  const r = await callMapService<{ items?: RosterItem[]; at?: number; error?: string }>({ roster: code.trim() });
-  if (r.error || !r.items) throw new Error(ERR[r.error ?? ''] ?? r.error ?? '取得名冊失敗');
+  const r = await callMapService<{ items?: RosterItem[]; at?: number }>({ roster: code.trim() }).catch((e: unknown) => {
+    const m = String((e as Error)?.message ?? e);
+    throw new Error(ERR[m] ?? m);
+  });
+  if (!r.items) throw new Error('取得名冊失敗');
   const v = { items: r.items, at: r.at ?? Date.now() };
   try {
     localStorage.setItem(KEY, JSON.stringify(v));

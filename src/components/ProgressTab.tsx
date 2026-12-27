@@ -11,6 +11,7 @@ import { useSync } from '../sync/client';
 import { TravelButton } from './TravelButton';
 import { etaText, hospitalNotice, tripCrew, tripsShareText } from '../report/report';
 import { lacksPatNo, ScanButton } from './PatNo';
+import { crewOf, seatState } from '../engine/loading';
 import { TimeHelp } from './TimeHelp';
 import { tourniquets, TQ_NOTE } from '../engine/care';
 import { useStoredComposites } from './Photos';
@@ -20,12 +21,18 @@ import { KeyFlags } from './TraumaPicker';
 import { keyFlags } from '../data/trauma';
 import { VehicleSheet } from './InputTab';
 
+/** 已抵院超過這個趟數就先收合 */
+const FOLD_AT = 5;
+
 export function ProgressTab() {
   const [more, setMore] = useState(false);
   const { names } = useTriage();
   const [showLoad, setShowLoad] = useState(false);
   const setState = useStore((s) => s.setHospitalState);
   const [scanMsg, setScanMsg] = useState<Record<string, string>>({});
+  const [showDone, setShowDone] = useState(false);
+  // 多趟一起分享：null＝沒在選
+  const [sel, setSel] = useState<Set<string> | null>(null);
   const confirmHospital = useStore((s) => s.confirmHospital);
   const [openH, setOpenH] = useState<string | null>(null);
   const [openV, setOpenV] = useState<string | null>(null);
@@ -59,6 +66,16 @@ export function ProgressTab() {
   }
   const tripList = [...trips.entries()].map(([key, ps]) => ({ key, ps, sentAt: ps[0].sentAt!, arriveAt: ps[0].arriveAt })).sort((a, b) => b.sentAt - a.sentAt);
 
+  // 趟數多時，已抵院的先收合，途中的車才找得到
+  const done = tripList.filter((t) => t.arriveAt && now >= t.arriveAt);
+  const shown = done.length > FOLD_AT && !showDone && !sel ? tripList.filter((t) => !done.includes(t)) : tripList;
+  const lack = (ts: typeof tripList) => {
+    const share = ts.filter((t) => !t.ps[0].sharedAt).length;
+    const scan = ts.flatMap((t) => t.ps).filter(lacksPatNo).length;
+    const x = [share ? `未分享 ${share}` : '', scan ? `未掃拍拍尺 ${scan} 位` : ''].filter(Boolean).join('、');
+    return x ? `（${x}）` : '';
+  };
+
   const closedCount = HOSPITALS.filter((h) => runtime[h.id]?.bypass).length;
   // 已關閉的不再重複算進滿載
   const fullCount = HOSPITALS.filter((h) => (runtime[h.id]?.strain ?? 0) === 2 && !runtime[h.id]?.bypass).length;
@@ -76,8 +93,6 @@ export function ProgressTab() {
     );
   };
   const markShared = useStore((s) => s.markShared);
-  // 多趟一起分享：null＝沒在選
-  const [sel, setSel] = useState<Set<string> | null>(null);
   const unshared = tripList.filter((t) => !t.ps[0].sharedAt);
   const picked = sel ? tripList.filter((t) => sel.has(t.key)) : [];
   const toggleSel = (key: string) =>
@@ -189,7 +204,7 @@ export function ProgressTab() {
             )}
           </div>
         )}
-        {tripList.map((t) => {
+        {shown.map((t) => {
           const v = vehicles.find((x) => x.id === t.ps[0].vehicleId);
           const h = t.ps[0].hospitalId ? HOSPITAL_BY_ID[t.ps[0].hospitalId] : undefined;
           const elapsed = Math.max(0, Math.floor((now - t.sentAt) / 60000));
@@ -284,6 +299,11 @@ export function ProgressTab() {
             </div>
           );
         })}
+        {done.length > FOLD_AT && !sel && (
+          <button className="btn sm full arrived-fold" style={{ marginTop: 8 }} aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
+            🏥 已抵院 {done.length} 趟{lack(done)} {showDone ? '▲ 收合' : '▼ 展開'}
+          </button>
+        )}
         {undoStack.length > 0 && (
           <button className="btn warn full" style={{ marginTop: 8 }} onClick={undo}>
             ↶ 撤銷上一筆（{undoStack[undoStack.length - 1].label}）
@@ -350,8 +370,9 @@ function TripFixSheet({ ids, onClose }: { ids: string[]; onClose: () => void }) 
           <h3>車輛</h3>
           <div className="grid g3">
             {cars.map((v) => (
-              <button key={v.id} className={`btn sm ${vid === v.id ? 'on' : ''}`} onClick={() => setVid(v.id)}>
+              <button key={v.id} className={`btn sm ${vid === v.id ? 'on' : ''}`} disabled={v.id !== p0.vehicleId && seatState(ps.length, crewOf(v)) === 'over'} onClick={() => setVid(v.id)}>
                 {v.name}
+                {v.id !== p0.vehicleId && seatState(ps.length, crewOf(v)) === 'over' ? <span className="muted"> 坐不下</span> : null}
                 {v.id === p0.vehicleId ? <span className="muted"> 原車</span> : null}
               </button>
             ))}

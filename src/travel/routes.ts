@@ -55,6 +55,12 @@ export function routesEnabled(): boolean {
   return mapServiceConfigured() && typeof navigator !== 'undefined' && navigator.onLine;
 }
 
+/** 伺服器回覆的錯誤（忙線、逾時、共享已失效…）一律當成失敗丟出，不可當成成功 */
+function unwrap<T>(v: unknown): T {
+  if (v && typeof v === 'object' && 'error' in v && !('places' in v)) throw new Error(String((v as { error: unknown }).error));
+  return v as T;
+}
+
 /** 呼叫地圖服務 */
 export async function callMapService<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const req = JSON.stringify(MAP_TOKEN ? { ...body, token: MAP_TOKEN } : body);
@@ -64,9 +70,7 @@ export async function callMapService<T>(body: Record<string, unknown>, signal?: 
       run
         .withSuccessHandler((r) => {
           try {
-            const v = typeof r === 'string' ? JSON.parse(r) : r;
-            if (v && typeof v === 'object' && 'error' in v && !('places' in v)) reject(new Error(String(v.error)));
-            else resolve(v as T);
+            resolve(unwrap<T>(typeof r === 'string' ? JSON.parse(r) : r));
           } catch (e) {
             reject(e);
           }
@@ -77,7 +81,7 @@ export async function callMapService<T>(body: Record<string, unknown>, signal?: 
   }
   const res = await fetch(ROUTES_PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: req, signal });
   if (!res.ok) throw new Error(`地圖服務回應 ${res.status}`);
-  return (await res.json()) as T;
+  return unwrap<T>(await res.json());
 }
 
 function parseDuration(d: unknown): number | null {

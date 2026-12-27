@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, hospitalState, parseAge, POINT_KINDS } from '../types';
 import { useStore } from '../store/store';
 import { computeNotices } from './notices';
-import { canAddGreen, loadProblem } from './loading';
+import { byPriority, canAddGreen, loadProblem } from './loading';
 import { buildReport } from '../report/report';
 import { initialRuntimes } from '../data/hospitals';
 import type { Incident, Patient, Vehicle } from '../types';
@@ -120,5 +120,12 @@ describe('一紅可配一綠，不強制', () => {
     expect(canAddGreen([R], 2, 0)).toBe(false);
     expect(canAddGreen([R, G], 2, 3)).toBe(false);
     expect(canAddGreen([Y], 2, 3)).toBe(false);
+  });
+});
+
+describe('待送名單順序', () => {
+  it('後來才到的紅傷排最前面，不會落在一大串綠傷後面', () => {
+    const ps = [{ color: 'G', num: 1 }, { color: 'Y', num: 1 }, { color: 'G', num: 2 }, { color: 'R', num: 2 }, { color: 'R', num: 1 }];
+    expect(byPriority(ps).map((p) => p.color + p.num)).toEqual(['R1', 'R2', 'Y1', 'G1', 'G2']);
   });
 });

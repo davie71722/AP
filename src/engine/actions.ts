@@ -1,4 +1,4 @@
-import { crewOf } from './loading';
+import { crewOf, seatState } from './loading';
 // 「確認出發」等改變真實狀態的動作（規格書 6.4），以純函式實作便於測試。
 import type { CrewMix, HospitalRuntime, LogEntry, Patient, Settings, Vehicle, VehicleStatus } from '../types';
 import { HOSPITAL_BY_ID } from '../data/hospitals';
@@ -62,6 +62,7 @@ export function confirmDispatch(
           // 留守車收尾出發即解除留守
           held: false,
           returnAt: now + totalMin * 60000,
+          outAt: now,
           trips: v.trips + 1,
           lastHospitalId: h.id,
           standbySince: undefined,
@@ -102,7 +103,7 @@ export function setVehicleStatus(
     next = 'decon';
     text = `${v.name} 返場，待除污`;
   } else {
-    text = `${v.name} 狀態 → ${
+    text = `${v.held && status === 'offline' ? '⚠ 留守車離線，請指定新的留守車：' : ''}${v.name} 狀態 → ${
       { enroute: '趕赴中', standby: '現場待命', transport: '運送中', decon: '待除污', offline: '離線' }[status]
     }`;
   }
@@ -115,7 +116,10 @@ export function setVehicleStatus(
           ...x,
           status: next,
           contaminated,
+          // 離線的車不可能還在現場留守
+          ...(next === 'offline' && x.held ? { held: false } : {}),
           returnAt: next === 'transport' ? x.returnAt : undefined,
+          outAt: next === 'transport' ? x.outAt : undefined,
           // 進入待命（到場、返場、除污完成、恢復）時記下待命起點；已在待命者不重設
           standbySince: next === 'standby' ? (x.status === 'standby' ? (x.standbySince ?? now) : now) : undefined,
           ...(hold ? { held: true, wasHeld: true } : {}),
@@ -272,9 +276,61 @@ export function deriveUsed(runtime: Record<string, HospitalRuntime>, patients: P
   return changed ? out : runtime;
 }
 
+/** 這台車有沒有出過車 */
+export function hasTrips(patients: Patient[], vehicleId: string): boolean {
+  return patients.some((p) => p.vehicleId === vehicleId);
+}
+
+/** 這台車最近一趟的出發時間（沒有出過車＝0） */
+export function lastTripAt(patients: Patient[], vehicleId: string): number {
+  return Math.max(0, ...patients.filter((p) => p.status === 'sent' && p.vehicleId === vehicleId).map((p) => p.sentAt ?? 0));
+}
+
+/** 撤銷一趟所需的紀錄：只記「哪幾位、哪個時間出發」與車輛出發前的狀態 */
+export interface UndoTrip {
+  label: string;
+  ids: string[];
+  sentAt: number;
+  /** 出發前的車輛狀態（其他車輛載走則沒有） */
+  car?: Pick<Vehicle, 'id' | 'held' | 'standbySince' | 'contaminated' | 'lastHospitalId'>;
+}
+
+/** 傷患回到待送：清掉這一趟的車、醫院、時間與標記，其他資料（註解、拍拍尺、傷勢…）不動 */
+function backToWaiting(p: Patient, now: number, action: string): Patient {
+  const {
+    vehicleId: _v, hospitalId: _h, sentAt: _s, arriveAt: _a, crewAtSent: _c, crewSent: _m, etaSource: _e, sharedAt: _sh, corrected: _co, byDuty: _d, byKind: _k, ...rest
+  } = p;
+  return { ...rest, status: 'waiting', history: [...p.history, { at: now, action }] };
+}
+
+/**
+ * 撤銷派車：只把「這一趟」的傷患和車輛退回來。
+ * 派車之後新登錄的傷患、車輛、註解、其他車趟，以及別人同步進來的修改都保留。
+ */
+export function undoTrip(s: DomainState, u: UndoTrip, now: number): DomainState {
+  const ids = new Set(u.ids);
+  // 出發時間不同＝已被別人改派，不是同一趟
+  const ps = s.patients.filter((p) => ids.has(p.id) && p.status === 'sent' && p.sentAt === u.sentAt);
+  if (!ps.length) return { ...s, log: [...s.log, { at: now, text: `撤銷派車：${u.label}（這一趟已經不在，沒有變更）` }] };
+  // 更正過車輛的，退回的是目前這台
+  const vid = ps[0].vehicleId;
+  const current = !!vid && lastTripAt(s.patients, vid) === u.sentAt;
+  const back = new Set(ps.map((p) => p.id));
+  const patients = s.patients.map((p) => (back.has(p.id) ? backToWaiting(p, now, '撤銷派車') : p));
+  const vehicles = s.vehicles.map((v) => {
+    if (v.id !== vid) return v;
+    const trips = Math.max(0, v.trips - 1);
+    // 已經返場或又出了別趟：只少算這一趟，不動目前狀態
+    if (!current || v.status !== 'transport') return { ...v, trips };
+    const was = u.car?.id === v.id ? u.car : undefined;
+    return { ...v, trips, status: 'standby' as const, returnAt: undefined, outAt: undefined, held: was?.held ?? false, standbySince: was?.standbySince ?? now, contaminated: was ? was.contaminated : v.contaminated, lastHospitalId: was ? was.lastHospitalId : v.lastHospitalId };
+  });
+  return { patients, vehicles, runtime: deriveUsed(s.runtime, patients), log: [...s.log, { at: now, text: `撤銷派車：${ps.map((p) => p.label).join('、')}` }] };
+}
+
 /**
  * 更正車趟（R3）：改送醫院或改車，須有原因；病人紀錄與案件經過保留原內容。
- * 改車時：原車若仍是這一趟則改回現場待命，新車改為運送中（沿用原返場時間）。
+ * 改車時：原車若仍在跑這一趟則改回現場待命；這一趟算起來還沒返場，新車才改為運送中。已跑完的舊車趟只改紀錄與趟數。
  */
 export function correctTrip(
   s: DomainState,
@@ -293,6 +349,8 @@ export function correctTrip(
   const newH = newHid ? HOSPITAL_BY_ID[newHid]?.short ?? '未定' : '未定';
   const vName = (v?: Vehicle) => v?.name ?? (p0.byDuty ? p0.byKind ?? '勤務車' : '—');
   if (newHid === p0.hospitalId && newV?.id === oldV?.id) return s;
+  // 改車後連同隨車人員超過 6 人：不可能是這台車載的
+  if (newV && newV.id !== oldV?.id && seatState(ps.length, crewOf(newV)) === 'over') return s;
   const text = `更正車趟：${ps.map((p) => p.label).join('、')} ${vName(oldV)} ➔ ${oldH} 改為 ${vName(newV)} ➔ ${newH}｜原因：${reason.trim()}`;
   const ids = new Set(ps.map((p) => p.id));
   const patients = s.patients.map((p) =>
@@ -313,11 +371,19 @@ export function correctTrip(
   );
   let vehicles = s.vehicles;
   if (oldV && newV && oldV.id !== newV.id) {
+    const onThisTrip = oldV.status === 'transport' && lastTripAt(s.patients, oldV.id) === p0.sentAt;
+    const back = change.returnAt ?? (onThisTrip ? oldV.returnAt : undefined);
+    const stillOut = back !== undefined && back > now;
     vehicles = s.vehicles.map((v) => {
-      if (v.id === oldV.id && v.status === 'transport')
-        return { ...v, status: 'standby' as const, returnAt: undefined, trips: Math.max(0, v.trips - 1), standbySince: now };
+      if (v.id === oldV.id) {
+        const trips = Math.max(0, v.trips - 1);
+        return onThisTrip ? { ...v, status: 'standby' as const, returnAt: undefined, outAt: undefined, trips, standbySince: now } : { ...v, trips };
+      }
       if (v.id === newV.id)
-        return { ...v, status: 'transport' as const, returnAt: change.returnAt ?? oldV.returnAt, trips: v.trips + 1, lastHospitalId: newHid, standbySince: undefined };
+        return stillOut
+          ? { ...v, status: 'transport' as const, returnAt: back, outAt: p0.sentAt, trips: v.trips + 1, lastHospitalId: newHid, standbySince: undefined }
+          : // 舊的一趟早就跑完：待命時間從那趟返場後起算
+            { ...v, trips: v.trips + 1, lastHospitalId: newHid, standbySince: v.status === 'standby' ? Math.max(v.standbySince ?? 0, back ?? now) : v.standbySince };
       return v;
     });
   } else if (newV && newHid !== p0.hospitalId) {

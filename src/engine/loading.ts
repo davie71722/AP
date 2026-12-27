@@ -15,6 +15,12 @@ export function crewOf(v?: { emtp?: number; emt2?: number; aux?: number } | null
   return n > 0 ? n : DEFAULT_CREW;
 }
 
+/** 待送名單順序：紅 → 黃 → 綠，同色先登錄的在前。後來才到的紅傷不會排在一大串綠傷後面 */
+export function byPriority<T extends { color: string; num: number }>(ps: T[]): T[] {
+  const rank: Record<string, number> = { R: 0, Y: 1, G: 2, K: 3 };
+  return [...ps].sort((a, b) => rank[a.color] - rank[b.color] || a.num - b.num);
+}
+
 /** 這車只有 1 名紅傷、還坐得下、現場也有綠傷：可以再帶 1 名綠傷（只提示，不強制） */
 export function canAddGreen(chosen: { color: string }[], crew: number, greensWaiting: number): boolean {
   return chosen.length === 1 && chosen[0].color === 'R' && greensWaiting > 0 && seatState(2, crew) === 'ok';

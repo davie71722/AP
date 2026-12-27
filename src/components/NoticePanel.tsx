@@ -86,7 +86,7 @@ export function NoticeSection() {
   return (
     <section className="section">
       <h2>
-        通報指揮官 <span className="muted small">醫院收治機制：法定 {MCI_LEGAL_COUNT} 人或宣告｜EOC：{s.noticeEocAt} 人（可在設定修改）</span>
+        <span className="nb">通報指揮官</span> <span className="muted small">醫院收治機制：法定 {MCI_LEGAL_COUNT} 人或宣告｜EOC：{s.noticeEocAt} 人（可在設定修改）</span>
       </h2>
       <MciDeclare />
       <NoticeList ns={ns} />

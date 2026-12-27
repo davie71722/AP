@@ -25,7 +25,7 @@ import { PatientChip, PatientSheet, TriagePad, VehicleSheet } from './InputTab';
 import { MciDeclare, NoticeBar } from './NoticePanel';
 import { Stepper } from './common';
 import { sceneCapacity, GREEN_ADVICE_TEXT, SOON_MIN } from '../engine/capacity';
-import { canAddGreen, crewOf, loadProblem, seatState, SEAT_HARD_MAX, SEAT_LIMIT } from '../engine/loading';
+import { byPriority, canAddGreen, crewOf, loadProblem, seatState, SEAT_HARD_MAX, SEAT_LIMIT } from '../engine/loading';
 import { FEATURES } from '../features';
 import { useStoredComposites } from './Photos';
 
@@ -103,7 +103,7 @@ function SceneBody() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const viewOnly = useSync((s) => s.role === 'view');
   const patients = useStore((s) => s.patients);
-  const waiting = patients.filter((p) => p.status === 'waiting' && p.color !== 'K');
+  const waiting = byPriority(patients.filter((p) => p.status === 'waiting' && p.color !== 'K'));
   // 黑牌也可被選取派車（現場狀況允許後，由黑牌區按鈕選取）
   const sel = selected.filter((id) => patients.some((p) => p.id === id && p.status === 'waiting'));
   const toggle = (id: string) => setSelected((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));

@@ -5,7 +5,7 @@ import { APP_VERSION } from "./version";
 import { installBackGuard } from "./components/backGuard";
 import { warmUpMapService } from "./travel/routes";
 import { audit } from "./security/consent";
-import { ConflictBanner } from "./components/ShareSection";
+import { ConflictBanner, SyncLostBanner } from "./components/ShareSection";
 import { IdentityBlock, SameNameBanner } from "./components/OperatorName";
 import { CompositeKeeper } from "./components/Photos";
 import { HazmatTab } from "./components/HazmatTab";
@@ -132,6 +132,7 @@ function Shell({ role, tab, ended, enRoute, setTab, hazmat }: { role: string | n
           </div>
         )}
         <ConflictBanner />
+        <SyncLostBanner />
         <SameNameBanner />
         {/* D0：試辦提醒（機關審查完成前） */}
         <div className="trial-bar">

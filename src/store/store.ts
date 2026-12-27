@@ -16,7 +16,10 @@ import {
   correctTrip as correctTripDomain,
   setVehicleStatus,
   fmtClock,
+  hasTrips,
+  undoTrip,
   type DomainState,
+  type UndoTrip,
 } from '../engine/actions';
 import { effectiveCap, effectiveTravel } from '../engine/plan';
 import { missingRequirements } from '../engine/rules';
@@ -107,7 +110,8 @@ export interface Persisted {
   travel: TravelState;
   counters: Record<Color, number>;
   seq: number;
-  undoStack: { label: string; state: DomainState }[];
+  /** 可撤銷的派車（新的在後）；只記是哪一趟，不存整個現場 */
+  undoStack: UndoTrip[];
   /** 事後檢討時間軸取樣（只存本機，不同步） */
   track?: TrackSample[];
 }
@@ -566,7 +570,9 @@ export const useStore = create<Store>((set, get) => {
           (snap.patients ?? []).map((p) => (p.num ? p : { ...p, num: (counters[p.color] = (counters[p.color] ?? 0) + 1) })),
           incident.settings.triageSystem,
         );
-        set({ ...freshPersisted(), ...snap, incident, vehicles, patients, counters, runtime, hydrated: true, tab: snap.incident.startAt ? 'scene' : 'incident' });
+        // 舊版的撤銷紀錄是整個現場的備份，還原會蓋掉之後的資料：不再沿用
+        const undoStack = (snap.undoStack ?? []).filter((u) => Array.isArray(u.ids));
+        set({ ...freshPersisted(), ...snap, incident, vehicles, patients, counters, runtime, undoStack, hydrated: true, tab: snap.incident.startAt ? 'scene' : 'incident' });
       } else set({ hydrated: true });
     },
 
@@ -842,7 +848,6 @@ export const useStore = create<Store>((set, get) => {
       };
       // 留守車：剩最後 2 位傷患才可派；選定出發時視為解除留守
       if (v.held && !holdUnlocked(s.patients)) return;
-      if (v.held) set((st) => ({ vehicles: st.vehicles.map((x) => (x.id === v.id ? { ...x, held: false } : x)) }));
       if (v.status === 'enroute') applyDomain(setVehicleStatus(domain(), v.id, 'standby', Date.now(), false));
       get().confirm(sug);
       markEtaSource(sug.patientIds, hospitalId);
@@ -862,7 +867,8 @@ export const useStore = create<Store>((set, get) => {
     deletePatient: (id) => {
       const s = get();
       const p = s.patients.find((x) => x.id === id);
-      if (!p) return;
+      // 已送出的不能直接刪：車趟與醫院人數會對不上，請先撤銷派車
+      if (!p || p.status === 'sent') return;
       set({ patients: s.patients.filter((x) => x.id !== id) });
       log(`刪除傷患 ${p.label}`);
     },
@@ -989,11 +995,15 @@ export const useStore = create<Store>((set, get) => {
       // 改送醫院時依新醫院車程重估抵院時間
       let arriveAt: number | undefined;
       let returnAt: number | undefined;
-      if (p0?.sentAt && change.hospitalId && change.hospitalId !== p0.hospitalId) {
-        const tr = effectiveTravel(s.travel.byHospital[change.hospitalId], s.runtime[change.hospitalId], s.incident.settings);
+      const newHid = change.hospitalId ?? p0?.hospitalId;
+      const hospChanged = newHid !== p0?.hospitalId;
+      const carChanged = !!change.vehicleId && change.vehicleId !== p0?.vehicleId;
+      if (p0?.sentAt && newHid && (hospChanged || carChanged)) {
+        const tr = effectiveTravel(s.travel.byHospital[newHid], s.runtime[newHid], s.incident.settings, p0.byDuty ? 1 : undefined);
         if (tr) {
-          arriveAt = p0.sentAt + (s.incident.settings.loadMin + tr.go) * 60000;
-          returnAt = arriveAt + (s.incident.settings.handoverMin + tr.back) * 60000;
+          const eta = p0.sentAt + (s.incident.settings.loadMin + tr.go) * 60000;
+          if (hospChanged) arriveAt = eta;
+          returnAt = eta + (s.incident.settings.handoverMin + tr.back) * 60000;
         }
       }
       applyDomain(correctTripDomain(domain(), patientIds, { ...change, arriveAt, returnAt }, reason, Date.now()));
@@ -1028,8 +1038,9 @@ export const useStore = create<Store>((set, get) => {
       const before = domain();
       const tr = effectiveTravel(s.travel.byHospital[hid], rt, s.incident.settings, 1);
       let d = before;
-      for (const p of greens) d = dutyTransportDomain(d, p.id, hid, tr?.go ?? 0, Date.now(), '群送');
-      set({ undoStack: [...s.undoStack.slice(-19), { label: `綠傷群送 ${greens.length} 位`, state: before }] });
+      const at = Date.now();
+      for (const p of greens) d = dutyTransportDomain(d, p.id, hid, tr?.go ?? 0, at, '群送');
+      set({ undoStack: [...s.undoStack.slice(-19), { label: `綠傷群送 ${greens.length} 位`, ids: greens.map((p) => p.id), sentAt: at }] });
       applyDomain(d);
     },
 
@@ -1045,8 +1056,10 @@ export const useStore = create<Store>((set, get) => {
     deleteVehicle: (id) => {
       const s = get();
       const v = s.vehicles.find((x) => x.id === id);
+      // 出過車的不能刪：報告與車趟會找不到車號，請改用「離線」
+      if (!v || hasTrips(s.patients, id)) return;
       set({ vehicles: s.vehicles.filter((x) => x.id !== id) });
-      if (v) log(`刪除車輛 ${v.name}`);
+      log(`刪除車輛 ${v.name}`);
     },
 
     // ---------- 醫院 ----------
@@ -1151,9 +1164,10 @@ export const useStore = create<Store>((set, get) => {
       const before = domain();
       // 勤務車、巴士等照一般車速
       const tr = hid ? effectiveTravel(s.travel.byHospital[hid], s.runtime[hid], s.incident.settings, 1) : null;
-      const after = dutyTransportDomain(before, id, hid, tr?.go ?? 0, Date.now());
+      const at = Date.now();
+      const after = dutyTransportDomain(before, id, hid, tr?.go ?? 0, at);
       const p = s.patients.find((x) => x.id === id);
-      set({ undoStack: [...s.undoStack.slice(-19), { label: `${p?.label ?? ''} 勤務車`, state: before }] });
+      set({ undoStack: [...s.undoStack.slice(-19), { label: `${p?.label ?? ''} 勤務車`, ids: [id], sentAt: at }] });
       applyDomain(after);
     },
     otherTransport: (ids, hid, kind, opts) => {
@@ -1166,7 +1180,7 @@ export const useStore = create<Store>((set, get) => {
       const now = Date.now();
       let d = before;
       for (const p of ps) d = dutyTransportDomain(d, p.id, hid, (tr?.go ?? 0) + s.incident.settings.loadMin, now, kind);
-      set({ undoStack: [...s.undoStack.slice(-19), { label: `${ps.map((p) => p.label).join('、')} ${kind}`, state: before }] });
+      set({ undoStack: [...s.undoStack.slice(-19), { label: `${ps.map((p) => p.label).join('、')} ${kind}`, ids: ps.map((p) => p.id), sentAt: now }] });
       applyDomain(d);
       if (hid) markEtaSource(ps.map((p) => p.id), hid);
       if (opts?.noTag) logNoTag(ps);
@@ -1208,7 +1222,11 @@ export const useStore = create<Store>((set, get) => {
       const rules = combineRules(s.incident.types);
       const after = confirmDispatch(before, sug, Date.now(), s.incident.settings, rules);
       const labels = s.patients.filter((p) => sug.patientIds.includes(p.id)).map((p) => p.label).join('、');
-      set({ undoStack: [...s.undoStack.slice(-19), { label: labels, state: before }] });
+      const v = s.vehicles.find((x) => x.id === sug.vehicleId);
+      const sentAt = after.patients.find((p) => p.id === sug.patientIds[0])?.sentAt;
+      if (after === before || !v || !sentAt) return;
+      const { id, held, standbySince, contaminated, lastHospitalId } = v;
+      set({ undoStack: [...s.undoStack.slice(-19), { label: labels, ids: sug.patientIds, sentAt, car: { id, held, standbySince, contaminated, lastHospitalId } }] });
       applyDomain(after);
     },
 
@@ -1216,15 +1234,8 @@ export const useStore = create<Store>((set, get) => {
       const s = get();
       const last = s.undoStack[s.undoStack.length - 1];
       if (!last) return;
-      // 保留撤銷後新增的紀錄
-      const log = [...s.incident.log, ...stamp([{ at: Date.now(), text: `撤銷派車：${last.label}` }])];
-      set({
-        undoStack: s.undoStack.slice(0, -1),
-        patients: last.state.patients,
-        vehicles: last.state.vehicles,
-        runtime: last.state.runtime,
-        incident: { ...s.incident, log },
-      });
+      set({ undoStack: s.undoStack.slice(0, -1) });
+      applyDomain(undoTrip(domain(), last, Date.now()));
     },
 
     refreshTravel: async ({ fresh = false, user = false, retryNow = false } = {}) => {

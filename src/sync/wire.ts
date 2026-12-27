@@ -1,6 +1,8 @@
 // 多人同步：資料以「單一病人／車輛／醫院／事件欄位」為單位，各自帶最後修改時間，
-// 合併時取較新者（Last-Write-Wins）。紀錄（案件經過）只會新增，取聯集。
+// 合併時逐項處理：只寫入本機改過的項目（見 merge.ts），同一項目兩人都改時以後到者為準。
+// 紀錄（案件經過）只會新增，取聯集。
 import type { Color, HospitalRuntime, Incident, LogEntry, Patient, Vehicle } from '../types';
+import { dropMove, dropTrip, mergePatient, mergeRuntime, mergeValue, mergeVehicle } from './merge';
 
 export interface Stamped<T> {
   /** 最後修改時間（ms） */
@@ -9,8 +11,6 @@ export interface Stamped<T> {
   d?: string;
   /** null = 已刪除 */
   v: T | null;
-  /** 只有進階設定用：本機改了哪些項目（兩人各改不同項目時都保留；不存到伺服器） */
-  k?: string[];
 }
 
 export const INCIDENT_FIELDS = ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected', 'helpers', 'points', 'hazmat', 'checklist', 'operators', 'settingsSaved'] as const;
@@ -36,11 +36,16 @@ export interface Shared {
   seq: number;
 }
 
+/** 本機的一筆修改；b＝上次同步時的內容（逐項合併用，不送到伺服器；null＝當時還沒有內容） */
+export interface Change<T> extends Stamped<T> {
+  b?: T | null;
+}
+
 export interface Changes {
-  patients: Record<string, Stamped<Patient>>;
-  vehicles: Record<string, Stamped<Vehicle>>;
-  runtime: Record<string, Stamped<HospitalRuntime>>;
-  incident: Partial<Record<IncidentField, Stamped<unknown>>>;
+  patients: Record<string, Change<Patient>>;
+  vehicles: Record<string, Change<Vehicle>>;
+  runtime: Record<string, Change<HospitalRuntime>>;
+  incident: Partial<Record<IncidentField, Change<unknown>>>;
   log: Record<string, LogEntry>;
   counters: Record<Color, number>;
   seq: number;
@@ -65,10 +70,12 @@ export function hasChanges(c: Changes): boolean {
 
 const newer = <T>(a: Stamped<T> | undefined, b: Stamped<T>) => !a || b.u > a.u || (b.u === a.u && (b.d ?? '') > (a.d ?? ''));
 
+/** 目前這一趟的代號：舊資料沒有 outAt 時用返場時間 */
+const carTrip = (v: Vehicle) => v.outAt ?? v.returnAt;
+
 /**
- * 派車衝突（D17）：同一病人或同一台車已由其他裝置派出時，保留先派出的那一筆，
- * 本機這一趟（病人＋車輛）不採用，並回傳衝突說明。
- * 比對對象是伺服器最新資料（送出時有版本鎖，等同依序處理）。
+ * 派車衝突：別的裝置在我上次同步之後，已經派出同一位傷患或同一台車 → 我這一趟不採用。
+ * 伺服器上的那一趟如果是我早就知道的（我接著返場、撤銷再派），就不是衝突。
  */
 export function dispatchConflicts(w: Wire, c: Changes): { trips: Set<string>; messages: string[] } {
   const trips = new Set<string>();
@@ -78,43 +85,61 @@ export function dispatchConflicts(w: Wire, c: Changes): { trips: Set<string>; me
   for (const [id, s] of Object.entries(c.patients)) {
     const lp = s.v;
     const sp = w.patients[id];
-    if (!lp || lp.status !== 'sent' || !sp?.v || sp.v.status !== 'sent' || sp.d === s.d) continue;
-    if (sp.v.sentAt === lp.sentAt && sp.v.vehicleId === lp.vehicleId) continue;
+    if (!lp || lp.status !== 'sent' || !sp?.v || sp.v.status !== 'sent') continue;
+    if (sp.v.sentAt === lp.sentAt) continue;
+    if (s.b ? s.b.status === 'sent' && s.b.sentAt === sp.v.sentAt : sp.d === s.d) continue;
     trips.add(tripOf(lp));
     messages.push(`${sp.v.label} 已由其他裝置派出（${vname(sp.v.vehicleId)}），你的派車未生效`);
   }
   for (const [id, s] of Object.entries(c.vehicles)) {
     const lv = s.v;
     const sv = w.vehicles[id];
-    if (!lv || lv.status !== 'transport' || !sv?.v || sv.v.status !== 'transport' || sv.d === s.d) continue;
-    if (sv.v.returnAt === lv.returnAt) continue;
+    if (!lv || lv.status !== 'transport' || !sv?.v || sv.v.status !== 'transport') continue;
+    if (carTrip(sv.v) === carTrip(lv)) continue;
+    if (s.b ? s.b.status === 'transport' && carTrip(s.b) === carTrip(sv.v) : sv.d === s.d) continue;
     // 本機這台車最近一趟的病人
     const mine = Object.values(c.patients)
       .map((x) => x.v)
       .filter((p): p is Patient => !!p && p.status === 'sent' && p.vehicleId === id);
-    const last = Math.max(0, ...mine.map((p) => p.sentAt ?? 0));
+    const last = lv.outAt ?? Math.max(0, ...mine.map((p) => p.sentAt ?? 0));
     trips.add(`${id}@${last}`);
     messages.push(`${lv.name} 已由其他裝置派出，你的派車未生效`);
   }
   return { trips, messages: [...new Set(messages)] };
 }
 
-/** 把本機變更合併進伺服器狀態（不修改原物件）；有派車衝突時本機那一趟不採用 */
+/** 寫入一筆：有共同基準就逐項合併，否則較新者為準 */
+function apply<T extends object>(cur: Stamped<T> | undefined, s: Change<T>, merge: (b: T | null, m: T, t: T) => T): Stamped<T> | undefined {
+  const { b, ...mine } = s;
+  if (b !== undefined && mine.v && cur?.v && typeof mine.v === 'object') {
+    const v = merge(b, mine.v, cur.v);
+    // 合併後和本機送出的不同：版本往前一號，本機才會換成合併後的內容
+    if (JSON.stringify(v) === JSON.stringify(mine.v)) return { u: Math.max(cur.u, mine.u), d: mine.d, v: mine.v };
+    return { u: Math.max(cur.u, mine.u) + 1, d: mine.d, v };
+  }
+  return newer(cur, mine) ? mine : cur;
+}
+
+/** 把本機變更合併進伺服器狀態（不修改原物件）；有派車衝突時只退回本機那一趟，傷患、車輛和其他修改都保留 */
 export function applyChanges(w: Wire, c: Changes, conflicts?: string[]): Wire {
   const { trips, messages } = dispatchConflicts(w, c);
   if (conflicts) conflicts.push(...messages);
   if (trips.size) {
-    const rejectedVehicles = new Set([...trips].map((t) => t.split('@')[0]));
+    // 退回的內容和本機不同：版本加一，本機才會換成退回後的內容
     const patients: Changes['patients'] = {};
+    const cars = new Set<string>();
     for (const [id, s] of Object.entries(c.patients)) {
       const p = s.v;
-      if (p && p.status === 'sent' && trips.has(`${p.vehicleId ?? p.byKind ?? 'duty'}@${p.sentAt}`)) continue;
-      patients[id] = s;
+      const hit = p && p.status === 'sent' && trips.has(`${p.vehicleId ?? p.byKind ?? 'duty'}@${p.sentAt}`);
+      patients[id] = hit ? { ...s, u: s.u + 1, v: dropTrip(p, s.b ?? w.patients[id]?.v) } : s;
+      if (hit && p.vehicleId) cars.add(`${p.vehicleId}@${p.sentAt}`);
     }
+    for (const t of trips) cars.add(t);
     const vehicles: Changes['vehicles'] = {};
     for (const [id, s] of Object.entries(c.vehicles)) {
-      if (s.v && s.v.status === 'transport' && rejectedVehicles.has(id)) continue;
-      vehicles[id] = s;
+      const v = s.v;
+      const hit = v && v.status === 'transport' && (v.outAt !== undefined ? cars.has(`${id}@${v.outAt}`) : [...cars].some((x) => x.startsWith(`${id}@`)));
+      vehicles[id] = hit ? { ...s, u: s.u + 1, v: dropMove(v, s.b ?? w.vehicles[id]?.v) } : s;
     }
     c = { ...c, patients, vehicles };
   }
@@ -127,24 +152,16 @@ export function applyChanges(w: Wire, c: Changes, conflicts?: string[]): Wire {
     counters: { ...w.counters },
     seq: Math.max(w.seq, c.seq),
   };
-  for (const [k, s] of Object.entries(c.patients)) if (newer(out.patients[k], s)) out.patients[k] = s;
-  for (const [k, s] of Object.entries(c.vehicles)) if (newer(out.vehicles[k], s)) out.vehicles[k] = s;
-  for (const [k, s] of Object.entries(c.runtime)) if (newer(out.runtime[k], s)) out.runtime[k] = s;
-  for (const [f, { k, ...s }] of Object.entries(c.incident) as [IncidentField, Stamped<unknown>][]) {
-    const cur = out.incident[f];
-    if (k && cur?.v && s.v) {
-      // 進階設定逐項合併：只蓋掉自己改的項目
-      const mine = s.v as Record<string, unknown>;
-      out.incident[f] = { u: Math.max(cur.u, s.u), d: s.d, v: { ...(cur.v as object), ...Object.fromEntries(k.map((x) => [x, mine[x]])) } };
-    } else if (newer(cur, s)) out.incident[f] = s;
-  }
+  const keep = <T,>(rec: Record<string, Stamped<T>>, k: string, v: Stamped<T> | undefined) => {
+    if (v) rec[k] = v;
+  };
+  for (const [k, s] of Object.entries(c.patients)) keep(out.patients, k, apply(out.patients[k], s, (b, m, t) => mergePatient(b!, m, t)));
+  for (const [k, s] of Object.entries(c.vehicles)) keep(out.vehicles, k, apply(out.vehicles[k], s, (b, m, t) => mergeVehicle(b!, m, t)));
+  for (const [k, s] of Object.entries(c.runtime)) keep(out.runtime, k, apply(out.runtime[k], s, (b, m, t) => mergeRuntime(b!, m, t)));
+  for (const [f, s] of Object.entries(c.incident) as [IncidentField, Change<unknown>][])
+    keep(out.incident as Record<string, Stamped<unknown>>, f, apply(out.incident[f] as Stamped<object> | undefined, s as Change<object>, (b, m, t) => mergeValue(b, m, t) as object));
   for (const k of Object.keys(c.counters) as Color[]) out.counters[k] = Math.max(out.counters[k] ?? 0, c.counters[k] ?? 0);
   return out;
-}
-
-function changedKeys(a: object, b: object): string[] {
-  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
-  return Object.keys(y).filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]));
 }
 
 /** 追蹤本機已同步的物件參照，用來找出本機改了哪些 */
@@ -160,20 +177,27 @@ export class Tracker {
     const c: Changes = { patients: {}, vehicles: {}, runtime: {}, incident: {}, log: {}, counters: { ...s.counters }, seq: s.seq };
     const d = this.device;
     const seen = new Set<string>();
+    /** 上次同步時的內容 */
+    const base = <T,>(k: string): { b?: T } => {
+      const r = this.refs.get(k);
+      // 事件欄位原本沒有內容（null）也算已知的基準：兩人同時新增第一筆時都保留
+      if (r && r.ref === null && k.startsWith('i:')) return { b: null as T };
+      return r?.ref && typeof r.ref === 'object' ? { b: r.ref as T } : {};
+    };
     for (const p of s.patients) {
       const k = `p:${p.id}`;
       seen.add(k);
-      if (this.refs.get(k)?.ref !== p) c.patients[p.id] = { u: now, d, v: p };
+      if (this.refs.get(k)?.ref !== p) c.patients[p.id] = { u: now, d, v: p, ...base<Patient>(k) };
     }
     for (const v of s.vehicles) {
       const k = `v:${v.id}`;
       seen.add(k);
-      if (this.refs.get(k)?.ref !== v) c.vehicles[v.id] = { u: now, d, v };
+      if (this.refs.get(k)?.ref !== v) c.vehicles[v.id] = { u: now, d, v, ...base<Vehicle>(k) };
     }
     for (const [hid, r] of Object.entries(s.runtime)) {
       const k = `r:${hid}`;
       seen.add(k);
-      if (this.refs.get(k)?.ref !== r) c.runtime[hid] = { u: now, d, v: r };
+      if (this.refs.get(k)?.ref !== r) c.runtime[hid] = { u: now, d, v: r, ...base<HospitalRuntime>(k) };
     }
     for (const f of INCIDENT_FIELDS) {
       const k = `i:${f}`;
@@ -181,8 +205,7 @@ export class Tracker {
       const val = s.incident[f] ?? null;
       const prev = this.refs.get(k);
       if (!prev || (prev.ref !== val && JSON.stringify(prev.ref) !== JSON.stringify(val))) {
-        const only = f === 'settings' && prev?.ref && val ? changedKeys(prev.ref as object, val as object) : undefined;
-        c.incident[f] = { u: now, d, v: val, ...(only ? { k: only } : {}) };
+        c.incident[f] = { u: now, d, v: val, ...base<unknown>(k) };
       }
     }
     // 刪除

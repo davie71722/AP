@@ -8,7 +8,8 @@ import { patientLabel } from '../types';
 import { deriveUsed } from '../engine/actions';
 import { audit, operatorIdh, operatorName, reenterName, useConsent } from '../security/consent';
 import { isDuplicateName, nameTaken, operatorLabel, withOperator, type Operators } from './operators';
-import { applyChanges, dedupeLabels, emptyWire, hasChanges, Tracker, type Changes, type Shared, type Wire } from './wire';
+import { alignVehicles } from './merge';
+import { INCIDENT_FIELDS, applyChanges, dedupeLabels, emptyWire, hasChanges, Tracker, type Changes, type Shared, type Wire } from './wire';
 
 export type Role = 'edit' | 'view';
 
@@ -27,6 +28,8 @@ interface SyncState {
   conflicts: string[];
   /** 加入時被擋下的姓名（同名、員編不同）；空字串＝沒有 */
   blocked: string;
+  /** 共享被伺服器中斷（失效或交接碼錯誤）：其他人看不到之後的修改 */
+  lost: boolean;
 }
 
 export const useSync = create<SyncState>(() => ({
@@ -41,6 +44,7 @@ export const useSync = create<SyncState>(() => ({
   pending: 0,
   conflicts: [],
   blocked: '',
+  lost: false,
 }));
 
 const SAVE_KEY = 'zhuxian-mci-sync';
@@ -73,10 +77,15 @@ let needResume = false;
 let applyingRemote = false;
 let pendingKeys = new Set<string>();
 
+/** 未送出的項目在上次同步時的內容（重開後逐項合併用；舊版存檔沒有） */
+let pendingBase: Record<string, unknown> = {};
 function loadPending(room: string): Set<string> {
+  pendingBase = {};
   try {
     const d = JSON.parse(localStorage.getItem(PENDING_KEY) ?? '{}');
-    return d.room === room && Array.isArray(d.keys) ? new Set(d.keys) : new Set();
+    if (d.room !== room || !Array.isArray(d.keys)) return new Set();
+    if (d.base && typeof d.base === 'object') pendingBase = d.base;
+    return new Set(d.keys);
   } catch {
     return new Set();
   }
@@ -84,8 +93,17 @@ function loadPending(room: string): Set<string> {
 function persistPending() {
   const { room } = useSync.getState();
   try {
-    if (room && pendingKeys.size) localStorage.setItem(PENDING_KEY, JSON.stringify({ room, keys: [...pendingKeys] }));
-    else localStorage.removeItem(PENDING_KEY);
+    if (room && pendingKeys.size) {
+      const keys = [...pendingKeys];
+      // 還沒和伺服器對齊前（needResume）沿用上次存的基準
+      const base = Object.fromEntries(keys.map((k) => [k, needResume ? pendingBase[k] : tracker.refs.get(k)?.ref]).filter(([k, v]) => (v && typeof v === 'object') || (v === null && String(k).startsWith('i:'))));
+      try {
+        localStorage.setItem(PENDING_KEY, JSON.stringify({ room, keys, base }));
+      } catch {
+        // 空間不足：至少留下清單
+        localStorage.setItem(PENDING_KEY, JSON.stringify({ room, keys }));
+      }
+    } else localStorage.removeItem(PENDING_KEY);
   } catch {
     /* 忽略 */
   }
@@ -162,11 +180,13 @@ function applyLocalInner(sh: Shared) {
     sh.incident.location && (!before.incident.location || locKey(sh.incident.location) !== locKey(before.incident.location));
   // 已送牌數由病人資料重算（衝突時被退回的車趟不會多算）
   const runtime = deriveUsed(sh.runtime, patients);
-  noteRemote(before, { ...sh, patients, counters, runtime });
+  // 車輛狀態、趟數與傷患資料對齊（兩人同時撤銷、派車、返場時）
+  const vehicles = alignVehicles(sh.vehicles, patients, sh.incident.settings);
+  noteRemote(before, { ...sh, patients, vehicles, counters, runtime });
   useStore.setState({
     incident: sh.incident,
     patients,
-    vehicles: sh.vehicles,
+    vehicles,
     runtime,
     counters,
     seq: sh.seq,
@@ -237,7 +257,10 @@ async function resume(room: string, key: string) {
   for (const p of local.patients) if (!pend.has(`p:${p.id}`)) tracker.refs.set(`p:${p.id}`, { ref: p, u: -1 });
   for (const v of local.vehicles) if (!pend.has(`v:${v.id}`)) tracker.refs.set(`v:${v.id}`, { ref: v, u: -1 });
   for (const [h, x] of Object.entries(local.runtime)) if (!pend.has(`r:${h}`)) tracker.refs.set(`r:${h}`, { ref: x, u: -1 });
-  for (const f of Object.keys(local.incident)) if (!pend.has(`i:${f}`)) tracker.refs.set(`i:${f}`, { ref: (local.incident as unknown as Record<string, unknown>)[f] ?? null, u: -1 });
+  // 用完整欄位表：本機還沒有內容的欄位也要記成「沒有」，否則兩人同時新增第一筆時會互相蓋掉
+  for (const f of INCIDENT_FIELDS) if (!pend.has(`i:${f}`)) tracker.refs.set(`i:${f}`, { ref: (local.incident as unknown as Record<string, unknown>)[f] ?? null, u: -1 });
+  // 未送出的修改：接回上次同步的內容，之後只送出自己改的項目，不會蓋掉別人在這段時間的修改
+  if (r.role === 'edit') for (const k of pend) if (k in pendingBase) tracker.refs.set(k, { ref: pendingBase[k], u: -1 });
   // 本機離線時刪除的資料：維持刪除（下次送出刪除）
   const delP = new Set<string>();
   const delV = new Set<string>();
@@ -308,6 +331,8 @@ async function tick() {
           }
           continue;
         }
+        // 沒有拿到新版本號就不算送出，下次再送
+        if (typeof r.rev !== 'number') throw new Error('同步回應格式錯誤');
         rev = r.rev;
         server = next;
         tracker.markSent(c);
@@ -352,7 +377,10 @@ async function tick() {
     const msg = String((e as Error)?.message ?? e);
     useSync.setState({ pending: countChanges(tracker.collect(shared(), Date.now())) });
     useSync.setState({ error: msg === 'room_not_found' ? '共享已失效（超過 6 小時無人使用）' : msg === 'bad_key' ? '交接碼錯誤' : msg });
-    if (msg === 'room_not_found' || msg === 'bad_key') leave();
+    if (msg === 'room_not_found' || msg === 'bad_key') {
+      leave();
+      useSync.setState({ lost: true });
+    }
   } finally {
     running = false;
     useSync.setState({ busy: false });
@@ -370,7 +398,7 @@ export function clearConflicts() {
 }
 
 function setRole(role: Role) {
-  useSync.setState({ role });
+  useSync.setState({ role, lost: false });
   setReadOnly(role === 'view');
 }
 

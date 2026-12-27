@@ -73,11 +73,11 @@ export function ShareSection() {
       {role !== 'view' && (
         <div className="grid g2">
           <button className={`btn ${mode === 'edit' ? 'on' : ''}`} onClick={() => setMode('edit')}>
-            ✎ 可操作
+            <span className="nb">✎ 可操作</span>
             <small className="muted">後送官、協同人員</small>
           </button>
           <button className={`btn ${mode === 'view' ? 'on' : ''}`} onClick={() => setMode('view')}>
-            👁 唯讀
+            <span className="nb">👁 唯讀</span>
             <small className="muted">指揮官、醫師、醫院</small>
           </button>
         </div>
@@ -104,7 +104,7 @@ export function ShareSection() {
         </div>
       )}
       <p className="muted small" style={{ marginBottom: 0 }}>
-        多人同時操作即時同步（約 3 秒）；同一位病人或車輛兩人同時修改時，以較晚者為準。
+        多人同時操作即時同步（約 3 秒）；兩人改同一位病人的不同項目都會保留；改同一項時以較晚者為準。
       </p>
     </section>
   );
@@ -128,6 +128,22 @@ export function SyncBadge() {
       {role === 'view' ? '👁' : '⇄'} {when}
       {pending > 0 && role !== 'view' ? `・待送 ${pending}` : ''}
     </span>
+  );
+}
+
+/** 共享中斷：不提醒的話，會以為別人還看得到 */
+export function SyncLostBanner() {
+  const lost = useSync((s) => s.lost);
+  const setTab = useStore((s) => s.setTab);
+  if (!lost) return null;
+  return (
+    <div className="conflict-bar" role="alert">
+      <b>⚠ 共享已中斷，其他人看不到你之後的修改</b>
+      <div>這支手機的資料都還在。請重新產生交接 QR Code，請夥伴重掃。</div>
+      <button className="btn sm" onClick={() => (useSync.setState({ lost: false }), setTab('report'))}>
+        前往回報頁
+      </button>
+    </div>
   );
 }
 
