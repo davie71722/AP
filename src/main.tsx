@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { ConsentGate } from './components/ConsentGate';
+import { CrashGuard } from './components/CrashGuard';
 import './styles.css';
 
 // 離線快取（PWA）。被嵌在其他頁面（iframe）中時瀏覽器不允許，略過。
@@ -22,8 +23,10 @@ if (!embedded && 'serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ConsentGate>
-      <App />
-    </ConsentGate>
+    <CrashGuard>
+      <ConsentGate>
+        <App />
+      </ConsentGate>
+    </CrashGuard>
   </React.StrictMode>,
 );

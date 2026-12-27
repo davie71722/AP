@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { OneStopSection } from './OneStop';
 import { buildReport, buildSummary, buildTransportReport, caseLog, download, logToCsv, manifestRows, patientsToCsv } from '../report/report';
 import { audit, useConsent } from '../security/consent';
 import { caseTitle } from '../types';
@@ -68,6 +69,7 @@ export function ReportTab() {
       <NoticeSection />
       <DirectorRosterSection />
       <TransportReport />
+      <OneStopSection />
       <ShareSection />
       <EndSection />
       <section className="section">

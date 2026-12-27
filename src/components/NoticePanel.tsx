@@ -6,7 +6,7 @@ import { buildReport } from '../report/report';
 import { usePlan } from '../store/usePlan';
 import { useStore } from '../store/store';
 import { useSync } from '../sync/client';
-import { DoubleTapButton, ShareButtons } from './common';
+import { DoubleTapButton, ShareButtons, Stepper } from './common';
 import { MCI_BY_NAME, MCI_LEGAL_COUNT } from '../types';
 
 export function useNotices(): Notice[] {
@@ -103,17 +103,47 @@ export function MciDeclare() {
   const count = useStore((s) => s.patients.length);
   const expected = useStore((s) => s.incident.expected);
   const declare = useStore((s) => s.declareMci);
+  const setEstimate = useStore((s) => s.setMciEstimate);
   const cancel = useStore((s) => s.cancelMci);
   const viewOnly = useSync((s) => s.role === 'view');
   const [open, setOpen] = useState(false);
   const [by, setBy] = useState<'predicted' | 'special'>('predicted');
   const [approver, setApprover] = useState('');
+  const projected = count + (expected?.n ?? 0);
+  const [est, setEst] = useState<number | null>(null);
+  // 還沒檢傷也能啟動：預估人數預設 15，已登錄＋預告更多時跟著變
+  const min = by === 'predicted' ? MCI_LEGAL_COUNT : 1;
+  const estimate = Math.max(min, est ?? Math.max(MCI_LEGAL_COUNT, projected));
+  const estPicker = (value: number, lo: number, onPick: (n: number) => void) => (
+    <div className="est-pick">
+      <div className="grid g4">
+        {[15, 20, 30, 50].map((n) => (
+          <button key={n} className={`btn sm ${value === n ? 'on' : ''}`} onClick={() => onPick(n)}>
+            {n} 人
+          </button>
+        ))}
+      </div>
+      <Stepper value={value} min={lo} max={500} onChange={onPick} format={(n) => `預估 ${n} 人`} />
+    </div>
+  );
   if (mci) {
     return (
       <div className="mci-status">
-        🚨 大量傷病患成立 {fmtClock(mci.at)}｜{MCI_BY_NAME[mci.by]}
-        {mci.approver ? `（同意：${mci.approver}）` : ''}
-        {mci.by !== 'count' && count < MCI_LEGAL_COUNT && !viewOnly && (
+        <span className="grow">
+          🚨 大傷成立 {fmtClock(mci.at)}{mci.estimate ? `｜預估 ${mci.estimate} 人` : `｜${MCI_BY_NAME[mci.by]}`}
+        </span>
+        {!viewOnly && (
+          <button className={`btn sm ${open ? 'on' : ''}`} onClick={() => setOpen(!open)}>
+            修改 {open ? '▲' : '▼'}
+          </button>
+        )}
+        {(open || viewOnly) && (
+          <span className="small full-row">
+            {MCI_BY_NAME[mci.by]}{mci.approver ? `（同意：${mci.approver}）` : ''}
+          </span>
+        )}
+        {open && !viewOnly && estPicker(mci.estimate ?? Math.max(MCI_LEGAL_COUNT, projected), 1, setEstimate)}
+        {open && mci.by !== 'count' && count < MCI_LEGAL_COUNT && !viewOnly && (
           <DoubleTapButton className="sm" armedText="再按取消宣告" onConfirm={cancel}>
             取消宣告
           </DoubleTapButton>
@@ -123,17 +153,17 @@ export function MciDeclare() {
   }
   if (viewOnly) return null;
   const ok = by === 'predicted' || approver.trim().length >= 2;
-  const projected = count + (expected?.n ?? 0);
   return (
-    <div className="mci-declare">
+    <div className={`mci-declare ${open ? 'open' : ''}`}>
       <button className={`btn sm full ${open ? 'on' : ''}`} onClick={() => setOpen(!open)}>
-        🚨 宣告大量傷病患（未達 {MCI_LEGAL_COUNT} 人）{open ? '▲' : '▼'}
+        🚨 預估啟動大傷 {open ? '▲' : '▼'}
       </button>
       {expected && projected >= MCI_LEGAL_COUNT && (
         <p className="warn-line small-line">已登錄 {count} 名＋預告 {expected.n} 名＝{projected} 名，達「預判可能 {MCI_LEGAL_COUNT} 人以上」，可宣告</p>
       )}
       {open && (
         <div className="mci-form">
+          <p className="small" style={{ margin: 0 }}>還沒檢傷也可以先啟動，之後檢傷人數照常登錄</p>
           <div className="grid g2">
             {(['predicted', 'special'] as const).map((k) => (
               <button key={k} className={`btn sm ${by === k ? 'on' : ''}`} onClick={() => setBy(k)}>
@@ -141,24 +171,25 @@ export function MciDeclare() {
               </button>
             ))}
           </div>
+          {estPicker(estimate, min, setEst)}
           <input
             value={approver}
             placeholder={by === 'special' ? '同意長官（職稱＋姓名，必填）' : '同意長官（選填）'}
             onChange={(e) => setApprover(e.target.value.slice(0, 30))}
           />
           <DoubleTapButton
-            className={`full ${ok ? 'go' : ''}`}
-            armedText="再按一次宣告"
+            className={`full mci-go ${ok ? 'ready' : ''}`}
+            armedText="再按一次啟動"
             onConfirm={() => {
               if (!ok) return;
-              declare(by, approver);
+              declare(by, approver, estimate);
               setOpen(false);
             }}
           >
-            {ok ? '宣告大量傷病患' : '特殊重大事件須填同意長官'}
+            {ok ? `啟動大量傷病患（預估 ${estimate} 人）` : '特殊重大事件須填同意長官'}
           </DoubleTapButton>
           <p className="muted small" style={{ margin: 0 }}>
-            依緊急醫療救護法施行細則第 2 條：傷病患達 {MCI_LEGAL_COUNT} 人以上，或預判可能達 {MCI_LEGAL_COUNT} 人以上。宣告後會提醒通報指揮官，並自動開啟收治上限。
+            依緊急醫療救護法施行細則第 2 條：傷病患達 {MCI_LEGAL_COUNT} 人以上，或預判可能達 {MCI_LEGAL_COUNT} 人以上。啟動後會提醒通報指揮官，並自動開啟收治上限。
           </p>
         </div>
       )}

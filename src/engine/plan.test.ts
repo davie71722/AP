@@ -516,17 +516,18 @@ describe('上車規則', () => {
     expect(crewOf({ emtp: 1, emt2: 2 })).toBe(3);
     expect(crewOf({})).toBe(2); // 未登錄以 2 名計
   });
-  it('紅傷一車一名且不與黃同車、紅傷最多加 1 綠、黑牌單獨一車', async () => {
-    const { loadProblem } = await import('./loading');
+  it('紅傷一車一名、最多再加 1 名（黃傷只提示不擋）、黑牌單獨一車', async () => {
+    const { loadProblem, loadCaution } = await import('./loading');
     const c = (s: string) => [...s].map((color) => ({ color }));
     expect(loadProblem(c('RG'))).toBeNull();
     expect(loadProblem(c('YG'))).toBeNull();
     expect(loadProblem(c('GGG'))).toBeNull();
     expect(loadProblem(c('YGG'))).toBeNull();
     expect(loadProblem(c('GGGG'))).toBeNull(); // 人數另由座位規則判斷
-    expect(loadProblem(c('RY'))).toBe('紅傷不能和黃傷同車');
+    expect(loadProblem(c('RY'))).toBeNull(); // 現場回饋：跳提示就好，不強制擋下
+    expect(loadCaution(c('RY'))).toContain('紅傷和黃傷同車');
     expect(loadProblem(c('RR'))).toBe('紅傷一車一名');
-    expect(loadProblem(c('RGG'))).toBe('紅傷最多加 1 名綠傷');
+    expect(loadProblem(c('RGG'))).toBe('有紅傷的車最多再加 1 名傷患');
     expect(loadProblem(c('K'))).toBeNull(); // 現場允許後可派車
     expect(loadProblem(c('KG'))).toBe('黑牌單獨一車，不與傷患同車');
   });

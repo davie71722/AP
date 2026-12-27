@@ -26,6 +26,8 @@ export interface Hospital {
   lng: number;
   capacity: Cap;
   capacityNight?: Cap;
+  /** 健保特約醫事機構代碼（10 碼；匯出給一站通／救護紀錄系統用） */
+  nhiCode?: string;
   /** 地址 */
   address?: string;
   /** 送醫進度頁優先顯示的順序（未設定者收在「更多醫院」） */
@@ -244,16 +246,21 @@ export function injuryText(p: {
 }
 
 /** 隨車人力種類 */
-export type CrewKind = 'emtp' | 'emt2' | 'aux';
+export type CrewKind = 'emtp' | 'emt2' | 'aux' | 'unk';
 export type CrewMix = Partial<Record<CrewKind, number>>;
-export const CREW_KINDS: CrewKind[] = ['emtp', 'emt2', 'aux'];
-export const CREW_NAME: Record<CrewKind, string> = { emtp: 'TP', emt2: 'T2', aux: '義消/役男' };
+export const CREW_KINDS: CrewKind[] = ['emtp', 'emt2', 'aux', 'unk'];
+export const CREW_NAME: Record<CrewKind, string> = { emtp: 'TP', emt2: 'T2', aux: '義消/役男', unk: '等級未知' };
+/** 有沒有登錄過等級（TP、T2、義消／役男任一）；只登錄人數時為 false */
+export function crewKnown(c?: CrewMix | null): boolean {
+  return ((c?.emtp ?? 0) + (c?.emt2 ?? 0) + (c?.aux ?? 0)) > 0;
+}
 /** 登錄的隨車總人數（沒登錄＝0） */
 export function crewTotal(c?: CrewMix | null): number {
   return CREW_KINDS.reduce((n, k) => n + (c?.[k] ?? 0), 0);
 }
-/** 畫面用短寫：TP＋T2×2＋義消/役男 */
+/** 畫面用短寫：TP＋T2×2＋義消/役男；等級未知時只寫人數（2人） */
 export function crewShort(c: CrewMix): string {
+  if (c.unk && !crewKnown(c)) return `${c.unk}人`;
   return CREW_KINDS.filter((k) => c[k]).map((k) => `${CREW_NAME[k]}${c[k]! > 1 ? `×${c[k]}` : ''}`).join('＋') || '—';
 }
 /** 回報用：每種都寫人數（TP×1、T2×2、義消/役男×1），沒有的不寫 */
@@ -266,9 +273,9 @@ export function emtHelpers(helpers?: { kind: CrewKind }[]): number {
   return (helpers ?? []).filter((h) => h.kind !== 'aux').length;
 }
 
-/** 要留 1 人在現場時的預設人選：義消／役男 → T2 → TP（讓車上盡量保有救護員） */
+/** 要留 1 人在現場時的預設人選：義消／役男 → T2 → 等級未知 → TP（讓車上盡量保有救護員） */
 export function spareCrewKind(c: CrewMix): CrewKind {
-  return (c.aux ?? 0) > 0 ? 'aux' : (c.emt2 ?? 0) > 0 ? 'emt2' : 'emtp';
+  return (c.aux ?? 0) > 0 ? 'aux' : (c.emt2 ?? 0) > 0 ? 'emt2' : (c.unk ?? 0) > 0 ? 'unk' : 'emtp';
 }
 
 /** 黑牌暫置區位置說明：以動線「大體安置區」為準（舊案件沿用先前填的文字） */
@@ -298,6 +305,8 @@ export interface Vehicle {
   emtp: number;
   /** 義消／役男人數：佔座位，但不算救護員照顧人力 */
   aux?: number;
+  /** 等級未知的隨車人數（現場難以確認等級時只登錄人數；一車 2 人為基底） */
+  unk?: number;
   contaminated?: boolean;
   lastHospitalId?: string;
   /** 第 1 輛到場車：留守現場（指揮／協助檢傷），不列入派遣 */
@@ -420,8 +429,11 @@ export interface Incident {
   /**
    * 大量傷病患成立（緊急醫療救護法施行細則第 2 條：達 15 人以上，或預判可能達 15 人以上）。
    * count＝人數達 15 自動成立；predicted＝預判可能達 15 人以上；special＝特殊重大事件經長官同意。
+   * estimate＝還沒檢傷時預估的傷患總數（通報用）。
    */
-  mci?: { at: number; by: 'count' | 'predicted' | 'special'; approver?: string };
+  mci?: { at: number; by: 'count' | 'predicted' | 'special'; approver?: string; estimate?: number };
+  /** 119 指揮中心派遣案號（與一站通、派遣系統對應用；TEMSIS eDispatch.T05） */
+  caseNo?: string;
   /** 留在現場協助照顧的救護員（從救護車留下，不隨車離開） */
   helpers?: { id: string; fromId: string; fromName: string; kind: CrewKind; at: number }[];
   /** 動線點位：救護車集結區、檢傷區、治療區、裝載區 */

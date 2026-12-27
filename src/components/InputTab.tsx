@@ -7,7 +7,7 @@ import { effectiveCap, effectiveTravel } from '../engine/plan';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
 import { sourceEtaMin, useStore } from '../store/store';
 import { usePlan, useRules, useTriage } from '../store/usePlan';
-import { CREW_NAME, crewTotal, holdUnlocked, injuryAtOf, otherVehicleName, parseAge, patNoDuplicates, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
+import { CREW_NAME, crewKnown, crewTotal, holdUnlocked, injuryAtOf, otherVehicleName, parseAge, patNoDuplicates, PATIENT_TAGS, RED_CLASSES, VEHICLE_STATUS_NAME, injuryText, type Color, type Patient, type Vehicle } from '../types';
 import { DoubleTapButton, Sheet, Stepper, clockAfter } from './common';
 import { fmtClock, hasTrips } from '../engine/actions';
 import { KeyFlags, TraumaPicker, TraumaWarnings } from './TraumaPicker';
@@ -476,7 +476,8 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
 
 /** 人力：EMTP（高級）、EMT-2（中級） */
 export function crewText(v: Vehicle): string {
-  return `EMTP ${v.emtp ?? 0}｜EMT-2 ${v.emt2 ?? 0}${v.aux ? `｜${CREW_NAME.aux} ${v.aux}` : ''}`;
+  if (v.unk && !crewKnown(v)) return `${v.unk} 人（等級未知）`;
+  return `EMTP ${v.emtp ?? 0}｜EMT-2 ${v.emt2 ?? 0}${v.aux ? `｜${CREW_NAME.aux} ${v.aux}` : ''}${v.unk ? `｜${CREW_NAME.unk} ${v.unk}` : ''}`;
 }
 
 export function vehicleCountdown(v: Vehicle, now: number): string {
@@ -519,7 +520,10 @@ export function VehicleSheet({ id, onClose }: { id: string; onClose: () => void 
   const releaseHold = useStore((s) => s.releaseHold);
   const holdOpen = useStore((s) => holdUnlocked(s.patients));
   const setHold = useStore((s) => s.setHold);
+  const crewToUnknown = useStore((s) => s.crewToUnknown);
+  const [mode, setMode] = useState<boolean | null>(null);
   if (!v) return null;
+  const known = mode ?? (crewKnown(v) || !crewTotal(v));
   const act = (fn: () => void) => () => {
     fn();
     onClose();
@@ -568,6 +572,25 @@ export function VehicleSheet({ id, onClose }: { id: string; onClose: () => void 
         )}
       </div>
       <h3>人力</h3>
+      <div className="crew-mode wide" role="group" aria-label="人員等級">
+        {crewKnown(v) ? (
+          <DoubleTapButton className="sm" armedText="再按：清掉等級" onConfirm={() => (crewToUnknown(v.id), setMode(false))}>
+            等級未知
+          </DoubleTapButton>
+        ) : (
+          <button className={`btn sm ${known ? '' : 'on'}`} aria-pressed={!known} onClick={() => setMode(false)}>等級未知</button>
+        )}
+        <button className={`btn sm ${known ? 'on' : ''}`} aria-pressed={known} onClick={() => setMode(true)}>等級已知</button>
+      </div>
+      {!known && (
+        <div className="setrow">
+          <span>隨車人數</span>
+          <Stepper min={0} max={6} value={v.unk ?? 0} onChange={(n) => adjustCrew(v.id, 'unk', n - (v.unk ?? 0))} format={(n) => `${n}人`} />
+        </div>
+      )}
+      {known && (
+      <>
+      {(v.unk ?? 0) > 0 && <p className="muted small" style={{ margin: '2px 0' }}>還有 {v.unk} 人等級未知：按下面的 ＋ 會先認定這幾位，總人數不變</p>}
       <div className="setrow">
         <span>EMTP（高級）</span>
         <Stepper min={0} max={6} value={v.emtp ?? 0} onChange={(n) => adjustCrew(v.id, 'emtp', n - (v.emtp ?? 0))} format={(n) => `${n}人`} />
@@ -580,6 +603,8 @@ export function VehicleSheet({ id, onClose }: { id: string; onClose: () => void 
         <span>義消／役男</span>
         <Stepper min={0} max={6} value={v.aux ?? 0} onChange={(n) => adjustCrew(v.id, 'aux', n - (v.aux ?? 0))} format={(n) => `${n}人`} />
       </div>
+      </>
+      )}
       <p className="muted small" style={{ margin: '2px 0 6px' }}>
         隨車 {crewTotal(v)} 人；載運以出發當下人數計算，連同傷患核定 5 人
       </p>
@@ -593,6 +618,11 @@ export function VehicleSheet({ id, onClose }: { id: string; onClose: () => void 
           {(v.emt2 ?? 0) > 0 && (
             <button className="btn sm" onClick={act(() => leaveHelper(v.id, 'emt2'))}>
               留 1 名 EMT-2 協助現場
+            </button>
+          )}
+          {(v.unk ?? 0) > 0 && (
+            <button className="btn sm" onClick={act(() => leaveHelper(v.id, 'unk'))}>
+              留 1 人協助現場
             </button>
           )}
           {(v.emtp ?? 0) > 0 && (

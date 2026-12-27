@@ -19,6 +19,7 @@ const DEV = { 'iPhone SE': devices['iPhone SE'], 'iPhone 13': devices['iPhone 13
     await q('text=/鄉鎮／國道/'); await q('.btn:has-text("國1 竹北－新竹")'); await pg.waitForTimeout(1300); await q('text=確認事件 ➔');
     for (const i of [0, 1, 2]) { await q('text=＋救護車'); await q(`.sheet .grid .btn >> nth=${i}`);
       await pg.locator('.sheet .grid.g4 .btn').nth(0).click().catch(() => {});
+      await pg.locator('.crew-card').getByText('等級已知').click().catch(() => {});
       await pg.locator('.crew-card .setrow').first().locator('button').last().click().catch(() => {});
       await pg.locator('.crew-card .setrow').nth(1).locator('button').last().click().catch(() => {});
       await q('.sheet .save-btn'); }
@@ -54,8 +55,7 @@ const DEV = { 'iPhone SE': devices['iPhone SE'], 'iPhone 13': devices['iPhone 13
       // 紅＋黃同車 → 擋下並寫原因
       await q('.ptags .ptag.Y:not(.sent)'); await pg.waitForTimeout(400);
       const msg = await pg.locator('.dispatch-bar .db-msg').innerText().catch(() => '');
-      ck.push(['紅黃同車→底部列轉紅並說明', /同車/.test(msg) && (await pg.locator('.dispatch-bar.blocked').count()) > 0]);
-      ck.push(['出發停用', await pg.locator('.db-go').isDisabled()]);
+      ck.push(['紅黃同車→底部列提示、不擋（還沒掃拍拍尺時先請掃描）', /同車|拍拍尺/.test(msg) && (await pg.locator('.dispatch-bar.blocked').count()) === 0]);
       await q('.db-x'); await pg.waitForTimeout(300);
       ck.push(['✕ 可取消選取', !(await pg.locator('.dispatch-bar').isVisible().catch(() => false))]);
       // 老花放大：只剩一行

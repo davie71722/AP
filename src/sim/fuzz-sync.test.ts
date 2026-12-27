@@ -8,7 +8,7 @@ import { headcount } from '../report/report';
 import { useStore } from '../store/store';
 import { alignVehicles } from '../sync/merge';
 import { INCIDENT_FIELDS, applyChanges, dedupeLabels, emptyWire, Tracker, type Shared, type Wire } from '../sync/wire';
-import { dispatchOrder, holdUnlocked, patientLabel, type Color, type IncidentLocation, type Patient } from '../types';
+import { crewTotal, dispatchOrder, holdUnlocked, patientLabel, type Color, type IncidentLocation, type Patient } from '../types';
 
 const st = () => useStore.getState();
 const loc = { kind: 'township', label: '竹北', lat: 24.8383, lng: 121.0077, township: '竹北' } as unknown as IncidentLocation;
@@ -63,7 +63,7 @@ function run(seed: number, steps: number, mode: 'mix' | 'calm' = 'mix'): { bad: 
   const trail: string[] = [];
   const acts: [number, string, () => void][] = [
     [14, '檢傷', () => { if (st().patients.length < 50) { const c = pick(['R', 'Y', 'Y', 'G', 'G', 'G', 'K'] as Color[])!; st().addPatient(c, c === 'R' ? 'A' : undefined); made.add(st().patients.at(-1)!.id); } }],
-    [5, '到場', () => { if (st().vehicles.length < 14) { const n = st().vehicles.length; st().addVehicle(pick(FIRE_UNITS)!.name, pick([91, 92, 93])!, 1, 1, 0); if (st().vehicles.length > n) cars.add(st().vehicles.at(-1)!.id); } }],
+    [5, '到場', () => { if (st().vehicles.length < 14) { const n = st().vehicles.length; r() < 0.5 ? st().addVehicle(pick(FIRE_UNITS)!.name, pick([91, 92, 93])!, 1, 1, 0) : st().addVehicle(pick(FIRE_UNITS)!.name, pick([91, 92, 93])!, 0, 0, 0, 2); if (st().vehicles.length > n) cars.add(st().vehicles.at(-1)!.id); } }],
     [20, '派車', () => {
       const w = st().patients.filter((p) => p.status === 'waiting' && !p.trapped);
       const sel: Patient[] = [];
@@ -77,7 +77,7 @@ function run(seed: number, steps: number, mode: 'mix' | 'calm' = 'mix'): { bad: 
     [6, '改人力', () => { const v = pick(st().vehicles); if (v) st().adjustCrew(v.id, 'aux', 1); }],
     [8, '註解（只有 B）', () => { const p = pick(st().patients); if (p && who === 1) { const n = `n${Math.floor(r() * 1e6)}`; st().setPatientNote(p.id, n); noteBook.set(p.id, n); } }],
     [8, '掃拍拍尺（只有 A）', () => { const p = pick(st().patients); if (p && who === 0) { const n = `PP${Math.floor(r() * 1e6)}`; st().setPersonal(p.id, { patNo: n }); tagBook.set(p.id, n); } }],
-    [3, '留 1 人', () => { const v = pick(st().vehicles.filter((x) => x.status === 'standby' && (x.emt2 ?? 0) + (x.emtp ?? 0) >= 2)); if (v) (st().leaveHelper(v.id), left++); }],
+    [3, '留 1 人', () => { const v = pick(st().vehicles.filter((x) => x.status === 'standby' && crewTotal(x) >= 2)); if (v) (st().leaveHelper(v.id), left++); }],
     [4, '再檢傷', () => { const p = pick(st().patients.filter((x) => x.status === 'waiting')); if (p) st().retriage(p.id, pick(['R', 'Y', 'G'] as Color[])!, 'B'); }],
     [3, '受困', () => { const p = pick(st().patients.filter((x) => x.status === 'waiting' && x.color !== 'K')); if (p) st().setTrapped(p.id, !p.trapped); }],
   ];

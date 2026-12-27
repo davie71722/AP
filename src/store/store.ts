@@ -1,4 +1,6 @@
-import { crewOf, loadProblem, seatState, SEAT_LIMIT } from '../engine/loading';
+import type { ImportItem } from '../exchange/onestop';
+import { INCIDENT_FIELDS } from '../sync/wire';
+import { crewOf, DEFAULT_CREW, loadCaution, loadProblem, seatState, SEAT_LIMIT } from '../engine/loading';
 import type { TrackSample } from '../report/debrief';
 import { create } from 'zustand';
 import { HOSPITAL_BY_ID, HOSPITALS, initialRuntimes } from '../data/hospitals';
@@ -41,6 +43,7 @@ import {
   todayStr,
   hospitalState,
   CREW_NAME,
+  crewKnown,
   crewTotal,
   morguePlace,
   spareCrewKind,
@@ -123,6 +126,8 @@ interface Store extends Persisted {
   textSize: TextSize;
   setTextSize(t: TextSize): void;
   adjustCrew(id: string, kind: CrewKind, delta: number): void;
+  /** 改回「等級未知」：保留總人數，不再分 TP／T2／義消 */
+  crewToUnknown(id: string): void;
   /** 救護車留 1 人在現場協助照顧（該車隨車人數減 1） */
   leaveHelper(vehicleId: string, kind?: CrewKind): void;
   /** 現場協助人員歸隊（回到原車；原車不在現場時可指定其他車） */
@@ -181,18 +186,24 @@ interface Store extends Persisted {
   setWounds(id: string, wounds: Wound[]): void;
   setTrauma(id: string, trauma: TraumaEntry[]): void;
   /** 加入已到場的救護車：分隊、車號、TP／T2 人數 */
-  addVehicle(unit: string, num: number, tp: number, t2: number, aux?: number): void;
+  addVehicle(unit: string, num: number, tp: number, t2: number, aux?: number, unk?: number): void;
   /** 後送官自選：病人、車輛、醫院 → 出發 */
   /** sixth：後送官已確認加入第 6 人（超過核定 5 人） */
   dispatchManual(patientIds: string[], vehicleId: string, hospitalId: string, opts?: { sixth?: boolean; noTag?: boolean }): void;
   deletePatient(id: string): void;
+  /** 匯入一站通名單（已比對、後送官確認過的項目） */
+  importList(plan: { items: ImportItem[]; vehicles: string[]; caseNo?: string }): void;
 
   addUnitVehicle(unit: string): void;
   addSupportVehicle(name: string): void;
   setVehicleStatus(id: string, s: VehicleStatus): void;
   releaseHold(id: string): void;
   /** 宣告大量傷病患（預判達 15 人以上，或特殊重大事件經長官同意） */
-  declareMci(by: 'predicted' | 'special', approver: string): void;
+  declareMci(by: 'predicted' | 'special', approver: string, estimate?: number): void;
+  /** 修改預估傷患人數（宣告後） */
+  setMciEstimate(n: number): void;
+  /** 119 指揮中心派遣案號 */
+  setCaseNo(no: string): void;
   /** 取消宣告（人數未達 15 人時） */
   cancelMci(): void;
   /** 通報與啟動：標記已通報／取消 */
@@ -383,6 +394,29 @@ export const useStore = create<Store>((set, get) => {
     log('大量傷病患：自動開啟收治上限（可在事件設定關閉）');
   };
 
+  /** 達法定人數：大量傷病患成立 */
+  const mciByCount = () => {
+    if (get().incident.mci || get().patients.length < MCI_LEGAL_COUNT) return;
+    set((st) => ({ incident: { ...st.incident, mci: { at: Date.now(), by: 'count' } } }));
+    log(`大量傷病患成立：${MCI_BY_NAME.count}（緊急醫療救護法施行細則第 2 條）`);
+    mciActivated();
+  };
+
+  /** 由車輛代號（新工91）建立趕赴中的車：人員等級未知、一車 2 人 */
+  const enrouteVehicle = (name: string, now: number): Vehicle | null => {
+    const base = name.replace(/\d+$/, '');
+    const unit = FIRE_UNITS.find((u) => u.name === base);
+    const src = SUPPORT_SOURCES.find((x) => x.prefix === base);
+    if (!unit && !src) return null;
+    const s = get();
+    const [lat, lng] = unit ? unitCoord(unit) : [src!.lat ?? 0, src!.lng ?? 0];
+    return {
+      id: uid(), name, unit: unit ? unit.name : src!.name, source: unit ? 'county' : 'support', originLat: lat, originLng: lng,
+      status: 'enroute', addedAt: now, trips: 0, emt2: 0, emtp: 0, unk: DEFAULT_CREW,
+      etaToSceneMin: sourceEtaMin(unit ? unit.name : src!.name, s.incident.location, s.travel, s.incident.settings)?.min ?? src?.defaultEtaMin ?? 15,
+    };
+  };
+
   /** R5：記下剛出發病人的預估抵院時間來源 */
   const markEtaSource = (ids: string[], hid: string) => {
     const s = get();
@@ -453,8 +487,17 @@ export const useStore = create<Store>((set, get) => {
       const v = get().vehicles.find((x) => x.id === id);
       if (!v) return;
       const val = Math.max(0, (v[kind] ?? 0) + delta);
-      set((s) => ({ vehicles: s.vehicles.map((x) => (x.id === id ? { ...x, [kind]: val } : x)) }));
-      log(`${v.name} ${CREW_NAME[kind]} → ${val} 人`);
+      // 補登等級：先從「等級未知」的人裡認出來，總人數不變；未知的都認完了才是多來的人
+      const known = kind !== 'unk' && delta > 0 ? Math.min(delta, v.unk ?? 0) : 0;
+      set((s) => ({ vehicles: s.vehicles.map((x) => (x.id === id ? { ...x, [kind]: val, ...(known ? { unk: (x.unk ?? 0) - known } : {}) } : x)) }));
+      log(`${v.name} ${CREW_NAME[kind]} → ${val} 人${known ? '（由等級未知認定）' : ''}`);
+    },
+    crewToUnknown: (id) => {
+      const v = get().vehicles.find((x) => x.id === id);
+      if (!v || !crewKnown(v)) return;
+      const n = crewTotal(v);
+      set((s) => ({ vehicles: s.vehicles.map((x) => (x.id === id ? { ...x, emtp: 0, emt2: 0, aux: 0, unk: n } : x)) }));
+      log(`${v.name} 人力改為等級未知 ${n} 人`);
     },
     leaveHelper: (vehicleId, kind) => {
       const v = get().vehicles.find((x) => x.id === vehicleId);
@@ -690,12 +733,53 @@ export const useStore = create<Store>((set, get) => {
       };
       set({ patients: [...s.patients, p], counters: { ...s.counters, [c]: s.counters[c] + 1 }, seq: s.seq + 1 });
       log(`新增傷患 ${label}`);
-      // 達法定人數：大量傷病患成立
-      if (!get().incident.mci && get().patients.length >= MCI_LEGAL_COUNT) {
-        set((st) => ({ incident: { ...st.incident, mci: { at: Date.now(), by: 'count' } } }));
-        log(`大量傷病患成立：${MCI_BY_NAME.count}（緊急醫療救護法施行細則第 2 條）`);
-        mciActivated();
+      mciByCount();
+    },
+
+    importList: ({ items, vehicles, caseNo }) => {
+      if (get().incident.endAt) return;
+      if (!get().incident.startAt && !get().startIncident(false)) return;
+      const s = get();
+      const now = Date.now();
+      const counters = { ...s.counters };
+      let seq = s.seq;
+      const added = items
+        .filter((x) => x.kind === 'new')
+        .map(({ row }): Patient => {
+          const c = row.color!;
+          const num = ++counters[c];
+          const label = patientLabel(c, num, undefined, s.incident.settings.triageSystem);
+          return {
+            id: uid(), color: c, label, num, prevLabels: [], seq: ++seq, tags: [], status: 'waiting',
+            history: [{ at: now, action: `匯入 ${label}` }],
+            personal: { patNo: row.tagNo, ...(row.sex ? { sex: row.sex } : {}), ...(row.age ? { age: row.age } : {}) },
+            ...(row.note ? { note: row.note } : {}),
+          };
+        });
+      const cars = vehicles.filter((n) => !s.vehicles.some((v) => v.name === n)).map((name) => enrouteVehicle(name, now)).filter((v): v is Vehicle => !!v);
+      set({ patients: [...s.patients, ...added], counters, seq, vehicles: [...s.vehicles, ...cars] });
+      // 已有的傷患：改級，並補上本系統還空白的欄位（不蓋掉現場已填的）
+      const regraded = items.filter((x) => x.kind === 'color');
+      for (const x of regraded) get().retriage(x.id, x.row.color!);
+      for (const x of items) {
+        if (x.kind !== 'color' && x.kind !== 'fill') continue;
+        const p = get().patients.find((y) => y.id === x.id);
+        if (!p) continue;
+        const { sex, age, note } = x.row;
+        if ((sex && !p.personal?.sex) || (age && !p.personal?.age))
+          get().setPersonal(p.id, { ...(sex && !p.personal?.sex ? { sex } : {}), ...(age && !p.personal?.age ? { age } : {}) });
+        if (note && !p.note?.trim()) get().setPatientNote(p.id, note);
       }
+      if (caseNo && !get().incident.caseNo?.trim()) get().setCaseNo(caseNo);
+      const by = (['R', 'Y', 'G', 'K'] as const).map((c) => [c, added.filter((p) => p.color === c).length] as const).filter(([, n]) => n);
+      const parts = [
+        added.length ? `新增 ${added.length} 位（${by.map(([c, n]) => `${{ R: '紅', Y: '黃', G: '綠', K: '黑' }[c]}${n}`).join(' ')}）` : '',
+        regraded.length ? `改級 ${regraded.length} 位` : '',
+        items.some((x) => x.kind === 'fill') ? `補資料 ${items.filter((x) => x.kind === 'fill').length} 位` : '',
+        cars.length ? `趕赴中車輛 ${cars.map((v) => v.name).join('、')}` : '',
+      ].filter(Boolean);
+      if (parts.length) log(`匯入一站通名單：${parts.join('、')}`);
+      mciByCount();
     },
 
     removeLastPatient: (c) => {
@@ -782,7 +866,7 @@ export const useStore = create<Store>((set, get) => {
     setPatientNote: (id, note) =>
       set((s) => ({ patients: s.patients.map((p) => (p.id === id ? { ...p, note: note.slice(0, 200) } : p)) })),
 
-    addVehicle: (unitName, num, tp, t2, aux = 0) => {
+    addVehicle: (unitName, num, tp, t2, aux = 0, unk = 0) => {
       if (!get().incident.startAt && !get().startIncident(false)) return;
       const s = get();
       const unit = FIRE_UNITS.find((u) => u.name === unitName);
@@ -808,11 +892,13 @@ export const useStore = create<Store>((set, get) => {
         emt2: t2,
         emtp: tp,
         aux,
+        ...(unk ? { unk } : {}),
         standbySince: now,
         ...(hold ? { held: true, wasHeld: true } : {}),
       };
       set({ vehicles: [...s.vehicles, v] });
-      log(`${name} 到場（TP ${tp}、T2 ${t2}${aux ? `、${CREW_NAME.aux} ${aux}` : ''}）${hold ? '｜第 1 輛到場：留守現場' : ''}`);
+      const crewTxt = tp + t2 + aux > 0 ? `TP ${tp}、T2 ${t2}${aux ? `、${CREW_NAME.aux} ${aux}` : ''}${unk ? `、${CREW_NAME.unk} ${unk}` : ''}` : `${unk} 人，等級未知`;
+      log(`${name} 到場（${crewTxt}）${hold ? '｜第 1 輛到場：留守現場' : ''}`);
     },
 
     dispatchManual: (patientIds, vehicleId, hospitalId, opts) => {
@@ -821,7 +907,7 @@ export const useStore = create<Store>((set, get) => {
       const ps = s.patients.filter((p) => patientIds.includes(p.id) && p.status === 'waiting' && !p.trapped);
       const v = s.vehicles.find((x) => x.id === vehicleId);
       if (!ps.length || !v) return;
-      // 上車規則：紅傷不與黃傷同車、紅傷最多加 1 名綠傷；連同隨車人員核定 5 人，第 6 人須確認
+      // 上車規則：有紅傷的車最多再加 1 名傷患（紅黃同車只提示）；連同隨車人員核定 5 人，第 6 人須確認
       if (loadProblem(ps)) return;
       const seat = seatState(ps.length, crewOf(v));
       if (seat === 'over' || (seat === 'sixth' && !opts?.sixth)) return;
@@ -852,6 +938,7 @@ export const useStore = create<Store>((set, get) => {
       get().confirm(sug);
       markEtaSource(sug.patientIds, hospitalId);
       if (opts?.noTag) logNoTag(ps);
+      if (loadCaution(ps)) log(`${v.name} 紅傷與黃傷同車：${ps.map((p) => p.label).join('、')}`);
       if (seat === 'sixth') log(`⚠ ${v.name} 載運 ${crewOf(v) + ps.length} 人（超過核定 ${SEAT_LIMIT} 人），後送官確認加入第 6 人`);
     },
 
@@ -937,14 +1024,21 @@ export const useStore = create<Store>((set, get) => {
       log(`${v.name} 解除留守，可重新派車`);
     },
     logNote: (text) => log(text),
-    declareMci: (by, approver) => {
+    declareMci: (by, approver, estimate) => {
       if (get().incident.mci) return;
       const name = approver.trim();
       if (by === 'special' && !name) return;
-      set((s) => ({ incident: { ...s.incident, mci: { at: Date.now(), by, approver: name || undefined } } }));
-      log(`大量傷病患成立：${MCI_BY_NAME[by]}${name ? `（同意：${name}）` : ''}`);
+      set((s) => ({ incident: { ...s.incident, mci: { at: Date.now(), by, approver: name || undefined, ...(estimate ? { estimate } : {}) } } }));
+      log(`大量傷病患成立：${MCI_BY_NAME[by]}${estimate ? `，預估 ${estimate} 人` : ''}${name ? `（同意：${name}）` : ''}`);
       mciActivated();
     },
+    setMciEstimate: (n) => {
+      const m = get().incident.mci;
+      if (!m || m.estimate === n) return;
+      set((s) => ({ incident: { ...s.incident, mci: { ...m, estimate: n } } }));
+      log(`預估傷患人數改為 ${n} 人`);
+    },
+    setCaseNo: (no) => set((s) => ({ incident: { ...s.incident, caseNo: no.slice(0, 30) } })),
     cancelMci: () => {
       const m = get().incident.mci;
       if (!m || m.by === 'count') return;
@@ -1419,7 +1513,7 @@ export function noteRemote(
     const runtime = { ...snap.runtime };
     for (const hid of Object.keys(next.runtime)) if (prev.runtime[hid] !== next.runtime[hid]) runtime[hid] = next.runtime[hid];
     const incident = { ...snap.incident };
-    for (const f of ['types', 'location', 'startAt', 'settings', 'milestones', 'endAt', 'morgue', 'drill', 'name', 'date', 'notices', 'mci', 'expected', 'helpers', 'points', 'hazmat', 'checklist', 'settingsSaved'] as const) {
+    for (const f of INCIDENT_FIELDS) {
       if (prev.incident[f] !== next.incident[f]) (incident as unknown as Record<string, unknown>)[f] = next.incident[f];
     }
     incident.log = [...snap.incident.log, ...newLog].sort((a, b) => a.at - b.at);

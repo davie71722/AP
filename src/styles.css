@@ -591,7 +591,16 @@ a.btn { color: inherit; text-decoration: none; }
 .selwrap .ptag { width: 100%; }
 .selwrap.on { box-shadow: 0 0 0 3px var(--blue); }
 .dispatch-panel { border: 2px solid var(--blue); }
-.note-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+.note-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+.note-row .note-btns { display: flex; gap: 6px; }
+@media (max-width: 480px) {
+  .note-row .note-btns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.regrade { scroll-margin: 7rem 0 8rem; display: grid; gap: 6px; padding: 8px; border-radius: 10px; border: 1px dashed var(--line); background: var(--well); }
+.regrade .btn.chip { justify-content: center; }
+.regrade .g4 .btn.chip { flex-direction: column; gap: 0; padding: 4px 2px; line-height: 1.25; }
+.regrade .g4 .btn.chip span { font-size: 0.75rem; white-space: nowrap; }
+.regrade .btn.chip.K:not(.armed) { background: #52555c; border-color: #8a8f99; color: #fff; }
 .note-row input { min-height: 2.75rem; min-width: 0; padding: 0 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; }
 .crew-btn { font-size: 1.25rem; } .crew-btn b { font-size: 1.5rem; margin-left: 6px; }
 
@@ -968,6 +977,10 @@ html[data-size='large'] .theme-btn, html[data-size='xl'] .theme-btn { min-width:
 html[data-size='large'] .topbar .meta { min-width: 0; }
 /* 派車面板：病人代碼＋註解一列、按鈕另一列 */
 html[data-size='large'] .note-row, html[data-size='xl'] .note-row { grid-template-columns: auto minmax(0, 1fr); }
+html[data-size='large'] .note-row .note-btns, html[data-size='xl'] .note-row .note-btns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html[data-size='large'] .regrade, html[data-size='xl'] .regrade { scroll-margin-top: 0.25rem; gap: 4px; padding: 6px; }
+html[data-size] .note-row .regrade .grid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+html[data-size] .note-row .regrade .grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 html[data-size='large'] .note-row .btn, html[data-size='xl'] .note-row .btn { word-break: keep-all; }
 /* 底部分頁：放大時字略小一點，「送醫進度」不換行 */
 html[data-size='large'] .tabbar button { font-size: 0.8rem; }
@@ -993,7 +1006,8 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
   html[data-size='xl'] .grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   html[data-size='xl'] .topbar .meta { display: block; }
   html[data-size='large'] .topbar .online, html[data-size='xl'] .topbar .online { font-size: 0.8125rem; gap: 4px; }
-  html[data-size='large'] .note-row, html[data-size='xl'] .note-row { grid-template-columns: auto 1fr auto auto; }
+  html[data-size='large'] .note-row, html[data-size='xl'] .note-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  html[data-size='large'] .note-row .note-btns, html[data-size='xl'] .note-row .note-btns { grid-column: auto; display: flex; }
 }
 
 /* ===== 平板橫向（寬 1000 以上）：現場頁左右兩欄，其他頁置中單欄 ===== */
@@ -1026,7 +1040,7 @@ html[data-size='xl'] .tabbar button { font-size: 0.72rem; }
 /* 救護車到場：三種人力不用捲動就看得到 */
 .arrival h2 { margin-bottom: 4px; }
 .arrival h3 { margin: 8px 0 6px; }
-.arrival .crew-card .setrow { padding: 3px 0; }
+.arrival .crew-card .setrow { padding: 1px 0; }
 .arrival .crew-card { margin-top: 8px; }
 .sheet-actions.with-save { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
 .roster-who b { word-break: keep-all; }
@@ -1165,6 +1179,20 @@ html[data-size='xl'] .tabbar.n5 button { font-size: 0.64rem; }
 .crew-card { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--well); }
 .crew-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
 
+/* 人員等級：未知／已知 */
+.crew-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: 1; }
+.crew-mode .btn { min-height: 2.25rem; }
+.crew-mode.wide { margin-bottom: 6px; }
+/* 現場頁最上方：預估啟動大傷、還有傷患將救出；收合時並排一列 */
+.top-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.top-acts > * { margin: 0; min-width: 0; }
+.top-acts > .open, .top-acts > section, .top-acts > .mci-status, .top-acts > :only-child { grid-column: 1 / -1; }
+.top-acts:empty { display: none; }
+.mci-status .grow { flex: 1 1 0; min-width: 0; }
+.mci-status .full-row { flex: 1 1 100%; }
+.mci-go.ready { font-weight: 800; }
+.est-pick { display: grid; gap: 6px; flex: 1 1 100%; }
+
 /* ===== 底部固定派車列（手機）：捲到哪裡都看得到能不能走 ===== */
 .dispatch-bar {
   position: fixed;
@@ -1225,7 +1253,7 @@ html[data-size='xl'] .db-go { min-height: 4rem; }
   .scene-col.right:has(.dispatch-panel) .dispatch-panel { margin-bottom: 0; }
   /* 派車中先不顯示上一趟的分享卡與再評估清單，派完就回來 */
   .scene-col.right:has(.dispatch-panel) > .o-6, .scene-col.right:has(.dispatch-panel) > .o-7 { display: none; }
-  .scene-col.right:has(.dispatch-panel) .notice-list { display: none; } /* 派車中只留「待通報 N」一行 */
+  .scene-col.right:has(.dispatch-panel) .notice-list, .scene-col.right:has(.dispatch-panel) .top-acts { display: none; } /* 派車中只留「待通報 N」一行 */
   .go-foot { position: sticky; bottom: -1px; z-index: 3; margin: 8px -10px -10px; padding: 8px 10px 10px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
   .go-foot .db-msg { margin-bottom: 6px; }
   .go-foot .db-msg.soft { color: var(--yellow-t); }
@@ -1245,8 +1273,11 @@ html[data-size='xl'] .db-go { min-height: 4rem; }
   .dispatch-panel h2 { margin-bottom: 4px; }
   .dispatch-panel .clear-sel { min-height: 2.25rem; }
   .dp-col .note-row { margin-bottom: 4px; }
+  .dp-col .note-row .note-btns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dp-col .note-row .btn, .dp-col .note-row input { min-height: 2.5rem; }
   .dp-col .grid.g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dp-col .regrade { scroll-margin: 0.5rem 0 8rem; }
+  .dp-col .regrade .grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dp-col .btn.hit { min-height: 0; padding: 5px 10px; }
   .dp-col .btn.hit > .small { display: flex; align-items: center; gap: 6px; }
 }
@@ -1348,3 +1379,19 @@ html[data-size='xl'] .db-go { min-height: 4rem; }
 .identity-block ul { padding-left: 20px; line-height: 1.8; }
 .identity-block .btn { margin-top: 8px; }
 .op-names .fix-me { margin: 6px 0; display: block; }
+
+/* 當機保護畫面 */
+.crash { max-width: 32rem; margin: 0 auto; padding: 3rem 1.25rem; display: grid; gap: 12px; }
+.crash h2, .crash p { margin: 0; }
+
+/* 一站通匯入 */
+.import-box { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 1rem; margin-bottom: 6px; }
+.import-plan { margin-top: 8px; display: grid; gap: 6px; }
+.import-plan h3 { margin: 6px 0 4px; }
+.import-plan p { margin: 0; }
+.import-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.import-list { max-height: 6.5rem; overflow-y: auto; overflow-wrap: anywhere; }
+.import-diff { display: flex; align-items: center; gap: 8px; min-height: 2.75rem; }
+.import-diff input { width: 1.5rem; height: 1.5rem; flex: none; }
+.import-skip { display: block; }
+.onestop > .warn-line { margin-top: 8px; }

@@ -3,7 +3,7 @@ import { OfficerChecklist } from './OfficerChecklist';
 import { HazmatAlert } from './HazmatTab';
 import { DispatchBar } from './DispatchBar';
 import { TimeHelp } from './TimeHelp';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { HOSPITAL_BY_ID, HOSPITALS } from '../data/hospitals';
 import { brigadeOrder, FIRE_UNITS, SUPPORT_SOURCES, unitsOf } from '../data/places';
 import { computePlan, effectiveTravel, localFirst, localTest } from '../engine/plan';
@@ -11,7 +11,7 @@ import { sourceEtaMin, useStore } from '../store/store';
 import { useRules, useTriage } from '../store/usePlan';
 import { useSync } from '../sync/client';
 import { reassessDue } from '../engine/care';
-import { CREW_NAME, crewShort, crewTotal, dispatchOrder, emtHelpers, HOLD_RELEASE_AT, OTHER_VEHICLES, holdUnlocked, injuryAtOf, injuryText, patNoDuplicates, spareCrewKind, standbyMin, type CrewKind, type Patient, type Vehicle } from '../types';
+import { type Color, type RedClass, RED_CLASSES, CREW_NAME, crewShort, crewKnown, crewTotal, dispatchOrder, emtHelpers, HOLD_RELEASE_AT, OTHER_VEHICLES, holdUnlocked, injuryAtOf, injuryText, patNoDuplicates, spareCrewKind, standbyMin, type CrewKind, type Patient, type Vehicle } from '../types';
 import { googleMapsUrl } from '../data/geo';
 import { lacksPatNo, PatNoLine, ScanButton } from './PatNo';
 import { dispatchShareText, etaText, headcountText } from '../report/report';
@@ -25,7 +25,7 @@ import { PatientChip, PatientSheet, TriagePad, VehicleSheet } from './InputTab';
 import { MciDeclare, NoticeBar } from './NoticePanel';
 import { Stepper } from './common';
 import { sceneCapacity, GREEN_ADVICE_TEXT, SOON_MIN } from '../engine/capacity';
-import { byPriority, canAddGreen, crewOf, loadProblem, seatState, SEAT_HARD_MAX, SEAT_LIMIT } from '../engine/loading';
+import { byPriority, canAddGreen, crewOf, DEFAULT_CREW, loadCaution, loadProblem, seatState, SEAT_HARD_MAX, SEAT_LIMIT } from '../engine/loading';
 import { FEATURES } from '../features';
 import { useStoredComposites } from './Photos';
 
@@ -139,9 +139,6 @@ function SceneBody() {
         <div className="o-8">
           <MorgueSection onDispatch={(id) => setSelected([id])} />
         </div>
-        <div className="o-10">
-          <MciDeclare />
-        </div>
         <div className="o-11">
           <OfficerChecklist />
           {rules.alerts.length > 0 && (
@@ -161,7 +158,10 @@ function SceneBody() {
       <div className="scene-col right">
         <div className="o-1">
           <NoticeBar />
-          {FEATURES.secondWave && <ExpectedWave />}
+          <div className="top-acts">
+            <MciDeclare />
+            {FEATURES.secondWave && <ExpectedWave />}
+          </div>
         </div>
         <section className="section o-4">
           <h2>
@@ -210,6 +210,44 @@ function SceneBody() {
             </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** 改級：綠轉黃、黃轉紅等，點一下就改（不用進「傷勢」視窗）；黑牌要按兩下 */
+function RegradeRow({ p, onDone }: { p: Patient; onDone: () => void }) {
+  const retriage = useStore((s) => s.retriage);
+  const { names } = useTriage();
+  const to = (c: Color, cls?: RedClass) => () => (retriage(p.id, c, cls), onDone());
+  const box = useRef<HTMLDivElement>(null);
+  // 手機底部有固定派車列：展開後捲到上半部看得見的位置；寬螢幕只在被擋住時才捲
+  useEffect(() => {
+    // 要用大括號：新版 Chrome 的 scrollIntoView 會回傳 Promise，直接回傳會被 React 當成清理函式而當機
+    box.current?.scrollIntoView({ block: window.matchMedia('(min-width: 1000px)').matches ? 'nearest' : 'start' });
+  }, []);
+  return (
+    <div className="regrade span-all" ref={box}>
+      <span className="muted small">{p.label} 改成：</span>
+      <div className="grid g4">
+        {RED_CLASSES.map((rc) => (
+          <button key={rc.id} className="btn sm chip R" disabled={p.color === 'R' && p.redClass === rc.id} onClick={to('R', rc.id)}>
+            <b>{names.R}{rc.id}</b>
+            <span>{rc.name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="grid g3">
+        {(['Y', 'G'] as Color[]).map((c) => (
+          <button key={c} className={`btn sm chip ${c}`} disabled={p.color === c} onClick={to(c)}>
+            {names[c]}
+          </button>
+        ))}
+        {p.color !== 'K' && (
+          <DoubleTapButton className="sm chip K" armedText={`再按：改${names.K}`} onConfirm={to('K')}>
+            {names.K}
+          </DoubleTapButton>
+        )}
       </div>
     </div>
   );
@@ -282,9 +320,9 @@ function ExpectedWave() {
   }
   if (viewOnly) return null;
   return (
-    <div className="wave-add">
+    <div className={`wave-add ${open ? 'open' : ''}`}>
       <button className={`btn sm full ${open ? 'on' : ''}`} onClick={() => setOpen(!open)}>
-        📢 預告：還有傷患將救出 {open ? '▲' : '▼'}
+        📢 還有傷患將救出 {open ? '▲' : '▼'}
       </button>
       {open && form}
     </div>
@@ -342,10 +380,12 @@ function VehicleBar() {
   const tp = active.reduce((n, v) => n + (v.emtp ?? 0), 0);
   const t2 = active.reduce((n, v) => n + (v.emt2 ?? 0), 0);
   const aux = active.reduce((n, v) => n + (v.aux ?? 0), 0);
+  const unk = active.reduce((n, v) => n + (v.unk ?? 0), 0);
+  const anyKnown = tp + t2 + aux > 0;
   return (
     <section className="section">
       <h2 className="car-head">
-        <span className="nb">救護車</span> <span className="muted small">{vehicles.length} 台｜TP {tp}｜T2 {t2}{aux > 0 && <>｜<span className="nb">義消/役男 {aux}</span></>}</span>
+        <span className="nb">救護車</span> <span className="muted small">{vehicles.length} 台{anyKnown && <>｜TP {tp}｜T2 {t2}{aux > 0 && <>｜<span className="nb">義消/役男 {aux}</span></>}</>}{unk > 0 && <>｜<span className="nb">{anyKnown ? `等級未知 ${unk}` : `${unk} 人`}</span></>}</span>
         <span className="spacer" />
         {!viewOnly && (
           <button className="btn sm primary" onClick={() => setAdding(true)}>
@@ -447,9 +487,10 @@ function VehicleChip({ v, onClick }: { v: Vehicle; onClick: () => void }) {
   );
 }
 
-interface CrewDraft { tp: number; t2: number; aux: number }
-const NO_CREW: CrewDraft = { tp: 0, t2: 0, aux: 0 };
-const draftTotal = (c: CrewDraft) => c.tp + c.t2 + c.aux;
+/** 每台車的人力：等級未知只填人數（一車 2 人為基底）；等級已知才分 TP／T2／義消 */
+interface CrewDraft { known: boolean; n: number; tp: number; t2: number; aux: number }
+const NEW_CREW: CrewDraft = { known: false, n: DEFAULT_CREW, tp: 0, t2: 0, aux: 0 };
+const draftTotal = (c: CrewDraft) => (c.known ? c.tp + c.t2 + c.aux : c.n);
 
 function AddVehicleSheet({ onClose }: { onClose: () => void }) {
   const add = useStore((s) => s.addVehicle);
@@ -477,46 +518,35 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
         .slice(0, 6)
     : [];
 
-  /** 系統先幫忙選的第一個空車號；還沒設人力時改點別的車號會直接換過去，不會變成兩台 */
-  const [auto, setAuto] = useState<number | null>(null);
   const pickUnit = (name: string | null) => {
     if (ready.length && name !== unit && switchTo !== (name ?? '')) return setSwitchTo(name ?? '');
     setSwitchTo(null);
     if (name === unit) return;
-    if (name === null) {
-      setUnit(null);
-      setCrews({});
-      return;
-    }
-    const sup = SUPPORT_SOURCES.find((s) => s.name === name);
-    const pre = sup ? sup.prefix : name;
-    const first = (sup ? [1, 2, 3, 4] : [91, 92, 93]).find((n) => !vehicles.some((v) => v.name === `${pre}${n}`)) ?? null;
+    // 車號由後送官自己點：人力已有預設值，系統若先選好車號，容易多登錄一台沒到的車
     setUnit(name);
-    setAuto(first);
-    setCrews(first === null ? {} : { [first]: { ...NO_CREW } });
+    setCrews({});
   };
   /** 點車號：加入或移除；新加入的沿用上一台的人力設定，連續登錄比較快 */
   const toggleNum = (n: number) => {
     setSwitchTo(null);
-    const soft = auto !== null && auto !== n && crews[auto] && draftTotal(crews[auto]) === 0;
-    setAuto(null);
-    // 系統先選好的車號，第一下點它視為確認，不要反而取消
-    if (auto === n) return;
-    if (soft) return setCrews({ [n]: { ...NO_CREW } });
     setCrews((c) => {
       if (c[n]) { const { [n]: _drop, ...rest } = c; return rest; }
       const prev = Object.values(c).at(-1);
-      return { ...c, [n]: { ...NO_CREW, ...prev } };
+      return { ...c, [n]: { ...NEW_CREW, ...prev } };
     });
   };
-  const setCrew = (n: number, k: keyof CrewDraft, v: number) => {
+  const setCrew = (n: number, change: Partial<CrewDraft>) => {
     setSwitchTo(null);
-    setCrews((c) => ({ ...c, [n]: { ...c[n], [k]: v } }));
+    setCrews((c) => ({ ...c, [n]: { ...c[n], ...change } }));
   };
 
   const save = () => {
     if (!unit || !ready.length || noCrew.length) return;
-    for (const n of ready) add(unit, n, crews[n].tp, crews[n].t2, crews[n].aux);
+    for (const n of ready) {
+      const c = crews[n];
+      if (c.known) add(unit, n, c.tp, c.t2, c.aux);
+      else add(unit, n, 0, 0, 0, c.n);
+    }
     // 存入後直接回到現場頁（關閉視窗即保留）
     onClose();
   };
@@ -569,7 +599,7 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
       {unit && (
         <>
           <h3>
-            車號 <span className="muted small">一次來兩台以上，設好人力後再點下一台</span>
+            車號 <span className="muted small">可以一次點兩台以上</span>
           </h3>
           <div className="grid g4">
             {nums.map((n) => (
@@ -579,25 +609,39 @@ function AddVehicleSheet({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
-          {picked.length === 0 && <p className="muted small">先點車號，再設每台的人力</p>}
+          {picked.length === 0 && <p className="muted small">點車號就能存入，每台預設 {DEFAULT_CREW} 人</p>}
           {picked.map((n) => (
             <div key={n} className="crew-card">
               <div className="crew-head">
                 <b>{prefix}{n}</b>
-                {draftTotal(crews[n]) === 0 && <span className="warn-line small-line" style={{ margin: 0 }}>請設人力</span>}
+                <div className="crew-mode" role="group" aria-label={`${prefix}${n} 人員等級`}>
+                  <button className={`btn sm ${crews[n].known ? '' : 'on'}`} aria-pressed={!crews[n].known} onClick={() => setCrew(n, { known: false })}>等級未知</button>
+                  <button className={`btn sm ${crews[n].known ? 'on' : ''}`} aria-pressed={crews[n].known} onClick={() => setCrew(n, { known: true })}>等級已知</button>
+                </div>
               </div>
+              {!crews[n].known && (
+                <div className="setrow">
+                  <span>隨車人數</span>
+                  <Stepper min={1} max={6} value={crews[n].n} onChange={(v) => setCrew(n, { n: v })} format={(x) => `${x}人`} />
+                </div>
+              )}
+              {crews[n].known && (
+              <>
+              {draftTotal(crews[n]) === 0 && <span className="warn-line small-line" style={{ margin: 0 }}>請設人力</span>}
               <div className="setrow">
                 <span>TP（高級）</span>
-                <Stepper min={0} max={6} value={crews[n].tp} onChange={(v) => setCrew(n, 'tp', v)} format={(x) => `${x}人`} />
+                <Stepper min={0} max={6} value={crews[n].tp} onChange={(v) => setCrew(n, { tp: v })} format={(x) => `${x}人`} />
               </div>
               <div className="setrow">
                 <span>T2（中級）</span>
-                <Stepper min={0} max={6} value={crews[n].t2} onChange={(v) => setCrew(n, 't2', v)} format={(x) => `${x}人`} />
+                <Stepper min={0} max={6} value={crews[n].t2} onChange={(v) => setCrew(n, { t2: v })} format={(x) => `${x}人`} />
               </div>
               <div className="setrow">
                 <span>義消／役男</span>
-                <Stepper min={0} max={6} value={crews[n].aux} onChange={(v) => setCrew(n, 'aux', v)} format={(x) => `${x}人`} />
+                <Stepper min={0} max={6} value={crews[n].aux} onChange={(v) => setCrew(n, { aux: v })} format={(x) => `${x}人`} />
               </div>
+              </>
+              )}
             </div>
           ))}
           {switchTo === '' && switchWarn}
@@ -830,12 +874,15 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
     const m = standbyMin(v, now);
     return m !== null && m > 0 ? `待命 ${m} 分` : '待命';
   };
-  // 選車鈕上直接看得到人力組成，避免紅傷誤派給沒有 EMTP 的車
+  /** 這台確定沒有 EMTP（有登錄等級、且沒有等級未知的人）；只填人數的車不判斷 */
+  const noTp = (v?: Vehicle) => !!v && needTp && crewKnown(v) && !(v.emtp ?? 0) && !(v.unk ?? 0);
   const cap = sceneCapacity(patients, vehicles, now, incident.expected, emtHelpers(incident.helpers));
-  // 上車規則（紅黃不同車、紅傷最多加 1 名綠傷）；座位：隨車人員＋傷患核定 5 人，第 6 人須確認
+  // 上車規則（有紅傷最多再加 1 名；紅＋黃只提示不擋）；座位：隨車人員＋傷患核定 5 人，第 6 人須確認
   const setLeft = useStore((st) => st.setLeft);
   const leaveHelper = useStore((st) => st.leaveHelper);
+  const [regrade, setRegrade] = useState<string | null>(null);
   const loadErr = otherKind ? null : loadProblem(chosen);
+  const caution = otherKind ? '' : loadCaution(chosen);
   const seatV = otherKind ? undefined : vehicles.find((x) => x.id === vid);
   const seat = seatV ? seatState(chosen.length, crewOf(seatV)) : 'ok';
   const sixthKey = `${vid}|${ids.join(',')}`;
@@ -875,8 +922,9 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
   };
   // 軟性警示：不擋，但要看得到
   const softWarn = [
+    caution,
     dupTag.length ? `拍拍尺號碼重複，請核對：${dupTag.join('；')}` : '',
-    !otherKind && needTp && seatV && !(seatV.emtp ?? 0) ? `${seatV.name} 沒有 EMTP，這趟有紅傷` : '',
+    !otherKind && noTp(seatV) ? `${seatV!.name} 沒有 EMTP，這趟有紅傷` : '',
   ].filter(Boolean).join('｜');
   const goTail = hid && (otherKind || vid) ? `：${otherKind ?? vehicles.find((v) => v.id === vid)?.name} ➔ ${HOSPITAL_BY_ID[hid].short}` : '';
   const doDispatch = () => {
@@ -974,12 +1022,18 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
             placeholder="註解"
             onChange={(e) => setNote(p.id, e.target.value)}
           />
-          <button className={`btn sm trap-btn ${p.trapped ? 'on' : ''}`} onClick={() => setTrapped(p.id, !p.trapped)}>
-            {p.trapped ? '⛓受困' : '受困?'}
-          </button>
-          <button className="btn sm" onClick={() => setEdit(p.id)}>
-            傷勢
-          </button>
+          <div className="note-btns">
+            <button className={`btn sm trap-btn ${p.trapped ? 'on' : ''}`} onClick={() => setTrapped(p.id, !p.trapped)}>
+              {p.trapped ? '⛓受困' : '受困?'}
+            </button>
+            <button className={`btn sm regrade-btn ${regrade === p.id ? 'on' : ''}`} aria-expanded={regrade === p.id} onClick={() => setRegrade(regrade === p.id ? null : p.id)}>
+              改級
+            </button>
+            <button className="btn sm" onClick={() => setEdit(p.id)}>
+              傷勢
+            </button>
+          </div>
+          {regrade === p.id && <RegradeRow p={p} onDone={() => setRegrade(null)} />}
           <PatNoLine p={p} onMsg={setScanMsg} />
           {FEATURES.readyMark && (
           <button className={`btn sm ready-btn span-all ${p.readyAt ? 'on' : ''}`} onClick={() => setReady(p.id, !p.readyAt)}>
@@ -1007,7 +1061,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
             onClick={() => (setVehicleId(v.id), setOther(null))}
           >
             {v.name}
-            <span className={`vcrew ${needTp && !(v.emtp ?? 0) ? 'notp' : ''}`}><CrewText v={v} /></span>
+            <span className={`vcrew ${noTp(v) ? 'notp' : ''}`}><CrewText v={v} /></span>
             {vSub(v) && <span className="muted"> {vSub(v)}</span>}
           </button>
         ))}
@@ -1077,7 +1131,8 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
       </div>
       </div>
       {loadErr && <p className="warn-line">🚫 {loadErr}</p>}
-      {!otherKind && needTp && seatV && !(seatV.emtp ?? 0) && (
+      {caution && <p className="warn-line small-line">⚠ {caution}</p>}
+      {!otherKind && seatV && noTp(seatV) && (
         <p className="warn-line small-line">
           ⚠ {seatV.name} 隨車沒有 EMTP，這趟有紅傷：確認可行再出發，或改派有 TP 的車
         </p>
@@ -1093,7 +1148,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
             🧑‍🚒 {seatV.name} 隨車 {crewOf(seatV)} 人，可留 1 人在現場協助
           </span>
           <button className="btn sm" onClick={leaveOne}>
-            留 1 名 {CREW_NAME[spareKind]}
+            留 1 {spareKind === 'unk' ? '人' : `名 ${CREW_NAME[spareKind]}`}
           </button>
         </div>
       )}
@@ -1157,7 +1212,7 @@ function DispatchPanel({ ids, onDone, onClear }: { ids: string[]; onDone: (sent:
         onGo={doDispatch}
         onClear={onClear}
         onSixth={askSixth ? () => setSixthOk(sixthKey) : undefined}
-        spare={spareKind ? `留 1 名 ${CREW_NAME[spareKind]} 在現場` : undefined}
+        spare={spareKind ? `留 1 ${spareKind === 'unk' ? '人' : `名 ${CREW_NAME[spareKind]}`} 在現場` : undefined}
         onSpare={leaveOne}
         scan={askTag ? scanAsk('db-go') : undefined}
       />

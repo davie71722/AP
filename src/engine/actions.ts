@@ -18,7 +18,7 @@ export function fmtClock(ts: number): string {
 }
 
 /** 車上目前的人力組成（出發時存進這一趟） */
-const crewMix = (v: Vehicle): CrewMix => ({ emtp: v.emtp ?? 0, emt2: v.emt2 ?? 0, aux: v.aux ?? 0 });
+const crewMix = (v: Vehicle): CrewMix => ({ emtp: v.emtp ?? 0, emt2: v.emt2 ?? 0, aux: v.aux ?? 0, ...(v.unk ? { unk: v.unk } : {}) });
 
 export function confirmDispatch(
   s: DomainState,

@@ -23,6 +23,7 @@ const { chromium, devices } = require('playwright');
   ok.push(['多台車：兩張人力卡', (await pg.locator('.crew-card').count()) === 2]);
   // 第一台 TP+1、第二台 T2+2
   const plus = (card) => pg.locator('.crew-card').nth(card).locator('.setrow').first().locator('button').last();
+  for (const i of [0, 1]) await pg.locator('.crew-card').nth(i).getByText('等級已知').click();
   await plus(0).click();
   await pg.locator('.crew-card').nth(1).locator('.setrow').nth(1).locator('button').last().click();
   await pg.locator('.crew-card').nth(1).locator('.setrow').nth(1).locator('button').last().click();

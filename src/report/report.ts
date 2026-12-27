@@ -8,7 +8,7 @@ import { audit } from '../security/consent';
 import { entryName, keyFlags } from '../data/trauma';
 import { INCIDENT_TYPE_BY_ID } from '../data/incidentTypes';
 import { fmtClock } from '../engine/actions';
-import { caseTitle, COLOR_NAME, CREW_KINDS, CREW_NAME, crewLine, morguePlace, type CrewKind, type CrewMix, injuryText, otherVehicleName, RED_CLASSES, trapText, TRIAGE_NAMES, type HospitalRuntime, type Incident, type Patient, type Vehicle, hazmatText, POINT_KINDS } from '../types';
+import { caseTitle, COLOR_NAME, MCI_BY_NAME, CREW_KINDS, CREW_NAME, crewLine, morguePlace, type CrewKind, type CrewMix, injuryText, otherVehicleName, RED_CLASSES, trapText, TRIAGE_NAMES, type HospitalRuntime, type Incident, type Patient, type Vehicle, hazmatText, POINT_KINDS } from '../types';
 
 export function elapsedMin(incident: Incident, now: number): number {
   return incident.startAt ? Math.max(0, Math.floor((now - incident.startAt) / 60000)) : 0;
@@ -152,6 +152,9 @@ export function buildReport(
   const onScene = (k: CrewKind) =>
     vehicles.filter((v) => v.status === 'standby').reduce((n, v) => n + (v[k] ?? 0), 0) + (incident.helpers?.filter((h) => h.kind === k).length ?? 0);
 
+  const crewCount = (count: (k: CrewKind) => number) =>
+    join(([['emtp', 'EMTP'], ['emt2', 'EMT-2'], ['aux', CREW_NAME.aux], ['unk', CREW_NAME.unk]] as [CrewKind, string][]).map(([k, n]) => (count(k) ? `${n} ${count(k)}` : '')));
+
   const perHospital = HOSPITALS.map((h) => {
     const sent = patients.filter((p) => p.status === 'sent' && p.hospitalId === h.id);
     if (!sent.length) return null;
@@ -169,6 +172,7 @@ export function buildReport(
 
   const items: [string, string][] = [
     ['案件', caseTitle(incident)],
+    ['119 案號', incident.caseNo?.trim() ?? ''],
     ['回報時間', `${date} ${fmtClock(now)}`],
     ['事件經過', incident.startAt ? `${elapsedMin(incident, now)} 分（${fmtClock(incident.startAt)} 開始）` : ''],
     ['事件類型', types],
@@ -181,6 +185,7 @@ export function buildReport(
     ['傷患總數', patients.length ? `${patients.length}（${colors(() => true)}）` : ''],
     ['人數核對', headcountText(patients, N.K)],
     ['預告傷患', incident.expected ? `還有 ${incident.expected.n} 名將救出${incident.expected.R || incident.expected.Y ? `（紅 ${incident.expected.R}、黃 ${incident.expected.Y}）` : ''}` : ''],
+    ['大量傷病患', incident.mci ? `${fmtClock(incident.mci.at)} 成立（${MCI_BY_NAME[incident.mci.by]}${incident.mci.estimate ? `，預估 ${incident.mci.estimate} 人` : ''}）` : ''],
     ['通報指揮官', noticeLine(computeNotices(incident, patients, runtime, false), fmtClock)],
     ['黑牌區', morgueText(incident, patients, N.K)],
     ['受困中', join(patients.filter((p) => p.trapped).map((p) => p.label))],
@@ -191,8 +196,8 @@ export function buildReport(
     ['其他車輛', String(patients.filter((p) => p.byDuty).length || '')],
     ['自行離開', String(patients.filter((p) => p.status === 'left').length || '')],
     ['車輛', join([vs('standby', '現場待命'), held ? `留守 ${held}` : '', vs('transport', '運送中'), vs('enroute', '趕赴中'), vs('decon', '待除污')])],
-    ['現場現有人力', join([onScene('emtp') ? `EMTP ${onScene('emtp')}` : '', onScene('emt2') ? `EMT-2 ${onScene('emt2')}` : '', onScene('aux') ? `${CREW_NAME.aux} ${onScene('aux')}` : '']) || '0'],
-    ['累計到場人力', join([crew('emtp') ? `EMTP ${crew('emtp')}` : '', crew('emt2') ? `EMT-2 ${crew('emt2')}` : '', crew('aux') ? `${CREW_NAME.aux} ${crew('aux')}` : ''])],
+    ['現場現有人力', crewCount(onScene) || '0'],
+    ['累計到場人力', crewCount(crew)],
     ['各院收治', perHospital.join('；')],
     ['滿載醫院', full.join('、')],
     ['關閉醫院', closed.join('、')],

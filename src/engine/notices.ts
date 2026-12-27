@@ -42,6 +42,9 @@ export function computeNotices(
 ): Notice[] {
   const s = incident.settings;
   const total = patients.length;
+  // 還沒檢傷完就啟動大傷時，用預估人數判斷要通報的層級
+  const est = incident.mci?.estimate ?? 0;
+  const estText = est > total ? `（預估 ${est} 人）` : '';
   const done = incident.notices ?? {};
   const waiting = { R: 0, Y: 0, G: 0 };
   for (const p of patients) if (p.status === 'waiting' && p.color !== 'K') waiting[p.color as 'R' | 'Y' | 'G']++;
@@ -53,15 +56,15 @@ export function computeNotices(
       id: 'health',
       title: '通報指揮官：請衛生局通知責任醫院啟動大量傷病患收治機制',
       reason: incident.mci
-        ? `大量傷病患成立：${MCI_BY_NAME[incident.mci.by]}${incident.mci.approver ? `（同意：${incident.mci.approver}）` : ''}｜緊急醫療救護法施行細則第 2 條`
+        ? `大量傷病患成立：${MCI_BY_NAME[incident.mci.by]}${incident.mci.approver ? `（同意：${incident.mci.approver}）` : ''}${estText}｜緊急醫療救護法施行細則第 2 條`
         : `傷病患 ${total} 人（法定 ${MCI_LEGAL_COUNT} 人以上為大量傷病患）`,
       due: !!incident.mci || total >= MCI_LEGAL_COUNT,
     },
     {
       id: 'eoc',
       title: '通報指揮官：請通報縣府災害應變中心（EOC）',
-      reason: `傷病患 ${total} 人（達 ${s.noticeEocAt} 人通報）`,
-      due: total >= s.noticeEocAt,
+      reason: `傷病患 ${total} 人${estText}（達 ${s.noticeEocAt} 人通報）`,
+      due: Math.max(total, est) >= s.noticeEocAt,
     },
     {
       id: 'outbeds',

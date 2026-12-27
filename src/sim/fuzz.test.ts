@@ -6,6 +6,7 @@ import { FIRE_UNITS } from '../data/places';
 import { deriveUsed } from '../engine/actions';
 import { crewOf, loadProblem, seatState } from '../engine/loading';
 import { buildReport, buildSummary, buildTransportReport, dispatchShareText, headcount, hospitalNotice, manifestRows, patientsToCsv, tripsShareText } from '../report/report';
+import { parseImport, planImport } from '../exchange/onestop';
 import { useStore } from '../store/store';
 import { CREW_KINDS, crewTotal, dispatchOrder, holdUnlocked, type Color, type IncidentLocation, type Patient, type Vehicle } from '../types';
 
@@ -124,7 +125,18 @@ function run(seed: number, steps: number): { bad: string; step: string; n: numbe
   };
   const acts: [number, string, () => void][] = [
     [14, '檢傷', () => { if (st().patients.length >= 50) return; const c = pick(['R', 'Y', 'Y', 'G', 'G', 'G', 'K'] as Color[])!; st().addPatient(c, c === 'R' ? pick(['A', 'B', 'C', 'D'] as const) : undefined); sync(); }],
-    [5, '救護車到場', () => { const u = pick(FIRE_UNITS)!; if (st().vehicles.length < 16) st().addVehicle(u.name, pick([91, 92, 93])!, Math.floor(r() * 2), 1 + Math.floor(r() * 2), Math.floor(r() * 2)); sync(); }],
+    [5, '救護車到場', () => { const u = pick(FIRE_UNITS)!; if (st().vehicles.length < 16) { const n = pick([91, 92, 93])!; if (r() < 0.5) st().addVehicle(u.name, n, 0, 0, 0, 1 + Math.floor(r() * 3)); else st().addVehicle(u.name, n, Math.floor(r() * 2), 1 + Math.floor(r() * 2), Math.floor(r() * 2)); } sync(); }],
+    [2, '改回等級未知', () => { const v = pick(st().vehicles); if (v) st().crewToUnknown(v.id); }],
+    // 一站通匯入：混入已掃過的號碼（會改級）、沒掃過的號碼、同一份重複匯入
+    [3, '匯入名單', () => {
+      const known = st().patients.map((p) => p.personal?.patNo).filter(Boolean) as string[];
+      const rows = Array.from({ length: 1 + Math.floor(r() * 4) }, () => `${known.length && r() < 0.6 ? pick(known) : `IM${Math.floor(r() * 300)}`} ${pick(['紅', '黃', '綠', '黑'])}`);
+      if (r() < 0.3 && st().vehicles.length < 16) rows.push(`${pick(FIRE_UNITS)!.name}${pick([91, 92, 93])}`);
+      const plan = () => planImport(parseImport(rows.join('\n')), st().patients, st().vehicles, st().incident);
+      if (st().patients.length < 60) { st().importList(plan()); if (plan().items.some((x) => x.kind === 'new') || plan().vehicles.length) importAgain++; }
+      for (const p of st().patients) if (!b.patients.has(p.id)) b.tags.set(p.id, p.personal!.patNo!);
+      sync();
+    }],
     [22, '派車', () => {
       const w = st().patients.filter((p) => p.status === 'waiting' && !p.trapped);
       const sel: Patient[] = [];
@@ -160,6 +172,7 @@ function run(seed: number, steps: number): { bad: string; step: string; n: numbe
     [2, '醫院狀態', () => st().setHospitalState(pick(HOSPITALS)!.id, pick(['normal', 'full', 'closed'] as const)!)],
     [2, '車程修正', () => st().adjustTravel(pick(HOSPITALS)!.id, pick([-5, 5])!)],
   ];
+  let importAgain = 0;
   const total = acts.reduce((n, a) => n + a[0], 0);
   const trail: string[] = [];
   for (let i = 0; i < steps; i++) {
@@ -174,6 +187,7 @@ function run(seed: number, steps: number): { bad: string; step: string; n: numbe
     // 帳已經亂了就停，避免連鎖誤報
     if (seen.size) break;
   }
+  if (importAgain) found.push({ bad: '同一份名單再匯入會重複', step: '匯入名單', n: steps });
   return found;
 }
 

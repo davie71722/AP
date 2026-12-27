@@ -16,6 +16,7 @@ const { chromium, devices } = require('playwright');
     // 三台車、幾位傷患
     for (const i of [0, 1, 2]) { await q('text=＋救護車'); await q(`.sheet .grid .btn >> nth=${i}`);
       const n = pg.locator('.sheet .grid.g4 .btn'); await n.nth(0).click().catch(() => {});
+      await pg.locator('.crew-card').getByText('等級已知').click().catch(() => {});
       await pg.locator('.crew-card .setrow').first().locator('button').last().click().catch(() => {});
       await q('.sheet .btn.go.full'); await q('.sheet-actions .btn'); }
     for (let i = 0; i < 2; i++) await q('.triage-btn.R.abcd');

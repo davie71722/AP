@@ -26,8 +26,10 @@ async function open(size = 'i13', { name = '王大維', eid = 'A1001', routes = 
   const h = { b, c, pg, errs, click,
     enter: async (query = '') => { await pg.goto(URL + query); await pg.locator('.consent-field input').waitFor(); await pg.locator('.consent-field input').fill(name); await pg.waitForTimeout(60); if (await pg.locator('.consent-eid input').count()) await pg.locator('.consent-eid input').fill(eid); await pg.locator('.consent-check input').check(); await click('.consent-actions .btn.go'); },
     startCase: async () => { await h.enter(); await pg.locator('.case-setup input').first().fill('測試案件'); await click('.case-mode .btn:has-text("演練")'); await click(pg.getByText(/鄉鎮／國道/)); await click('.btn:has-text("國1 竹北－新竹")'); await pg.waitForTimeout(700); await click(pg.getByText('確認事件 ➔')); await pg.waitForTimeout(150); },
+    /** crews：每台 [TP, T2, 義消]＝等級已知；null＝等級未知（預設 2 人，直接存） */
     car: async (unitIdx, crews) => { await click('.vehicle-add, button:has-text("＋救護車")'); await click('.sheet .grid.g3 .btn', unitIdx); for (let i = 0; i < crews.length; i++) await click('.sheet .grid.g4 .btn', i);
-      for (let i = 0; i < crews.length; i++) for (let k = 0; k < 3; k++) for (let n = 0; n < (crews[i][k] ?? 0); n++) await pg.locator('.crew-card').nth(i).locator('.setrow').nth(k).locator('button').last().click();
+      for (let i = 0; i < crews.length; i++) if (crews[i]) await click(pg.locator('.crew-card').nth(i).getByText('等級已知'));
+      for (let i = 0; i < crews.length; i++) if (crews[i]) for (let k = 0; k < 3; k++) for (let n = 0; n < (crews[i][k] ?? 0); n++) await pg.locator('.crew-card').nth(i).locator('.setrow').nth(k).locator('button').last().click();
       await click('.sheet .save-btn'); await pg.waitForTimeout(80); },
     triage: async (r = 0, y = 0, g = 0, k = 0) => { for (let i = 0; i < r; i++) await click('.triage-btn.R.abcd', i % 4); for (let i = 0; i < y; i++) await click('.triage-btn.Y'); for (let i = 0; i < g; i++) await click('.triage-btn.G'); for (let i = 0; i < k; i++) await click('.triage-btn.K'); await pg.waitForTimeout(80); },
     tab: async (t) => { await click(`.tabbar button:has-text("${t}")`); await pg.waitForTimeout(120); },

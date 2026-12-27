@@ -480,6 +480,7 @@ function ArchiveComposites({ patients }: { patients: { id: string; label: string
 function CaseSetup() {
   const incident = useStore((s) => s.incident);
   const setCase = useStore((s) => s.setCaseInfo);
+  const setCaseNo = useStore((s) => s.setCaseNo);
   const started = !!incident.startAt;
   const mode = incident.drill;
   return (
@@ -516,6 +517,10 @@ function CaseSetup() {
       <label className="pf" style={{ marginTop: 8 }}>
         <span>日期</span>
         <input type="date" value={incident.date ?? ''} onChange={(e) => setCase({ date: e.target.value })} />
+      </label>
+      <label className="pf case-no" style={{ marginTop: 8 }}>
+        <span>119 案號</span>
+        <input value={incident.caseNo ?? ''} placeholder="選填，可事後補（和一站通對應用）" maxLength={30} onChange={(e) => setCaseNo(e.target.value)} />
       </label>
     </section>
   );

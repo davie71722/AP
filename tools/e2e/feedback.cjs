@@ -13,7 +13,7 @@ const contrast = (e) => { const p = (c) => c.match(/[\d.]+/g).map(Number); const
   await h.tab('現場'); const main0 = await T('.main');
   c.ok('圖4 沒點傷患前就看得到勤務車、民間救護車、巴士', /勤務車/.test(main0) && /巴士/.test(main0));
   // 救護車到場
-  await p.locator('button:has-text("＋救護車")').click(); await p.locator('.sheet .grid.g3 .btn').nth(0).click(); await p.locator('.sheet .grid.g4 .btn').nth(1).click();
+  await p.locator('button:has-text("＋救護車")').click(); await p.locator('.sheet .grid.g3 .btn').nth(0).click(); await p.locator('.sheet .grid.g4 .btn').nth(1).click(); await p.locator('.crew-card').getByText('等級已知').click();
   const st = (card, k) => p.locator('.crew-card').nth(card).locator('.setrow').nth(k).locator('button');
   await st(0, 0).last().click(); await st(0, 0).last().click(); await st(0, 0).first().click(); await st(0, 1).last().click();
   c.ok('圖6 TP/T2 用＋−，按錯可以減回來', /1人/.test(await p.locator('.crew-card .setrow').first().innerText()));

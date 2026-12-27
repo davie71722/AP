@@ -54,7 +54,7 @@ export function sceneCapacity(
   else greenAdvice = left >= 1 ? 'tight' : 'early';
   const onScene = active.filter((v) => v.status === 'standby');
   // 救護員照顧量只算 TP、T2；義消／役男不列入
-  const staff = onScene.reduce((n, v) => n + (v.emtp ?? 0) + (v.emt2 ?? 0), 0) + helpers;
+  const staff = onScene.reduce((n, v) => n + (v.emtp ?? 0) + (v.emt2 ?? 0) + (v.unk ?? 0), 0) + helpers;
   const cnt = (c: 'R' | 'Y' | 'G') => waiting.filter((p) => p.color === c).length;
   const staffNeed = cnt('R') / CARE_RATIO.R + Math.ceil(cnt('Y') / CARE_RATIO.Y) + Math.ceil(cnt('G') / CARE_RATIO.G);
   return { ready, soon, urgent, left, need, greenAdvice, staff, staffNeed };

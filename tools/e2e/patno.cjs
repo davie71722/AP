@@ -17,7 +17,7 @@ let rows = null;
   await p.locator('.checklist-sec > .btn').click(); const ck = await T('.checklist');
   c.ok('檢核：與醫療官核對、向指揮官通報', ck.includes('與醫療官核對傷患總數') && ck.includes('依提示向指揮官通報') && !/檢傷官|衛生局/.test(ck)); await p.locator('.checklist-sec > .btn').click();
   // 義消／役男
-  await p.locator('button:has-text("＋救護車")').click(); await p.locator('.sheet .grid.g3 .btn').nth(0).click(); await p.locator('.sheet .grid.g4 .btn').nth(0).click();
+  await p.locator('button:has-text("＋救護車")').click(); await p.locator('.sheet .grid.g3 .btn').nth(0).click(); await p.locator('.sheet .grid.g4 .btn').nth(0).click(); await p.locator('.crew-card').getByText('等級已知').click();
   for (const k of [0, 1, 2]) await p.locator('.crew-card .setrow').nth(k).locator('button').last().click(); await shot('crew');
   await p.locator('.save-btn').click();
   await h.car(1, [[1, 1, 1], [0, 2]]); await h.car(2, [[1, 1]]);
